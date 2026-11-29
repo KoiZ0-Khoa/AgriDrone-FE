@@ -13,7 +13,7 @@ export function PublishedSurveyImagePicker({ token, tenantId, summary, imageIds,
   const image = useQuery({
     queryKey: ['owner-published-image', tenantId, summary.orderId, summary.publicationId, imageId],
     queryFn: ({ signal }) => getPublishedSurveyImage(token, summary.orderId, imageId!, signal),
-    enabled: !!imageId, gcTime: 0, retry: false, refetchOnWindowFocus: false,
+    enabled: !!imageId, staleTime: 60_000, gcTime: 60_000, retry: false, refetchOnWindowFocus: false,
   })
   useEffect(() => {
     if (!imageId || !image.data) return
@@ -26,7 +26,7 @@ export function PublishedSurveyImagePicker({ token, tenantId, summary, imageIds,
     {imageIds.length > 1 || !initialImageId ? <Select aria-label={`Chọn ${label.toLowerCase()}`} placeholder="Chọn ảnh để xem"
       value={imageId} onChange={selectImage} options={imageIds.map((id, index) => ({ value: id, label: `Ảnh ${index + 1}` }))}
       style={{ minWidth: 190 }} /> : null}
-    {imageId && image.isFetching ? <p>Đang tải ảnh…</p> : null}
+    {image.isLoading ? <p>Đang tải ảnh…</p> : null}
     <SurveyMutationError error={image.error} />
     {image.isError ? <Button onClick={() => { void image.refetch() }}>Tải lại ảnh</Button> : null}
     {imageId && src?.imageId === imageId && image.isSuccess ? (failedUrl === src.url
