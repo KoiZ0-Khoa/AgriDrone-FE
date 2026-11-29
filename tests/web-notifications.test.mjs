@@ -21,6 +21,19 @@ test('notification navigation opens the exact refund case for each viewer and pr
   assert.equal(notificationDestination('OWNER', null), null)
 })
 
+test('survey request and order notifications open the route for the receiving role', () => {
+  const request = { type: 'SURVEY_REQUEST', requestId: 'request-1' }
+  assert.equal(notificationDestination('SYSTEM_ADMIN', request), '/system/survey-requests/request-1')
+  assert.equal(notificationDestination('SYSTEM_ADMIN', { ...request, requestId: '' }), null)
+  assert.equal(notificationDestination('SYSTEM_MANAGER', request), null)
+  assert.equal(notificationDestination('OWNER', request), null)
+
+  const order = { type: 'SURVEY_ORDER', orderId: 'order-1' }
+  assert.equal(notificationDestination('OWNER', order), '/survey-payments/order-1')
+  assert.equal(notificationDestination('SYSTEM_MANAGER', order), '/manager/orders/order-1')
+  assert.equal(notificationDestination('SYSTEM_ADMIN', order), null)
+})
+
 test('notification API pages unread records and stores read status through authorized endpoints', async t => {
   const page = { items: [{ id: 'notice-1', isRead: false }], nextCursor: 'next' }
   const requests = []

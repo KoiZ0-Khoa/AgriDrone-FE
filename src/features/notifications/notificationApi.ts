@@ -3,6 +3,8 @@ import { apiRequest } from '../../api/client'
 export type NotificationTarget =
   | { type: 'SURVEY_RESULT'; orderId: string }
   | { type: 'QUALITY_REFUND'; orderId: string; caseId: string }
+  | { type: 'SURVEY_REQUEST'; requestId: string }
+  | { type: 'SURVEY_ORDER'; orderId: string }
 
 export type WebNotification = {
   id: string
