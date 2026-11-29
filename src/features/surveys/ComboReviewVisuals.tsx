@@ -79,7 +79,7 @@ export function ComboReviewVisuals({ token, review, batch, draft, blockers, disa
     return comboZoneMemberIssue(zone, item, index >= 0 ? memberFindings.slice(0, index) : memberFindings, draft, zoneGeometry)
   }
   const captureBoundaryId = (batch.farmBoundaryVersionId ?? review.farmBoundaryVersionId)?.toLowerCase()
-  const captureBoundary = shownMap?.farmBoundaryVersionId?.toLowerCase() === captureBoundaryId ? mapBoundary(shownMap?.boundaryGeoJson ?? null) : null
+  const captureBoundary = captureBoundaryId && shownMap?.farmBoundaryVersionId?.toLowerCase() === captureBoundaryId ? mapBoundary(shownMap.boundaryGeoJson) : null
   const submittedZoneGeometry = (zoneDraft?.decision === 'Adjust' ? zoneDraft.geometry : null) ?? zone?.geometry
   const zoneOutsideBoundary = !!zone && zoneDraft?.decision !== 'Reject' && !!captureBoundary && !!submittedZoneGeometry && !polygonWithin(submittedZoneGeometry, captureBoundary)
   const canKeepMember = (item: ComboPendingBatch['findings'][number]) => memberIssue(item) === null

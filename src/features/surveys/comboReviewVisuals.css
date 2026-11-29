@@ -27,3 +27,5 @@
 .combo-review-map .combo-review-focus-halo { animation: combo-review-focus-pulse 1.4s ease-out infinite; transform-box: fill-box; transform-origin: center; }
 @keyframes combo-review-focus-pulse { 0% { opacity: 1; } 70% { opacity: .25; } 100% { opacity: 1; } }
 @media (prefers-reduced-motion: reduce) { .combo-review-map .combo-review-focus-halo { animation: none; } }
+/* Chrome vẽ khung focus đen hình chữ nhật quanh vùng/điểm SVG vừa bấm; trên bản đồ duyệt đã có tô màu riêng cho mục đang chọn. */
+.combo-review-map .leaflet-interactive:focus, .zone-shape-map .leaflet-interactive:focus { outline: none; }
