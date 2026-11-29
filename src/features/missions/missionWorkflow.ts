@@ -104,6 +104,18 @@ export function closedBoundaryPolygon(points: [number, number][]) {
   const coordinates = [...points, points[0]] as [number, number][]
   return { type: 'Polygon' as const, coordinates: [coordinates] }
 }
+// Chuyển vòng ngoài GeoJSON (đã khép kín) của ranh giới đã duyệt thành danh sách điểm mở [lng, lat] để chỉnh trên bản đồ cắt tiles.
+export function boundaryRingPoints(coordinates: number[][][] | null | undefined): [number, number][] {
+  const ring = (coordinates?.[0] ?? [])
+    .filter(point => point.length >= 2 && Number.isFinite(point[0]) && Number.isFinite(point[1]))
+    .map(point => [point[0], point[1]] as [number, number])
+  const last = ring.at(-1)
+  if (ring.length > 1 && last && last[0] === ring[0][0] && last[1] === ring[0][1]) ring.pop()
+  return ring.length >= 3 ? ring : []
+}
+export function countPointsOutsideBounds(points: [number, number][], bounds: OrthophotoBounds) {
+  return points.filter(([lon, lat]) => !isWithinOrthophotoBounds(lat, lon, bounds)).length
+}
 export function captureBoundaryVertices(polygon: GeoJsonPolygon | null) {
   if (!polygon || polygon.coordinates.length !== 1) return null
   const ring = polygon.coordinates[0]

@@ -24,13 +24,13 @@ test('G5 restores capture review and shows the grid from the matching draft or Y
     logLevel: 'silent',
     server: { middlewareMode: true, hmr: false, watch: null },
     optimizeDeps: { noDiscovery: true, include: [] },
-    resolve: { alias: { 'react-leaflet': 'virtual:test-map' } },
+    resolve: { alias: [{ find: /^react-leaflet$/, replacement: 'virtual:test-map' }, { find: /^leaflet$/, replacement: 'virtual:test-leaflet' }] },
     plugins: [{
       name: 'stub-client-only-map',
-      resolveId: id => id === 'virtual:test-map' ? '\0test-map' : null,
+      resolveId: id => id === 'virtual:test-map' ? '\0test-map' : id === 'virtual:test-leaflet' ? '\0test-leaflet' : null,
       load: id => id === '\0test-map'
-        ? 'export const CircleMarker = null, ImageOverlay = null, MapContainer = () => null, Polygon = null, Polyline = null, Popup = null, useMapEvents = null, LayersControl = null, TileLayer = null'
-        : null,
+        ? 'export const CircleMarker = null, ImageOverlay = null, MapContainer = () => null, Marker = null, Polygon = null, Polyline = null, Popup = null, useMapEvents = null, LayersControl = null, TileLayer = null'
+        : id === '\0test-leaflet' ? 'export const divIcon = options => options' : null,
     }],
   })
   const originalStorage = Object.getOwnPropertyDescriptor(globalThis, 'sessionStorage')
@@ -44,7 +44,7 @@ test('G5 restores capture review and shows the grid from the matching draft or Y
     })
     const render = ({
       orderStatus = 'AWAITING_CAPTURE_UPLOAD', pointCount = 0, attempt = {}, missionStatus = 'UPLOADING',
-      missionCode = 'V3CAP-TEST', orderParam = orderId, yoloGrid, baseMapDraft,
+      missionCode = 'V3CAP-TEST', orderParam = orderId, yoloGrid, baseMapDraft, order = {}, farmContext, noTiling = false,
     } = {}) => {
       const client = new QueryClient({ defaultOptions: { queries: { retry: false, gcTime: Infinity, staleTime: Infinity } } })
       client.setQueryData(['mission-detail', farmId, missionId], {
@@ -52,8 +52,9 @@ test('G5 restores capture review and shows the grid from the matching draft or Y
         version: 42, droneId: 'drone', preflightConfirmedAt: '2026-11-26T08:00:00Z',
       })
       client.setQueryData(['manager-order-context', orderId], {
-        surveyOrderId: orderId, farmId, surveyServiceCode: 'MAP', orderVersion: 10, status: orderStatus,
+        surveyOrderId: orderId, farmId, surveyServiceCode: 'MAP', orderVersion: 10, status: orderStatus, ...order,
       })
+      if (farmContext) client.setQueryData(['manager-farm-context', farmId], farmContext)
       client.setQueryData(['capture-attempts', orderId], [{
         captureAttemptId: attemptId, missionId, status: 'AWAITING_UPLOAD', version: 8, orderVersion: 10, ...attempt,
       }])
@@ -64,12 +65,12 @@ test('G5 restores capture review and shows the grid from the matching draft or Y
       if (yoloGrid) {
         const bounds = { minLat: 10, minLon: 106, maxLat: 10.1, maxLon: 106.1 }
         client.setQueryData(['mission-orthophoto-status', farmId, missionId], { status: 'COMPLETED', previewUrl: '/preview.png', bounds })
-        client.setQueryData(['mission-tiling-job', farmId, missionId], {
+        if (!noTiling) client.setQueryData(['mission-tiling-job', farmId, missionId], {
           status: 'COMPLETED', jobId: 'tiling-1', missionId,
           polygonGeoJson: { type: 'Polygon', coordinates: [[[106, 10], [106.1, 10], [106, 10.1], [106, 10]]] },
           result: { isSuccess: true, totalTiles: 1, manifestStorageKey: 'manifest', tiles: [] },
         })
-        client.setQueryData(['mission-yolo-job', farmId, missionId], {
+        if (!noTiling) client.setQueryData(['mission-yolo-job', farmId, missionId], {
           status: 'COMPLETED', jobId: 'yolo-1', missionId, tilingJobId: 'tiling-1', createdAt: '2026-11-26T08:00:00Z',
           result: { missionId, totalUniqueTrees: 1, totalTilesScanned: 1, totalMissingTrees: 0, activeTrees: [], missingTrees: [], ...yoloGrid },
         })
@@ -177,6 +178,27 @@ test('G5 restores capture review and shows the grid from the matching draft or Y
     assert.match(otherMission, /Thông số gợi ý từ YOLO/)
     assert.match(otherMission, /Bản nháp đang mở thuộc lần bay khác/)
     assert.doesNotMatch(otherMission, /270,4°/)
+
+    // Follow-up: dùng ranh giới đã duyệt, không cho xác nhận ranh giới mới.
+    const boundaryId = '10000000-0000-0000-0000-000000000008'
+    const farmContext = { farmId, approvedBoundary: { id: boundaryId, versionNumber: 3, version: 1, source: 'SYSTEM_MANAGER', evidenceReference: null, reviewedAt: null, reviewReason: null,
+      geometry: { type: 'Polygon', coordinates: [[[106.01, 10.01], [106.09, 10.01], [106.09, 10.09], [106.01, 10.09], [106.01, 10.01]]] } } }
+    const followUpOrder = { requiresBaselineMapping: false, farmBoundaryVersionId: boundaryId }
+    const followUp = render({ ...withYolo, order: followUpOrder, farmContext })
+    assert.match(followUp, /Đang dùng ranh giới đã duyệt của vườn/)
+    assert.match(followUp, /phiên bản 3/)
+    assert.doesNotMatch(followUp, /Cần xác nhận ranh giới của đơn khảo sát lần đầu|Xác nhận ranh giới<\/span>/)
+    assert.doesNotMatch(followUp, /Đơn khảo sát chưa có ranh giới đã gắn với lần bay/)
+    const followUpTiling = render({ ...withYolo, order: followUpOrder, farmContext, noTiling: true })
+    assert.match(followUpTiling, /Ranh giới vườn \+ cắt tiles/)
+    assert.match(followUpTiling, /Ranh giới đã duyệt được lấy sẵn làm vùng cắt tiles/)
+    assert.match(followUpTiling, /📐 4 điểm/)
+    assert.match(followUpTiling, /<span>Dùng lại ranh giới đã duyệt<\/span>/)
+    assert.match(followUpTiling, /<span>Khóa ranh giới<\/span>/)
+    const firstTiling = render({ ...withYolo, order: { requiresBaselineMapping: true }, farmContext, noTiling: true })
+    assert.match(firstTiling, /Vẽ ranh giới vườn \+ cắt tiles/)
+    assert.match(firstTiling, /📐 0 điểm/)
+    assert.doesNotMatch(firstTiling, /Đang dùng ranh giới đã duyệt của vườn|Dùng lại ranh giới đã duyệt/)
   } finally {
     if (originalStorage) Object.defineProperty(globalThis, 'sessionStorage', originalStorage)
     else delete globalThis.sessionStorage
