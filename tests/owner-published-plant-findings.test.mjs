@@ -46,7 +46,8 @@ test('Owner maps keep the plant inspection off the map and highlight only matchi
           export const MapContainer = ({ children, bounds }) => createElement('div', { 'data-bounds': JSON.stringify(bounds) }, children)
           export const CircleMarker = ({ children, pathOptions }) => createElement('div', { 'data-marker': pathOptions.color }, children)
           export const Popup = ({ children }) => children
-          export const GeoJSON = () => null, ImageOverlay = () => null, Marker = () => null, useMapEvents = () => null
+          export const ImageOverlay = ({ url, bounds }) => createElement('div', { 'data-orthophoto': url, 'data-photo-bounds': JSON.stringify(bounds) })
+          export const GeoJSON = () => null, Marker = () => null, useMapEvents = () => null
           export const Polygon = () => null, LayersControl = () => null, TileLayer = () => null
           export const useMap = () => ({})
           LayersControl.BaseLayer = () => null
@@ -54,6 +55,7 @@ test('Owner maps keep the plant inspection off the map and highlight only matchi
     }],
   })
   const originalStorage = Object.getOwnPropertyDescriptor(globalThis, 'sessionStorage')
+  const originalWindow = Object.getOwnPropertyDescriptor(globalThis, 'window')
   const client = new QueryClient({ defaultOptions: { queries: { retry: false, gcTime: Infinity, staleTime: Infinity } } })
   try {
     const { AuthProvider } = await server.ssrLoadModule('/src/features/auth/AuthContext.tsx')
@@ -94,15 +96,31 @@ test('Owner maps keep the plant inspection off the map and highlight only matchi
 
     const farmMap = h(MapVersionPanel, { token: 'fixture', scopeKey, farmId, versionId, farmName: 'Tam Vu', path: '/farms', manager: false })
     const resultPath = `/survey-payments/${orderId}/result`
+    const renderResult = () => render(h(OwnerSurveyResultPage), resultPath, '/survey-payments/:orderId/result')
     const farmHtml = render(farmMap)
     assert.doesNotMatch(farmHtml, /data-bounds="\[\[10,106\],\[11,107\]\]"/)
-    for (const html of [render(farmMap), render(h(OwnerSurveyResultPage), resultPath, '/survey-payments/:orderId/result')]) {
+    for (const html of [farmHtml, renderResult()]) {
       assert.match(html, /1 trụ nghi bệnh/)
       assert.equal(html.match(/data-marker="#b42318"/g)?.length, 1)
       assert.doesNotMatch(html, /data-marker="[^"]+"><strong>/)
       assert.match(html, /Chi tiết trụ/)
       assert.match(html, /Về khu vườn/)
     }
+
+    assert.match(renderResult(), /Chưa tải được ảnh trực giao/)
+    const versionKey = ['farm-map-version', scopeKey, farmId, versionId]
+    const mapWithPreview = { ...map, previewUrl: 'https://media.example.test/released-map.jpg' }
+    Object.defineProperty(globalThis, 'window', { configurable: true, value: { location: { origin: 'https://agridrone.example.test' } } })
+    client.setQueryData(versionKey, mapWithPreview)
+    const resultHtml = renderResult()
+    assert.match(resultHtml, /data-orthophoto="https:\/\/media\.example\.test\/released-map\.jpg"/)
+    assert.match(resultHtml, /data-photo-bounds="\[\[10,106\],\[11,107\]\]"/)
+    assert.doesNotMatch(resultHtml, /data-bounds="\[\[10,106\],\[11,107\]\]"/)
+    client.setQueryData(versionKey, { ...mapWithPreview, status: 'INTERNAL_APPROVED' })
+    const unavailable = renderResult()
+    assert.doesNotMatch(unavailable, /data-orthophoto/)
+    assert.match(unavailable, /data-marker="#b42318"/)
+    client.setQueryData(versionKey, map)
 
     client.setQueryData(resultKey, { ...result, findings: [healthy] })
     assert.doesNotMatch(render(farmMap), /data-marker="#b42318"/)
@@ -116,6 +134,8 @@ test('Owner maps keep the plant inspection off the map and highlight only matchi
     client.clear()
     if (originalStorage) Object.defineProperty(globalThis, 'sessionStorage', originalStorage)
     else delete globalThis.sessionStorage
+    if (originalWindow) Object.defineProperty(globalThis, 'window', originalWindow)
+    else delete globalThis.window
     await server.close()
   }
 })

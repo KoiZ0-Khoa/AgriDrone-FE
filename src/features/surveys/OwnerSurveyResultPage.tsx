@@ -2,12 +2,14 @@ import 'leaflet/dist/leaflet.css'
 import { useQuery } from '@tanstack/react-query'
 import { Alert, Button, Select, Space, Table, Tag } from 'antd'
 import { useState } from 'react'
-import { CircleMarker, MapContainer, Polygon, Popup } from 'react-leaflet'
+import { CircleMarker, ImageOverlay, MapContainer, Polygon, Popup } from 'react-leaflet'
 import { Link, useParams } from 'react-router-dom'
 import { CommonState } from '../../components/CommonState'
 import { MapBaseLayers } from '../../components/MapBaseLayers'
 import { OwnerMapViewport, ownerMapFitOptions } from '../../components/OwnerMapViewport'
 import { useAuth } from '../auth/AuthContext'
+import { getMapVersion } from '../baseMaps/api'
+import { isReleasedMap, previewUrl, viewerBounds } from '../baseMaps/workflow'
 import {
   comparePublishedSurveys, getPublishedSurveyHistory, getPublishedSurveyResult,
   type PublishedSurveyResult, type PublishedSurveySummary, type SurveyPole,
@@ -30,10 +32,11 @@ export function OwnerSurveyResultPage() {
   const { orderId = '' } = useParams()
   if (session?.role !== 'OWNER' || !session.tenant) return <CommonState type="forbidden" />
   if (!ownerGuid(orderId)) return <CommonState type="error" description="Liên kết đơn khảo sát không hợp lệ." />
-  return <PublishedResult key={session.tenant.id + ':' + orderId} tenantId={session.tenant.id} token={session.accessToken} orderId={orderId} />
+  const scopeKey = `${session.role}:${session.tenant.id}:${session.email}`
+  return <PublishedResult key={`${scopeKey}:${orderId}`} tenantId={session.tenant.id} scopeKey={scopeKey} token={session.accessToken} orderId={orderId} />
 }
 
-function PublishedResult({ token, tenantId, orderId }: { token: string; tenantId: string; orderId: string }) {
+function PublishedResult({ token, tenantId, scopeKey, orderId }: { token: string; tenantId: string; scopeKey: string; orderId: string }) {
   const [evidence, setEvidence] = useState<PublishedPlantEvidence>()
   const query = useQuery({ queryKey: ['owner-published-result', tenantId, orderId], queryFn: ({ signal }) => getPublishedSurveyResult(token, orderId, signal), retry: false })
   const order = useQuery({ queryKey: ['owner-survey-order', tenantId, orderId], queryFn: ({ signal }) => getOwnerOrder(token, orderId, signal), retry: false })
@@ -56,7 +59,7 @@ function PublishedResult({ token, tenantId, orderId }: { token: string; tenantId
     </section>
     <section className="resource-panel">
       <div className="resource-panel-heading"><div><strong>Bản đồ và vị trí trụ</strong><span>{result.verifiedPoleCount.toLocaleString('vi-VN')} trụ đã xác minh</span></div></div>
-      <PublishedSurveyMap key={result.summary.publicationId} result={result} onViewEvidence={setEvidence} />
+      <PublishedSurveyMap key={result.summary.publicationId} token={token} scopeKey={scopeKey} result={result} onViewEvidence={setEvidence} />
     </section>
     {result.summary.serviceCode === 'COMBO' ? <section className="resource-panel workflow-section">
       <div className="resource-panel-heading"><div><strong>Sàng lọc sức khỏe</strong><span>{result.zones.length} vùng · {result.findings.length} phát hiện</span></div></div>
@@ -86,8 +89,23 @@ function PublishedResult({ token, tenantId, orderId }: { token: string; tenantId
   </>
 }
 
-function PublishedSurveyMap({ result, onViewEvidence }: { result: PublishedSurveyResult; onViewEvidence: (evidence: PublishedPlantEvidence) => void }) {
+function PublishedSurveyMap({ token, scopeKey, result, onViewEvidence }: {
+  token: string; scopeKey: string; result: PublishedSurveyResult; onViewEvidence: (evidence: PublishedPlantEvidence) => void
+}) {
   const [selectedId, setSelectedId] = useState<string>()
+  const [failedPreview, setFailedPreview] = useState<string | null>(null)
+  const { farmId, mapVersionId } = result.summary
+  const version = useQuery({
+    queryKey: ['farm-map-version', scopeKey, farmId, mapVersionId],
+    queryFn: ({ signal }) => getMapVersion(token, farmId, mapVersionId, signal),
+    enabled: ownerGuid(farmId) && ownerGuid(mapVersionId),
+    retry: false,
+  })
+  const releasedMap = !version.isError && version.data && isReleasedMap(version.data.status) ? version.data : undefined
+  const imageBounds = releasedMap && viewerBounds({ bounds: releasedMap.bounds, plants: [], boundaryGeoJson: null })
+  const image = releasedMap && imageBounds ? previewUrl(releasedMap.previewUrl) : null
+  const showImage = image !== null && image !== failedPreview
+  const imageUnavailable = !showImage && (version.isError || version.isSuccess)
   let boundary: [number, number][][] = []
   try {
     const polygon = result.boundaryGeoJson ? JSON.parse(result.boundaryGeoJson) : null
@@ -103,24 +121,33 @@ function PublishedSurveyMap({ result, onViewEvidence }: { result: PublishedSurve
     id: pole.plantProfileId, label: `${pole.plantCode} · Hàng ${pole.row ?? '—'}, cột ${pole.column ?? '—'}`,
     suspected: findingsByProfile.has(pole.plantProfileId.toLowerCase()),
   }))
-  return <OwnerPlantMapLayout plants={plants} selectedId={selectedId} onSelect={setSelectedId}
-    findings={selected ? findingsByProfile.get(selected.plantProfileId.toLowerCase()) ?? [] : []} onViewEvidence={onViewEvidence}>
-    <MapContainer bounds={points} boundsOptions={ownerMapFitOptions} maxZoom={22} className="owner-plant-map__survey-canvas">
-      <MapBaseLayers />
-      {boundary.length ? <Polygon positions={boundary} pathOptions={{ color: '#147658', fillOpacity: 0.08 }} /> : null}
-      {result.zones.map(zone => <Polygon key={zone.sourceProposalId} positions={zone.geometry.coordinates.map(ring => ring.map(([lng, lat]): [number, number] => [lat, lng]))}
-        pathOptions={{ color: '#ae620e', fillOpacity: 0.22 }}><Popup>Vùng nghi bệnh · {comboFindingLabel(zone.suspectedClassCode)}</Popup></Polygon>)}
-      {result.poles.map(pole => {
-        const suspected = findingsByProfile.has(pole.plantProfileId.toLowerCase())
-        const active = pole.plantProfileId === selectedId
-        const color = suspected ? '#b42318' : '#147658'
-        return <CircleMarker key={pole.plantProfileId} center={polePosition(pole)} radius={active ? 9 : suspected ? 7 : 5}
-          bubblingMouseEvents={false} pathOptions={{ color: active ? '#24476a' : color, fillColor: color, fillOpacity: 0.85 }}
-          eventHandlers={{ click: () => setSelectedId(pole.plantProfileId) }} />
-      })}
-      <OwnerMapViewport bounds={points} position={selected ? polePosition(selected) : undefined} />
-    </MapContainer>
-  </OwnerPlantMapLayout>
+  return <>
+    {imageUnavailable ? <Alert className="workflow-notice" type="warning" showIcon title="Chưa tải được ảnh trực giao"
+      action={<Button size="small" loading={version.isFetching} onClick={() => {
+        setFailedPreview(null)
+        void version.refetch()
+      }}>Tải lại ảnh</Button>} /> : null}
+    <OwnerPlantMapLayout plants={plants} selectedId={selectedId} onSelect={setSelectedId}
+      findings={selected ? findingsByProfile.get(selected.plantProfileId.toLowerCase()) ?? [] : []} onViewEvidence={onViewEvidence}>
+      <MapContainer bounds={points} boundsOptions={ownerMapFitOptions} maxZoom={22} className="owner-plant-map__survey-canvas">
+        <MapBaseLayers />
+        {showImage && imageBounds ? <ImageOverlay key={image} url={image} bounds={imageBounds}
+          eventHandlers={{ error: () => setFailedPreview(image) }} /> : null}
+        {boundary.length ? <Polygon positions={boundary} pathOptions={{ color: '#147658', fillOpacity: 0.08 }} /> : null}
+        {result.zones.map(zone => <Polygon key={zone.sourceProposalId} positions={zone.geometry.coordinates.map(ring => ring.map(([lng, lat]): [number, number] => [lat, lng]))}
+          pathOptions={{ color: '#ae620e', fillOpacity: 0.22 }}><Popup>Vùng nghi bệnh · {comboFindingLabel(zone.suspectedClassCode)}</Popup></Polygon>)}
+        {result.poles.map(pole => {
+          const suspected = findingsByProfile.has(pole.plantProfileId.toLowerCase())
+          const active = pole.plantProfileId === selectedId
+          const color = suspected ? '#b42318' : '#147658'
+          return <CircleMarker key={pole.plantProfileId} center={polePosition(pole)} radius={active ? 9 : suspected ? 7 : 5}
+            bubblingMouseEvents={false} pathOptions={{ color: active ? '#24476a' : color, fillColor: color, fillOpacity: 0.85 }}
+            eventHandlers={{ click: () => setSelectedId(pole.plantProfileId) }} />
+        })}
+        <OwnerMapViewport bounds={points} position={selected ? polePosition(selected) : undefined} />
+      </MapContainer>
+    </OwnerPlantMapLayout>
+  </>
 }
 
 function PublishedSurveyHistory({ token, tenantId, current, polesByProfile }: {

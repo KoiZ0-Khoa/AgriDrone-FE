@@ -1,6 +1,6 @@
 .owner-plant-map-layout { container-type: inline-size; }
 .owner-plant-map { display: grid; grid-template-columns: minmax(0, 1fr) minmax(250px, 310px); align-items: start; gap: 16px; }
-.owner-plant-map__canvas { min-width: 0; }
+.owner-plant-map__canvas { min-width: 0; isolation: isolate; }
 .owner-plant-map__survey-canvas { width: 100%; height: clamp(360px, 62vh, 640px); border-radius: 8px; overflow: hidden; }
 .owner-plant-map__details {
   display: grid;
