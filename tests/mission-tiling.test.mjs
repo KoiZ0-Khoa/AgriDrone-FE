@@ -92,3 +92,11 @@ test('countPointsOutsideBounds flags prefilled boundary points that fall outside
   assert.equal(workflow.countPointsOutsideBounds([[106.1, 10.1], [106.2, 10.1], [106.2, 10.2]], bounds), 1)
   assert.equal(workflow.countPointsOutsideBounds([[106.1, 10.1], [106.2, 10.1]], bounds), 0)
 })
+
+test('tilingMatchesBoundary only accepts a tiling polygon cut exactly on the approved boundary', () => {
+  const approved = [[[106.1, 10.1], [106.2, 10.1], [106.2, 10.2], [106.1, 10.1]]]
+  assert.equal(workflow.tilingMatchesBoundary({ type: 'Polygon', coordinates: approved }, approved), true)
+  assert.equal(workflow.tilingMatchesBoundary({ type: 'Polygon', coordinates: [[[106.1, 10.1], [106.25, 10.1], [106.2, 10.2], [106.1, 10.1]]] }, approved), false)
+  assert.equal(workflow.tilingMatchesBoundary(null, approved), false)
+  assert.equal(workflow.tilingMatchesBoundary({ type: 'Polygon', coordinates: approved }, null), false)
+})

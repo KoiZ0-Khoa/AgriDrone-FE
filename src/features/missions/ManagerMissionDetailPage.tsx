@@ -19,7 +19,7 @@ import { canRejectCaptureQuality, captureAttemptStatusLabels, v3OperationFor, v3
 import { operationFor } from '../surveys/workflow'
 import * as api from './missionApi'
 import type { DetectMissionTreesOptions, GeoJsonPolygon, ImportTelemetryResult, MediaUploadItemResult, MissionDetail, MissionMedia, MissionPlantGpsBoundaryPoint, MissionTilingJob, MissionTreeDetection, MissionYoloJob, NormalizedTelemetryLog, PlantGpsPublishResult, PlantGpsTree, ReplacePlantGpsResult, TelemetrySegment } from './missionTypes'
-import { captureBoundaryVertices, completedMissionTiling, completedMissionYolo, dateTime, fileSizeLabel, isBaselineMappingMissionCode, isMissionTilingActive, isMissionYoloActive, isNotFound, isOrthophotoTerminal, mappingGridSuggestions, mediaRoleLabels, mediaTypeLabels, mediaUploadStatusLabels, missionError, missionPurposeLabel, missionStatusLabel, orthophotoStatusLabel, publishPlantGpsError, surveyOrderIdFromMissionCode, toScreamingSnakeCase, uploadBlockerLabel, validateMappingProcessing } from './missionWorkflow'
+import { captureBoundaryVertices, completedMissionTiling, completedMissionYolo, dateTime, fileSizeLabel, isBaselineMappingMissionCode, isMissionTilingActive, isMissionYoloActive, isNotFound, isOrthophotoTerminal, mappingGridSuggestions, mediaRoleLabels, mediaTypeLabels, mediaUploadStatusLabels, missionError, missionPurposeLabel, missionStatusLabel, orthophotoStatusLabel, publishPlantGpsError, surveyOrderIdFromMissionCode, toScreamingSnakeCase, uploadBlockerLabel, validateMappingProcessing, tilingMatchesBoundary } from './missionWorkflow'
 import { BoundaryTilingPanel } from './BoundaryTilingPanel'
 import { CaptureInputReview } from './CaptureInputReview'
 import { PlantGpsPasteModal } from './PlantGpsPasteModal'
@@ -387,10 +387,13 @@ export function ManagerMissionDetailPage() {
   // Đơn Follow-up (requiresBaselineMapping === false): ranh giới đã được BE gắn sẵn khi duyệt đơn, không chấm 4 góc lại.
   const followUpCapture = v3Capture && !diseaseCapture && captureOrder.data?.requiresBaselineMapping === false
   const followUpBoundary = followUpCapture && farmContextQuery.data?.farmId === farmId ? farmContextQuery.data.approvedBoundary : null
+  // Lượt cắt tiles cũ dùng vùng khác ranh giới đã duyệt (vd. đã chỉnh tay trước đây) → phải cắt lại trước khi gửi GPS.
+  const followUpTilingStale = !!followUpBoundary?.geometry && !!tilingJob?.polygonGeoJson &&
+    !tilingMatchesBoundary(tilingJob.polygonGeoJson, followUpBoundary.geometry.coordinates)
   const captureMappingRefreshing = captureOrder.isFetching || captureAttempts.isFetching || missionQuery.isFetching
   const captureMayMarkBoundary = captureMappingReady && captureOrder.data?.requiresBaselineMapping === true && !captureBoundaryBound
   const captureVertices = captureMayMarkBoundary ? captureBoundaryVertices(boundaryPolygon) : null
-  const canPublishCaptureGps = captureMappingReady && captureBoundaryBound && !captureMappingRefreshing
+  const canPublishCaptureGps = captureMappingReady && captureBoundaryBound && !captureMappingRefreshing && !followUpTilingStale
   const canMarkCaptureBoundary = captureMayMarkBoundary && !!captureVertices && !captureMappingRefreshing &&
     farmContextQuery.isSuccess && !farmContextQuery.isFetching && farmContextQuery.data.farmId === farmId &&
     validOwnerVersion(captureOrder.data?.orderVersion ?? 0)
@@ -1048,15 +1051,15 @@ export function ManagerMissionDetailPage() {
           </> : null}
       </> : null}
     </StepSection> : null}
-    {!diseaseCapture && !isPlantHealth && orthophotoStatusQuery.data?.status === 'COMPLETED' && orthophotoStatusQuery.data.previewUrl && orthophotoStatusQuery.data.bounds ? <StepSection title={followUpCapture ? 'Ranh giới vườn + cắt tiles' : 'Vẽ ranh giới vườn + cắt tiles'} status={sliceResult ? 'done' : 'active'} summary={sliceResult ? `${sliceResult.totalTiles} tile đã cắt.` : undefined}>
-      <p className="form-hint">{followUpCapture ? 'Ranh giới đã duyệt của vườn được lấy sẵn. Chỉnh lại điểm nếu cần, khóa viền rồi cắt tiles.' : 'Click lên ảnh để thêm điểm ranh giới. Từ 3 điểm trở lên tự khép kín. Khóa viền trước khi cắt tiles.'}</p>
+    {!diseaseCapture && !isPlantHealth && orthophotoStatusQuery.data?.status === 'COMPLETED' && orthophotoStatusQuery.data.previewUrl && orthophotoStatusQuery.data.bounds ? <StepSection title={followUpCapture ? 'Ranh giới vườn + cắt tiles' : 'Vẽ ranh giới vườn + cắt tiles'} status={sliceResult && !followUpTilingStale ? 'done' : 'active'} summary={sliceResult ? `${sliceResult.totalTiles} tile đã cắt.` : undefined}>
+      <p className="form-hint">{followUpCapture ? 'Dùng ranh giới đã duyệt của vườn để cắt tiles. Ranh giới không chỉnh sửa ở bước này.' : 'Click lên ảnh để thêm điểm ranh giới. Từ 3 điểm trở lên tự khép kín. Khóa viền trước khi cắt tiles.'}</p>
       <BoundaryTilingPanel key={`${missionId}:${tilingJob?.jobId ?? 'new'}:${followUpBoundary?.id ?? ''}`} previewUrl={orthophotoStatusQuery.data.previewUrl} bounds={orthophotoStatusQuery.data.bounds}
         job={tilingJob} editing={editingTiling} loading={tilingQuery.isPending}
         submitting={sliceMutation.isPending} submitError={sliceMutation.error}
         statusError={tilingQuery.error} checking={tilingQuery.isFetching} onRefresh={() => { sliceMutation.reset(); void tilingQuery.refetch() }}
         disabled={publishPlantGpsMutation.isPending || markCaptureBoundaryMutation.isPending || detectMutation.isPending || isMissionYoloActive(yoloJob)}
         approvedBoundary={v3Capture ? farmContextQuery.data?.approvedBoundary?.geometry?.coordinates : undefined}
-        prefillFromApproved={followUpCapture && farmContextQuery.isSuccess}
+        prefillFromApproved={followUpCapture && !farmContextQuery.isPending}
         onSlice={polygon => sliceMutation.mutate(polygon)}
         onUnlock={() => {
           setTilingEditJobId(tilingJob?.jobId ?? null)
@@ -1103,6 +1106,8 @@ export function ManagerMissionDetailPage() {
           <SurveyMutationError error={markCaptureBoundaryMutation.error ?? farmContextQuery.error} />
         </Flex> : null}
         {v3Capture && !captureMayMarkBoundary && !captureBoundaryBound ? <Alert showIcon type="warning" title="Đơn khảo sát chưa có ranh giới đã gắn với lần bay." /> : null}
+        {followUpTilingStale ? <Alert showIcon type="warning" title="Kết quả YOLO đang dựa trên vùng cắt khác ranh giới đã duyệt"
+          description="Cắt lại tiles theo ranh giới đã duyệt ở bước trên và chạy YOLO lại trước khi gửi GPS." /> : null}
         {followUpCapture && captureBoundaryBound ? <Alert showIcon type="success" title="Đang dùng ranh giới đã duyệt của vườn"
           description={`Đơn khảo sát lần sau dùng ranh giới đã duyệt${followUpBoundary ? ` (phiên bản ${followUpBoundary.versionNumber})` : ''}, không cần xác nhận ranh giới mới. Gửi GPS để duyệt bản đồ.`} /> : null}
         <Flex className="workflow-section" vertical gap="small">

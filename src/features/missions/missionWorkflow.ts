@@ -113,6 +113,15 @@ export function boundaryRingPoints(coordinates: number[][][] | null | undefined)
   if (ring.length > 1 && last && last[0] === ring[0][0] && last[1] === ring[0][1]) ring.pop()
   return ring.length >= 3 ? ring : []
 }
+export function sameBoundaryPoints(a: number[][], b: number[][]) {
+  return a.length === b.length && a.every((point, i) => Math.abs(point[0] - b[i][0]) < 1e-9 && Math.abs(point[1] - b[i][1]) < 1e-9)
+}
+// Lượt cắt tiles có đúng theo ranh giới đã duyệt không (so vòng ngoài, bỏ điểm khép kín).
+export function tilingMatchesBoundary(polygon: GeoJsonPolygon | null | undefined, approved: number[][][] | null | undefined) {
+  const expected = boundaryRingPoints(approved)
+  const actual = boundaryRingPoints(polygon?.coordinates)
+  return expected.length >= 3 && sameBoundaryPoints(actual, expected)
+}
 export function countPointsOutsideBounds(points: [number, number][], bounds: OrthophotoBounds) {
   return points.filter(([lon, lat]) => !isWithinOrthophotoBounds(lat, lon, bounds)).length
 }
