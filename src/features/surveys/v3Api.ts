@@ -6,6 +6,7 @@ import type { ApproveCaptureInputBody, ApproveCaptureInputResult, RecoverCapture
 import type { MarkCaptureBoundaryBody, MarkCaptureBoundaryResult } from './v3Types'
 import type { AvailableDronesForOrder } from '../missions/missionTypes'
 import type { DiseaseCaptureSchedule, PrepareCaptureAttemptBody, PrepareCaptureAttemptResult, QualityReflightBody, QualityReflightResult } from './v3Types'
+import type { RejectCaptureQualityBody, RejectCaptureQualityResult } from './v3Types'
 import type { ComboReviewResult, FreezeResult, FreezeResultBody, RecordComboReviewBody, ResultReview } from './v3Types'
 import type { FinalizeManagerInvoiceBody, ManagerSurveyInvoice } from './v3Types'
 import type { AdminCancellationBody } from './systemOrderTypes'
@@ -59,6 +60,9 @@ export const scheduleDiseaseCapture = (token: string, orderId: string, body: Dis
   apiRequest<PrepareCaptureAttemptResult>(`${managerOrderPath(orderId)}/disease-capture-attempts`, { method: 'POST', token, body })
 export const rescheduleDiseaseCapture = (token: string, orderId: string, attemptId: string, body: DiseaseCaptureSchedule) =>
   apiRequest<PrepareCaptureAttemptResult>(`${managerOrderPath(orderId)}/disease-capture-attempts/${encodeURIComponent(attemptId)}/appointment`, { method: 'PUT', token, body })
+
+export const rejectCaptureQuality = (token: string, orderId: string, attemptId: string, body: RejectCaptureQualityBody) =>
+  apiRequest<RejectCaptureQualityResult>(`${captureFlightPath(orderId, attemptId)}/reject-quality`, { method: 'POST', token, body })
 
 export const createQualityReflight = (token: string, orderId: string, parentAttemptId: string, body: QualityReflightBody) =>
   apiRequest<QualityReflightResult>(`${captureFlightPath(orderId, parentAttemptId)}/quality-reflights`, { method: 'POST', token, body })

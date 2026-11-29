@@ -61,6 +61,21 @@ test('reflight body refuses stale contexts, missing drone, past dates and invali
   for (const changes of [{ reason: '  ' }, { reason: 'r'.repeat(501) }, { technicalQualityEvidence: '' }, { technicalQualityEvidence: 'e'.repeat(501) }]) assert.throws(() => workflow.qualityReflightBody(order, scope, failed, { ...values, ...changes }, now))
 })
 
+test('post-flight quality rejection posts reason, evidence and versions to the current attempt', async () => {
+  const body = { expectedOrderVersion: 31, expectedAttemptVersion: 11, reason: 'Ảnh mờ', technicalQualityEvidence: 'Ảnh IMG_001', operationId: 'op', payloadFingerprint: 'f'.repeat(64) }
+  const result = { success: true, attemptId: 'a/1', status: 'ReflightRequired', version: 12, orderVersion: 32 }
+  globalThis.fetch = async (url, options) => {
+    assert.equal(url, 'http://test.local/api/v3/system-manager/survey-orders/o%2F1/capture-attempts/a%2F1/reject-quality')
+    assert.equal(options.method, 'POST')
+    assert.equal(options.headers.Authorization, 'Bearer manager')
+    assert.deepEqual(JSON.parse(options.body), body)
+    return Response.json(result)
+  }
+  assert.deepEqual(await v3Api.rejectCaptureQuality('manager', 'o/1', 'a/1', body), result)
+  globalThis.fetch = async () => Response.json({ title: 'REJECT_QUALITY_VERSION_CONFLICT', status: 409 }, { status: 409 })
+  await assert.rejects(v3Api.rejectCaptureQuality('manager', 'o/1', 'a/1', body), error => error.status === 409 && error.code === 'REJECT_QUALITY_VERSION_CONFLICT')
+})
+
 test('reflight API posts to the parent attempt route and reads coordinator errors from the title', async () => {
   const body = { droneId: 'drone-2', scheduledDate: '2099-03-04', expectedOrderVersion: 31, expectedParentAttemptVersion: 11, reason: 'r', technicalQualityEvidence: 'e', operationId: 'op', payloadFingerprint: 'f'.repeat(64) }
   globalThis.fetch = async (url, options) => {

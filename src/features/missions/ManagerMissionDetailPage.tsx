@@ -2,7 +2,7 @@ import { ArrowLeftOutlined, ReloadOutlined } from '@ant-design/icons'
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { Alert, App, Button, Checkbox, Divider, Flex, Form, Input, InputNumber, Modal, Popconfirm, Radio, Space, Steps, Table, Tag } from 'antd'
 import { useEffect, useRef, useState } from 'react'
-import { Link, useParams, useSearchParams } from 'react-router-dom'
+import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import { ApiError } from '../../api/client'
 import { CommonState } from '../../components/CommonState'
 import { CopyReference } from '../../components/RecordReference'
@@ -14,8 +14,8 @@ import { getFarmContext } from '../surveys/farmOperationsApi'
 import { getAssignedOrder } from '../surveys/orderApi'
 import { ownerGuid, validOwnerVersion } from '../surveys/ownerOrderWorkflow'
 import { mutationNeedsReload, SurveyMutationError } from '../surveys/SurveyMutationError'
-import { freezeCaptureInput, getCaptureAttempts, markCaptureBoundary, recoverApprovedCaptureMission } from '../surveys/v3Api'
-import { captureAttemptStatusLabels, v3OperationFor, v3ServiceKind, type V3Operation } from '../surveys/v3Workflow'
+import { freezeCaptureInput, getCaptureAttempts, markCaptureBoundary, recoverApprovedCaptureMission, rejectCaptureQuality } from '../surveys/v3Api'
+import { canRejectCaptureQuality, captureAttemptStatusLabels, v3OperationFor, v3ServiceKind, type V3Operation } from '../surveys/v3Workflow'
 import { operationFor } from '../surveys/workflow'
 import * as api from './missionApi'
 import type { DetectMissionTreesOptions, GeoJsonPolygon, ImportTelemetryResult, MediaUploadItemResult, MissionDetail, MissionMedia, MissionPlantGpsBoundaryPoint, MissionTilingJob, MissionTreeDetection, MissionYoloJob, NormalizedTelemetryLog, PlantGpsPublishResult, PlantGpsTree, ReplacePlantGpsResult, TelemetrySegment } from './missionTypes'
@@ -102,6 +102,7 @@ async function filesFromDrop(dataTransfer: DataTransfer): Promise<File[]> {
 export function ManagerMissionDetailPage() {
   const { message } = App.useApp()
   const token = useAuth().session!.accessToken
+  const navigate = useNavigate()
   const { farmId = '', missionId = '' } = useParams()
   const [params] = useSearchParams()
   const orderIdParam = params.get('orderId') ?? ''
@@ -539,6 +540,10 @@ export function ManagerMissionDetailPage() {
   const canReplaceApprovedInput = v3Capture && captureCanProcess && status === 'READY_FOR_PROCESSING' &&
     v3ServiceKind(captureOrder.data?.surveyServiceCode) === 'COMBO' && ownerGuid(captureAttempt?.mappingSourceAttemptId ?? '')
   const captureRefreshing = missionQuery.isFetching || captureOrder.isFetching || captureAttempts.isFetching
+  const qualityOrder = captureOrder.data
+  const canRejectQuality = linkedCapture && captureOrder.isSuccess && captureAttempts.isSuccess && qualityOrder && captureAttempt &&
+    validOwnerVersion(qualityOrder.orderVersion) && validOwnerVersion(captureAttempt.version) &&
+    captureAttempt.orderVersion === qualityOrder.orderVersion && canRejectCaptureQuality(qualityOrder.status, captureAttempt.status)
   const recoverCaptureMutation = useMutation({
     retry: false,
     mutationFn: async () => {
@@ -642,6 +647,39 @@ export function ManagerMissionDetailPage() {
     },
   })
 
+  function openRejectQuality() {
+    if (!canRejectQuality || captureRefreshing || !qualityOrder || !captureAttempt) return
+    const { captureAttemptId, version: attemptVersion } = captureAttempt
+    const { orderVersion } = qualityOrder
+    let operation: V3Operation | null = null
+    setAction({
+      title: 'Từ chối chất lượng',
+      description: `Lần bay ${captureAttempt.attemptIndex} sẽ chuyển sang Cần bay lại. Ảnh và lịch sử lần bay được giữ để đối chiếu. Sau khi xác nhận, mở đơn khảo sát để tạo lần bay mới.`,
+      danger: true,
+      fields: [
+        { key: 'reason', label: 'Lý do từ chối', kind: 'multiline', max: 500 },
+        { key: 'evidence', label: 'Bằng chứng kỹ thuật', kind: 'multiline', max: 500 },
+      ],
+      run: async values => {
+        const body = {
+          expectedOrderVersion: orderVersion,
+          expectedAttemptVersion: attemptVersion,
+          reason: text(values, 'reason'),
+          technicalQualityEvidence: text(values, 'evidence'),
+        }
+        operation = await v3OperationFor(operation, body)
+        const { operationId, payloadFingerprint } = operation
+        const result = await rejectCaptureQuality(token, captureOrderId, captureAttemptId, { ...body, operationId, payloadFingerprint })
+        if (!result?.success || result.attemptId !== captureAttemptId || toScreamingSnakeCase(result.status ?? '') !== 'REFLIGHT_REQUIRED' ||
+            !validOwnerVersion(result.version) || !validOwnerVersion(result.orderVersion)) {
+          throw new Error('Máy chủ chưa xác nhận chuyển lần bay sang Cần bay lại. Tải lại đơn để kiểm tra.')
+        }
+      },
+      success: 'Đã từ chối chất lượng. Đơn đang chờ quyết định bay lại.',
+      after: () => { void navigate(`/manager/orders/${encodeURIComponent(captureOrderId)}`) },
+    })
+  }
+
   function resetUploadAction(): Action {
     return {
       title: 'Reset upload', danger: true,
@@ -702,7 +740,9 @@ export function ManagerMissionDetailPage() {
     {back}
     <section className="resource-page-heading">
       <div><span className="page-kicker">NHIỆM VỤ BAY</span><h1>{diseaseCapture ? 'Nhiệm vụ bay bệnh COMBO' : latest?.purpose ? missionPurposeLabel(latest.purpose) : 'Nhiệm vụ bay'}</h1>{droneQuery.data ? <p>{droneQuery.data.name}</p> : null}<CopyReference value={mission.missionCode} label="Sao chép mã nhiệm vụ" /></div>
-      <Space wrap><Tag color="blue">{missionStatusLabel(status ?? mission.status)}</Tag><Button icon={<ReloadOutlined />} onClick={() => {
+      <Space wrap><Tag color="blue">{missionStatusLabel(status ?? mission.status)}</Tag>
+        {canRejectQuality ? <Button danger disabled={captureRefreshing} onClick={openRejectQuality}>Từ chối chất lượng</Button> : null}
+        <Button icon={<ReloadOutlined />} onClick={() => {
         void missionQuery.refetch()
         if (scheduled && !preflightDone) void checklistQuery.refetch()
         if (readCapture) void refreshCaptureInput()
@@ -766,8 +806,7 @@ export function ManagerMissionDetailPage() {
         title="Bộ dữ liệu đã duyệt, không thể xoá hoặc thay ảnh trên lần bay này."
         description={canReplaceApprovedInput
           ? 'Nếu ảnh bị sai, dùng nút "Quay lại Upload" ở bước Chốt & duyệt dữ liệu đầu vào để tải bộ ảnh thay thế.'
-          : 'Nếu ảnh không đạt, tạo lượt "Bay lại" ở trang Đơn khảo sát được giao; ảnh cũ được giữ làm bằng chứng.'}
-        action={canReplaceApprovedInput ? undefined : <Link to="/manager/orders">Đơn khảo sát</Link>} /> : null}
+          : canRejectQuality ? 'Nếu ảnh chụp không đạt và cần bay lại, chọn "Từ chối chất lượng" ở đầu trang.' : undefined} /> : null}
       {canEditMedia ? <>
       <p className="form-hint">Chọn ảnh/video từ drone, hoặc kéo-thả cả thư mục vào đây để lấy toàn bộ file bên trong.</p>
       <input ref={mediaInputRef} type="file" multiple accept="image/*,video/*" style={{ display: 'none' }} disabled={uploadMutation.isPending}

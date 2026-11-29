@@ -95,6 +95,11 @@ export function reflightParentAttempt(attempts: readonly V3CaptureAttempt[]): V3
 export const canCreateQualityReflight = (orderStatus: string, attempts: readonly V3CaptureAttempt[]) =>
   orderStatus === 'AWAITING_REFLIGHT_DECISION' && reflightParentAttempt(attempts) !== null
 
+export function canRejectCaptureQuality(orderStatus: string, attemptStatus: CaptureAttemptStatus) {
+  return ['AWAITING_CAPTURE_UPLOAD', 'AWAITING_INPUT_REVIEW', 'AWAITING_PROCESSING', 'PROCESSING'].includes(orderStatus) &&
+    ['AWAITING_UPLOAD', 'UPLOADED', 'PROCESSING'].includes(attemptStatus)
+}
+
 // Drone cho lần bay lại phải có đủ khả năng của dịch vụ đã chốt (coordinator kiểm MapsPoles → BASELINE_MAPPING,
 // ScreensDisease → PLANT_HEALTH). MAP cần bản đồ; COMBO cần cả bản đồ lẫn sàng lọc bệnh.
 export function droneSupportsService(capabilities: readonly string[] | null | undefined, kind: V3ServiceKind | null) {

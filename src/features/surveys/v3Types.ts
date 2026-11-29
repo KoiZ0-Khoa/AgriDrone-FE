@@ -85,6 +85,8 @@ export type V3StartFlightBody = V3AttemptOperation & { missionId: string }
 export type V3CompleteFlightBody = V3AttemptOperation & { endedAt: string; flightCompletedReceipt: string }
 export type V3FailFlightBody = V3AttemptOperation & { failedAt: string; failureReason: string; failureIncidentEvidence: string }
 export type V3FlightResult = { success: boolean; attemptId: string; status: string; version: number }
+export type RejectCaptureQualityBody = V3AttemptOperation & { reason: string; technicalQualityEvidence: string }
+export type RejectCaptureQualityResult = V3FlightResult & { orderVersion: number }
 export type FreezeCaptureInputBody = V3AttemptOperation & { missionId: string }
 export type FrozenCaptureInput = V3FlightResult & {
   manifestId: string

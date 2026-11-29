@@ -155,6 +155,11 @@ test('G5 restores capture review and shows the grid from the matching draft or Y
       yoloGrid: { suggestedRowSpacing: 2.81, suggestedColSpacing: 2.68 },
     }
     const suggested = render(withYolo)
+    assert.match(suggested, /<span>Từ chối chất lượng<\/span>/)
+    assert.doesNotMatch(suggested, disabledButton('Từ chối chất lượng'))
+    assert.doesNotMatch(render({ ...withYolo, attempt: { ...withYolo.attempt, orderVersion: 9 } }), /<span>Từ chối chất lượng<\/span>/)
+    assert.doesNotMatch(render({ ...withYolo, attempt: { ...withYolo.attempt, status: 'ACCEPTED' } }), /<span>Từ chối chất lượng<\/span>/)
+    assert.doesNotMatch(render({ ...withYolo, orderStatus: 'AWAITING_REFLIGHT_DECISION' }), /<span>Từ chối chất lượng<\/span>/)
     assert.match(suggested, /Thông số gợi ý từ YOLO/)
     assert.match(suggested, /Khoảng cách hàng <strong>2,81 m<\/strong>/)
     assert.match(suggested, /Góc lưới <strong>Chưa có gợi ý<\/strong>/)
