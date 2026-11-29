@@ -5,10 +5,9 @@ import { Alert, Button, Form, Input, Modal, Select } from 'antd'
 import { useRef, useState } from 'react'
 import { ApiError } from '../../api/client'
 import { getAvailableDrones } from '../missions/missionApi'
-import { scheduleWindowForDate } from '../missions/missionWorkflow'
 import { verifyOrderBoundary } from './orderApi'
 import type { Appointment, AssignedOrder, OrderScope } from './orderTypes'
-import { captureAppointmentBody, captureNoShowBody, operationsDate, polygonFromPoints, qualityReflightBody, type NoShowValues, type QualityReflightValues } from './orderWorkflow'
+import { captureAppointmentBody, captureNoShowBody, captureScheduleWindowForDate, operationsDate, polygonFromPoints, qualityReflightBody, type NoShowValues, type QualityReflightValues } from './orderWorkflow'
 import { createQualityReflight, getV3CaptureDrones, proposeCaptureAppointment, recordCaptureNoShow } from './v3Api'
 import type { CaptureNoShowResult, QualityReflightResult, V3CaptureAttempt } from './v3Types'
 import { captureAttemptStatusLabels, droneSupportsService, reflightParentAttempt, v3OperationFor, v3ServiceKind, type V3Operation } from './v3Workflow'
@@ -99,16 +98,15 @@ export function QualityReflightModal({ token, order, scope, attempts, close, don
   const parent = reflightParentAttempt(snapshot.attempts)
   const disease = !!parent?.mappingSourceAttemptId
   const kind = v3ServiceKind(snapshot.order.surveyServiceCode)
-  const validDate = typeof scheduledDate === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(scheduledDate)
+  const hasSchedulingWindow = !!captureScheduleWindowForDate(scheduledDate ?? '')
   const drones = useQuery({
     queryKey: ['reflight-drones', snapshot.scope.surveyOrderId, scheduledDate, kind, disease],
-    enabled: validDate,
+    enabled: hasSchedulingWindow,
     queryFn: async ({ signal }) => {
-      const window = scheduleWindowForDate(scheduledDate!)
+      const window = captureScheduleWindowForDate(scheduledDate ?? '')
+      if (!window) return []
       if (disease) {
-        const startAt = new Date(Math.max(Date.parse(window.startAt), Date.now() + 5 * 60_000)).toISOString()
-        if (Date.parse(startAt) >= Date.parse(window.endAt)) return []
-        const result = await getV3CaptureDrones(token, snapshot.scope.surveyOrderId, { startAt, endAt: window.endAt }, signal)
+        const result = await getV3CaptureDrones(token, snapshot.scope.surveyOrderId, window, signal)
         if (result.farmId !== snapshot.order.farmId || result.surveyOrderId !== snapshot.scope.surveyOrderId) throw new Error('Danh sách drone không khớp đơn khảo sát.')
         return result.drones
       }
@@ -132,7 +130,7 @@ export function QualityReflightModal({ token, order, scope, attempts, close, don
       <FormSubmit disabled={mutation.isPending || locked || !parent} />
       <Form.Item name="scheduledDate" label="Ngày bay lại (giờ Việt Nam)" rules={[{ required: true, message: 'Chọn ngày bay lại.' }]}><Input type="date" min={operationsDate()} onChange={() => form.setFieldValue('droneId', undefined)} /></Form.Item>
       <Form.Item name="droneId" label="Drone" extra={disease ? 'Chỉ hiện drone có khả năng bay bệnh.' : kind === 'COMBO' ? 'Chỉ hiện drone vừa bay bản đồ vừa sàng lọc bệnh được.' : 'Chỉ hiện drone bay bản đồ được.'} rules={[{ required: true, message: 'Chọn drone.' }]}>
-        <Select placeholder={validDate ? 'Chọn drone còn trống trong ngày' : 'Chọn ngày trước'} disabled={!validDate} loading={drones.isFetching}
+        <Select placeholder={hasSchedulingWindow ? 'Chọn drone còn trống trong ngày' : 'Chọn ngày bay hợp lệ'} disabled={!hasSchedulingWindow} loading={drones.isFetching}
           notFoundContent={drones.isError ? workflowError(drones.error) : 'Không có drone phù hợp còn trống trong ngày này.'}
           options={(drones.data ?? []).map(drone => ({ value: drone.id, label: `${drone.name} · ${drone.code}` }))} />
       </Form.Item>

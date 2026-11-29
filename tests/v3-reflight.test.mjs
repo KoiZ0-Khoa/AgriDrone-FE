@@ -49,6 +49,24 @@ test('reflight body uses the observed Order and parent versions and trims the te
   assert.deepEqual(body, { droneId: 'drone-2', scheduledDate: '2099-03-04', expectedOrderVersion: 31, expectedParentAttemptVersion: 11, reason: 'Ảnh mờ do gió mạnh', technicalQualityEvidence: 'LOG-778' })
 })
 
+test('reflight and drone availability use the same one-minute buffer before midnight in Vietnam', () => {
+  const day = '2099-03-04'
+  const lastValid = Date.parse('2099-03-04T16:58:59Z')
+  const cutoff = Date.parse('2099-03-04T16:59:00Z')
+  const attempts = [attempt(1, 'FLIGHT_FAILED')]
+
+  assert.deepEqual(workflow.captureScheduleWindowForDate(day, lastValid), {
+    startAt: '2099-03-04T16:59:59.000Z', endAt: '2099-03-04T17:00:00.000Z',
+  })
+  assert.equal(workflow.qualityReflightBody(order, scope, attempts, values, lastValid).body.scheduledDate, day)
+  assert.equal(workflow.captureScheduleWindowForDate(day, cutoff), null)
+  assert.throws(() => workflow.qualityReflightBody(order, scope, attempts, values, cutoff), /hôm nay/)
+
+  assert.deepEqual(workflow.captureScheduleWindowForDate('2099-03-05', Date.parse('2099-03-04T16:59:45Z')), {
+    startAt: '2099-03-04T17:00:00.000Z', endAt: '2099-03-05T17:00:00.000Z',
+  })
+})
+
 test('reflight body refuses stale contexts, missing drone, past dates and invalid text', () => {
   const now = Date.parse('2099-03-01T00:00:00Z')
   const failed = [attempt(1, 'FLIGHT_FAILED')]
