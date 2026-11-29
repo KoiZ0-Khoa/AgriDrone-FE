@@ -8,8 +8,6 @@ import { CommonState } from '../../components/CommonState'
 import { MapBaseLayers } from '../../components/MapBaseLayers'
 import { OwnerMapViewport, ownerMapFitOptions } from '../../components/OwnerMapViewport'
 import { useAuth } from '../auth/AuthContext'
-import { getMapVersion } from '../baseMaps/api'
-import { isReleasedMap, previewUrl, viewerBounds } from '../baseMaps/workflow'
 import {
   comparePublishedSurveys, getPublishedSurveyHistory, getPublishedSurveyResult,
   type PublishedSurveyResult, type PublishedSurveySummary, type SurveyPole,
@@ -21,6 +19,7 @@ import { OwnerPlantMapLayout, PublishedFindingEvidenceDialog, publishedFindingsB
 import { PublishedSurveyImagePicker } from './PublishedSurveyImagePicker'
 import { comboFindingLabel } from './resultReviewWorkflow'
 import { SurveyMutationError } from './SurveyMutationError'
+import { usePublishedMapPreview, type PublishedMapPreview } from './usePublishedMapPreview'
 
 const dateInVietnam = (value: string) => new Date(value).toLocaleString('vi-VN', { timeZone: 'Asia/Ho_Chi_Minh' })
 const resultUrl = (orderId: string) => `/survey-payments/${encodeURIComponent(orderId)}/result`
@@ -40,15 +39,17 @@ function PublishedResult({ token, tenantId, scopeKey, orderId }: { token: string
   const [evidence, setEvidence] = useState<PublishedPlantEvidence>()
   const query = useQuery({ queryKey: ['owner-published-result', tenantId, orderId], queryFn: ({ signal }) => getPublishedSurveyResult(token, orderId, signal), retry: false })
   const order = useQuery({ queryKey: ['owner-survey-order', tenantId, orderId], queryFn: ({ signal }) => getOwnerOrder(token, orderId, signal), retry: false })
+  const result = query.data
+  const mismatchedFarm = result && order.data && result.summary.farmId !== order.data.farmId
+  const preview = usePublishedMapPreview(token, scopeKey, query.isError || mismatchedFarm ? undefined : result?.summary)
   const back = <Link className="back-link" to={`/survey-payments/${encodeURIComponent(orderId)}`}>← Đơn khảo sát</Link>
   if (query.isPending) return <>{back}<CommonState type="loading" title="Đang tải kết quả đã phát hành" /></>
   if (query.isError) return <>{back}<CommonState type="error" description={query.error.message} retry={() => query.refetch()} /></>
-  const result = query.data
-  if (result && order.data && result.summary.farmId !== order.data.farmId) return <>{back}<CommonState type="error" description="Kết quả không khớp nông trại của đơn." /></>
+  if (mismatchedFarm) return <>{back}<CommonState type="error" description="Kết quả không khớp nông trại của đơn." /></>
   const polesByProfile = new Map(result?.poles.map(pole => [pole.plantProfileId, pole.plantCode]))
   const claims = order.data?.status === 'COMPLETED' && <OwnerQualityRefundPanel
     token={token} tenantId={tenantId} order={{ ...order.data, currency: 'VND' }}
-    publishedResult={result} reloadPublication={() => { void query.refetch() }} />
+    publishedResult={result} preview={preview} reloadPublication={() => { void query.refetch() }} />
   if (!result) return <>{back}<CommonState type="empty" title="Kết quả khảo sát chưa hiển thị"
     description="Kiểm tra trạng thái phát hành trên đơn khảo sát." actionLabel="Tải lại" action={() => { void query.refetch() }} />{claims}</>
   return <>{back}
@@ -59,7 +60,7 @@ function PublishedResult({ token, tenantId, scopeKey, orderId }: { token: string
     </section>
     <section className="resource-panel">
       <div className="resource-panel-heading"><div><strong>Bản đồ và vị trí trụ</strong><span>{result.verifiedPoleCount.toLocaleString('vi-VN')} trụ đã xác minh</span></div></div>
-      <PublishedSurveyMap key={result.summary.publicationId} token={token} scopeKey={scopeKey} result={result} onViewEvidence={setEvidence} />
+      <PublishedSurveyMap key={result.summary.publicationId} preview={preview} result={result} onViewEvidence={setEvidence} />
     </section>
     {result.summary.serviceCode === 'COMBO' ? <section className="resource-panel workflow-section">
       <div className="resource-panel-heading"><div><strong>Sàng lọc sức khỏe</strong><span>{result.zones.length} vùng · {result.findings.length} phát hiện</span></div></div>
@@ -89,23 +90,11 @@ function PublishedResult({ token, tenantId, scopeKey, orderId }: { token: string
   </>
 }
 
-function PublishedSurveyMap({ token, scopeKey, result, onViewEvidence }: {
-  token: string; scopeKey: string; result: PublishedSurveyResult; onViewEvidence: (evidence: PublishedPlantEvidence) => void
+function PublishedSurveyMap({ preview, result, onViewEvidence }: {
+  preview: PublishedMapPreview; result: PublishedSurveyResult; onViewEvidence: (evidence: PublishedPlantEvidence) => void
 }) {
   const [selectedId, setSelectedId] = useState<string>()
-  const [failedPreview, setFailedPreview] = useState<string | null>(null)
-  const { farmId, mapVersionId } = result.summary
-  const version = useQuery({
-    queryKey: ['farm-map-version', scopeKey, farmId, mapVersionId],
-    queryFn: ({ signal }) => getMapVersion(token, farmId, mapVersionId, signal),
-    enabled: ownerGuid(farmId) && ownerGuid(mapVersionId),
-    retry: false,
-  })
-  const releasedMap = !version.isError && version.data && isReleasedMap(version.data.status) ? version.data : undefined
-  const imageBounds = releasedMap && viewerBounds({ bounds: releasedMap.bounds, plants: [], boundaryGeoJson: null })
-  const image = releasedMap && imageBounds ? previewUrl(releasedMap.previewUrl) : null
-  const showImage = image !== null && image !== failedPreview
-  const imageUnavailable = !showImage && (version.isError || version.isSuccess)
+  const { image } = preview
   let boundary: [number, number][][] = []
   try {
     const polygon = result.boundaryGeoJson ? JSON.parse(result.boundaryGeoJson) : null
@@ -122,17 +111,14 @@ function PublishedSurveyMap({ token, scopeKey, result, onViewEvidence }: {
     suspected: findingsByProfile.has(pole.plantProfileId.toLowerCase()),
   }))
   return <>
-    {imageUnavailable ? <Alert className="workflow-notice" type="warning" showIcon title="Chưa tải được ảnh trực giao"
-      action={<Button size="small" loading={version.isFetching} onClick={() => {
-        setFailedPreview(null)
-        void version.refetch()
-      }}>Tải lại ảnh</Button>} /> : null}
+    {preview.unavailable ? <Alert className="workflow-notice" type="warning" showIcon title="Chưa tải được ảnh trực giao"
+      action={<Button size="small" loading={preview.loading} onClick={preview.retry}>Tải lại ảnh</Button>} /> : null}
     <OwnerPlantMapLayout plants={plants} selectedId={selectedId} onSelect={setSelectedId}
       findings={selected ? findingsByProfile.get(selected.plantProfileId.toLowerCase()) ?? [] : []} onViewEvidence={onViewEvidence}>
       <MapContainer bounds={points} boundsOptions={ownerMapFitOptions} maxZoom={22} className="owner-plant-map__survey-canvas">
         <MapBaseLayers />
-        {showImage && imageBounds ? <ImageOverlay key={image} url={image} bounds={imageBounds}
-          eventHandlers={{ error: () => setFailedPreview(image) }} /> : null}
+        {image ? <ImageOverlay key={image.url} url={image.url} bounds={image.bounds}
+          eventHandlers={{ error: () => preview.onImageError(image.url) }} /> : null}
         {boundary.length ? <Polygon positions={boundary} pathOptions={{ color: '#147658', fillOpacity: 0.08 }} /> : null}
         {result.zones.map(zone => <Polygon key={zone.sourceProposalId} positions={zone.geometry.coordinates.map(ring => ring.map(([lng, lat]): [number, number] => [lat, lng]))}
           pathOptions={{ color: '#ae620e', fillOpacity: 0.22 }}><Popup>Vùng nghi bệnh · {comboFindingLabel(zone.suspectedClassCode)}</Popup></Polygon>)}

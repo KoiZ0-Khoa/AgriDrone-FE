@@ -25,6 +25,19 @@
 .owner-plant-map__findings li .ant-btn { margin-top: 4px; }
 .owner-plant-map .leaflet-interactive:focus-visible { outline: 2px solid #1a55a3; }
 .owner-plant-map__reset { position: absolute; z-index: 401; right: 12px; bottom: 28px; }
+.refund-map-warning > span {
+  display: grid;
+  place-items: center;
+  width: 16px;
+  height: 16px;
+  border: 1px solid #fff;
+  border-radius: 50%;
+  color: #fff;
+  background: #b42318;
+  font: 700 12px/1 system-ui, sans-serif;
+}
+.refund-map-warning.is-selected > span { box-shadow: 0 0 0 2px #1b54b8, 0 0 0 3px #fff; }
+.refund-map-legend { display: flex; align-items: center; gap: 8px; margin: 8px 0 0; color: var(--text-muted, #52645b); font-size: 14px; }
 @container (max-width: 720px) {
   .owner-plant-map { grid-template-columns: minmax(0, 1fr); }
 }
