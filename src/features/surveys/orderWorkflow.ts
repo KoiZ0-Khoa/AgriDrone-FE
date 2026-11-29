@@ -56,7 +56,6 @@ function isValidScheduledDate(value: string): boolean {
 }
 
 export const operationsDate = (now = Date.now()) => new Date(now + 7 * 60 * 60 * 1000).toISOString().slice(0, 10)
-const vietnamTime = new Intl.DateTimeFormat('vi-VN', { timeZone: 'Asia/Ho_Chi_Minh', dateStyle: 'short', timeStyle: 'short', hourCycle: 'h23' })
 
 // Mirrors SurveyAppointmentWindow.TryResolveForDate for validation and drone availability.
 export function captureScheduleWindowForDate(date: string, now = Date.now()) {
@@ -67,20 +66,11 @@ export function captureScheduleWindowForDate(date: string, now = Date.now()) {
   return start < dayEnd ? { startAt: new Date(start).toISOString(), endAt: new Date(dayEnd).toISOString() } : null
 }
 
-function parseDiseaseCaptureTime(value: string) {
-  return /^\d{4}-\d{2}-\d{2}T(?:[01]\d|2[0-3]):[0-5]\d$/.test(value) && isValidScheduledDate(value.slice(0, 10))
-    ? Date.parse(`${value}:00+07:00`) : NaN
-}
-
-export function diseaseCaptureWindow(start: string | undefined, end: string | undefined, now = Date.now()) {
-  const startMs = start ? parseDiseaseCaptureTime(start) : NaN
-  const endMs = end ? parseDiseaseCaptureTime(end) : NaN
-  if (start && !Number.isFinite(startMs)) return { window: null, startError: 'Ngày hoặc giờ bắt đầu không hợp lệ.' }
-  if (startMs <= now) return { window: null, startError: `Giờ bắt đầu phải sau thời điểm hiện tại (${vietnamTime.format(now)}, giờ Việt Nam).` }
-  if (end && !Number.isFinite(endMs)) return { window: null, endError: 'Ngày hoặc giờ kết thúc không hợp lệ.' }
-  if (endMs <= startMs) return { window: null, endError: 'Giờ kết thúc phải sau giờ bắt đầu.' }
-  if (!start || !end) return { window: null }
-  return { window: { startAt: new Date(startMs).toISOString(), endAt: new Date(endMs).toISOString() } }
+// Ngày bay bệnh: BE tự tính khung giờ theo ngày (TryResolveForDate), FE chỉ chặn ngày sai định dạng hoặc đã qua.
+export function diseaseCaptureDateError(date: string | undefined, now = Date.now()) {
+  if (!date) return undefined
+  if (!isValidScheduledDate(date)) return 'Ngày bay không hợp lệ.'
+  return captureScheduleWindowForDate(date, now) ? undefined : `Chọn ngày bay từ hôm nay (${operationsDate(now)}) trở đi theo giờ Việt Nam.`
 }
 
 export function captureAppointmentBody(order: AssignedOrder, scope: OrderScope, scheduledDate: string, now = Date.now()): CaptureAppointmentBody {

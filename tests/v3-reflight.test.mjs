@@ -112,25 +112,20 @@ test('reflight API posts to the parent attempt route and reads coordinator error
   }
 })
 
-test('disease capture uses a future Vietnam-time window and the new BE routes', async () => {
+test('disease capture sends one Vietnam-time scheduledDate and the new BE routes', async () => {
+  // 2099-03-01 18:00 giờ Việt Nam.
   const now = Date.parse('2099-03-01T11:00:00Z')
-  const { window } = workflow.diseaseCaptureWindow('2099-03-01T19:00', '2099-03-01T20:30', now)
-  assert.deepEqual(window, { startAt: '2099-03-01T12:00:00.000Z', endAt: '2099-03-01T13:30:00.000Z' })
-
-  const expired = workflow.diseaseCaptureWindow('2026-11-27T23:02', '2026-11-28T23:02', Date.parse('2026-11-27T16:02:44Z'))
-  assert.equal(expired.window, null)
-  assert.match(expired.startError, /thời điểm hiện tại \(23:02/)
-  const equalToNow = workflow.diseaseCaptureWindow('2099-03-01T18:00', '2099-03-01T21:00', now)
-  assert.equal(equalToNow.window, null)
-  assert.match(equalToNow.startError, /phải sau/)
-  const reversed = workflow.diseaseCaptureWindow('2099-03-01T20:00', '2099-03-01T19:00', now)
-  assert.equal(reversed.window, null)
-  assert.match(reversed.endError, /sau giờ bắt đầu/)
-  assert.match(workflow.diseaseCaptureWindow('2099-02-30T19:00', '2099-03-01T20:00', now).startError, /không hợp lệ/)
-  assert.match(workflow.diseaseCaptureWindow('2099-03-01T19:00', '2099-03-01T24:00', now).endError, /không hợp lệ/)
+  assert.equal(workflow.diseaseCaptureDateError('2099-03-01', now), undefined)
+  assert.equal(workflow.diseaseCaptureDateError('2099-03-05', now), undefined)
+  assert.equal(workflow.diseaseCaptureDateError(undefined, now), undefined)
+  assert.match(workflow.diseaseCaptureDateError('2099-02-28', now), /từ hôm nay \(2099-03-01\)/)
+  assert.match(workflow.diseaseCaptureDateError('2099-02-30', now), /không hợp lệ/)
+  assert.match(workflow.diseaseCaptureDateError('01/03/2099', now), /không hợp lệ/)
+  // 23:59:30 giờ Việt Nam: không còn đủ thời gian trong ngày.
+  assert.match(workflow.diseaseCaptureDateError('2099-03-01', Date.parse('2099-03-01T16:59:30Z')), /từ hôm nay/)
 
   const root = '/api/v3/system-manager/survey-orders/o%2F1'
-  const schedule = { droneId: 'drone-2', expectedOrderVersion: 31, ...window }
+  const schedule = { droneId: 'drone-2', expectedOrderVersion: 31, scheduledDate: '2099-03-01' }
   const result = { success: true, attemptId: 'a2', attemptIndex: 2, missionId: 'm2', status: 'Planned', version: 1 }
   const calls = []
   globalThis.fetch = async (input, options) => {
@@ -139,12 +134,11 @@ test('disease capture uses a future Vietnam-time window and the new BE routes', 
     calls.push([options.method ?? 'GET', url.pathname, options.body ? JSON.parse(options.body) : Object.fromEntries(url.searchParams)])
     return Response.json(options.method ? result : { drones: [] }, { status: options.method === 'POST' ? 201 : 200 })
   }
-  const localWindow = { startAt: '2099-03-01T19:00:00+07:00', endAt: '2099-03-01T20:30:00+07:00' }
-  await v3Api.getV3CaptureDrones('manager', 'o/1', localWindow)
+  await v3Api.getV3DiseaseCaptureDrones('manager', 'o/1', '2099-03-01')
   assert.deepEqual(await v3Api.scheduleDiseaseCapture('manager', 'o/1', { ...schedule, operationId: 'op' }), result)
   assert.deepEqual(await v3Api.rescheduleDiseaseCapture('manager', 'o/1', 'a/2', schedule), result)
   assert.deepEqual(calls, [
-    ['GET', root + '/drones/available', localWindow],
+    ['GET', root + '/drones/available', { scheduledDate: '2099-03-01' }],
     ['POST', root + '/disease-capture-attempts', { ...schedule, operationId: 'op' }],
     ['PUT', root + '/disease-capture-attempts/a%2F2/appointment', schedule],
   ])

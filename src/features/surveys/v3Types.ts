@@ -145,7 +145,8 @@ export type PrepareCaptureAttemptResult = {
   success: boolean; attemptId: string; attemptIndex: number; missionId: string; status: string; version: number
 }
 
-export type DiseaseCaptureSchedule = { droneId: string; expectedOrderVersion: number; startAt: string; endAt: string }
+// BE tự tính khung giờ từ ngày bay (giờ Việt Nam); FE gửi ngày nguyên dạng YYYY-MM-DD.
+export type DiseaseCaptureSchedule = { droneId: string; expectedOrderVersion: number; scheduledDate: string }
 
 export type QualityReflightBody = {
   droneId: string

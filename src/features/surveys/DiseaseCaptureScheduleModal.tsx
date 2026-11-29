@@ -4,18 +4,20 @@ import { useRef } from 'react'
 import { FormSubmit } from '../../components/FormSubmit'
 import { findMissionById } from '../missions/missionApi'
 import type { AssignedOrder } from './orderTypes'
-import { diseaseCaptureWindow } from './orderWorkflow'
+import { diseaseCaptureDateError, operationsDate } from './orderWorkflow'
 import { ownerGuid } from './ownerOrderWorkflow'
 import { mutationNeedsReload, SurveyMutationError } from './SurveyMutationError'
-import { getV3CaptureDrones, rescheduleDiseaseCapture, scheduleDiseaseCapture } from './v3Api'
+import { getV3DiseaseCaptureDrones, rescheduleDiseaseCapture, scheduleDiseaseCapture } from './v3Api'
 import type { PrepareCaptureAttemptResult, V3CaptureAttempt } from './v3Types'
 import { operationFor } from './workflow'
 
-type Values = { start: string; end: string; droneId: string }
+type Values = { scheduledDate: string; droneId: string }
 
-function localTime(value: string | null | undefined) {
+// Ngày (giờ Việt Nam) của lịch bay bệnh hiện tại, dùng làm mặc định khi đổi lịch nếu chưa qua.
+function currentScheduledDate(value: string | null | undefined, today: string) {
   const time = value ? Date.parse(value) : NaN
-  return Number.isFinite(time) ? new Date(time + 7 * 3600_000).toISOString().slice(0, 16) : undefined
+  const date = Number.isFinite(time) ? operationsDate(time) : undefined
+  return date && date >= today ? date : today
 }
 
 export function DiseaseCaptureScheduleModal({ token, order, attempt, close, done }: {
@@ -25,8 +27,10 @@ export function DiseaseCaptureScheduleModal({ token, order, attempt, close, done
   const [form] = Form.useForm<Values>()
   const operation = useRef<ReturnType<typeof operationFor> | null>(null)
   const submitting = useRef(false)
-  const start = Form.useWatch('start', form), end = Form.useWatch('end', form)
-  const { window, startError, endError } = diseaseCaptureWindow(start, end)
+  const today = operationsDate()
+  const scheduledDate = Form.useWatch('scheduledDate', form)
+  const dateError = diseaseCaptureDateError(scheduledDate)
+  const validDate = scheduledDate && !dateError ? scheduledDate : null
   const mission = useQuery({
     queryKey: ['mission-detail', order.farmId, attempt?.missionId],
     queryFn: ({ signal }) => findMissionById(token, order.farmId, attempt!.missionId!, signal),
@@ -34,16 +38,14 @@ export function DiseaseCaptureScheduleModal({ token, order, attempt, close, done
   })
   const currentDroneId = mission.data?.droneId
   const drones = useQuery({
-    queryKey: ['v3-capture-drones', order.surveyOrderId, order.orderVersion, window],
+    queryKey: ['v3-disease-capture-drones', order.surveyOrderId, order.orderVersion, validDate],
     queryFn: async ({ signal }) => {
-      const data = await getV3CaptureDrones(token, order.surveyOrderId, window!, signal)
-      if (data.farmId !== order.farmId || data.surveyOrderId !== order.surveyOrderId ||
-          Date.parse(data.startAt) !== Date.parse(window!.startAt) || Date.parse(data.endAt) !== Date.parse(window!.endAt)) {
-        throw new Error('Danh sách drone không khớp đơn hoặc khung giờ đã chọn.')
-      }
+      const data = await getV3DiseaseCaptureDrones(token, order.surveyOrderId, validDate!, signal)
+      if (data.farmId.toLowerCase() !== order.farmId.toLowerCase() || data.surveyOrderId.toLowerCase() !== order.surveyOrderId.toLowerCase())
+        throw new Error('Danh sách drone không khớp đơn khảo sát.')
       return data.drones
     },
-    enabled: !!window, retry: false, refetchOnWindowFocus: false,
+    enabled: !!validDate, retry: false, refetchOnWindowFocus: false,
   })
   const options = (drones.data ?? []).map(drone => ({ value: drone.id, label: `${drone.name} · ${drone.code}` }))
   // The current mission can occupy an overlapping window in the availability endpoint.
@@ -52,12 +54,11 @@ export function DiseaseCaptureScheduleModal({ token, order, attempt, close, done
   const mutation = useMutation({
     retry: false,
     mutationFn: async (values: Values) => {
-      const schedule = diseaseCaptureWindow(values.start, values.end)
-      const proposed = schedule.window
-      if (!proposed) throw new Error(schedule.startError ?? schedule.endError ?? 'Chọn giờ bắt đầu và kết thúc chuyến bay.')
-      if (!window || proposed.startAt !== window.startAt || proposed.endAt !== window.endAt) throw new Error('Kiểm tra drone cho khung giờ vừa thay đổi.')
-      if (!options.some(item => item.value === values.droneId)) throw new Error('Chọn drone cho khung giờ đã kiểm tra.')
-      const body = { droneId: values.droneId, expectedOrderVersion: order.orderVersion, ...proposed }
+      const error = diseaseCaptureDateError(values.scheduledDate)
+      if (!values.scheduledDate || error) throw new Error(error ?? 'Chọn ngày bay.')
+      if (values.scheduledDate !== validDate) throw new Error('Kiểm tra drone cho ngày bay vừa thay đổi.')
+      if (!options.some(item => item.value === values.droneId)) throw new Error('Chọn drone cho ngày bay đã kiểm tra.')
+      const body = { droneId: values.droneId, expectedOrderVersion: order.orderVersion, scheduledDate: values.scheduledDate }
       if (!attempt) operation.current = operationFor(operation.current, body)
       const result = attempt
         ? await rescheduleDiseaseCapture(token, order.surveyOrderId, attempt.captureAttemptId, body)
@@ -72,7 +73,7 @@ export function DiseaseCaptureScheduleModal({ token, order, attempt, close, done
     onSettled: () => { submitting.current = false },
   })
   const stale = mutationNeedsReload(mutation.error)
-  const blocked = !window || !drones.isSuccess || drones.isFetching || stale || mutation.isPending
+  const blocked = !validDate || !drones.isSuccess || drones.isFetching || stale || mutation.isPending
   return <Modal open title={attempt ? 'Đổi lịch bay bệnh' : 'Tạo chuyến bay bệnh'} okText={attempt ? 'Lưu lịch mới' : 'Tạo chuyến bay bệnh'}
     confirmLoading={mutation.isPending} okButtonProps={{ disabled: blocked }} cancelText={stale ? 'Đóng và tải lại' : 'Hủy'}
     closable={!mutation.isPending} mask={{ closable: !mutation.isPending }}
@@ -80,25 +81,24 @@ export function DiseaseCaptureScheduleModal({ token, order, attempt, close, done
     <p>Manager xác nhận lịch bay bệnh cho đơn {order.orderNumber}. Chuyến bay dùng bản đồ đã duyệt và khoản cọc của đơn COMBO.</p>
     {attempt ? <p className="form-hint">Hoàn tất checklist trước bay theo lịch mới sau khi lưu.</p> : null}
     <Form<Values> form={form} layout="vertical" disabled={mutation.isPending || stale}
-      initialValues={attempt ? { start: localTime(order.currentAppointmentStartAt), end: localTime(order.currentAppointmentEndAt) } : undefined}
-      onValuesChange={changes => { if ('start' in changes || 'end' in changes) form.setFieldValue('droneId', undefined) }}
+      initialValues={{ scheduledDate: attempt ? currentScheduledDate(order.currentAppointmentStartAt, today) : today }}
+      onValuesChange={changes => { if ('scheduledDate' in changes) form.setFieldValue('droneId', undefined) }}
       onFinish={values => {
         if (blocked || submitting.current) return
         submitting.current = true
         mutation.mutate(values)
       }}>
       <FormSubmit disabled={blocked} />
-      <Form.Item name="start" label="Bắt đầu (giờ Việt Nam)" rules={[{ required: true }]}
-        validateStatus={startError ? 'error' : undefined} help={startError}><Input type="datetime-local" /></Form.Item>
-      <Form.Item name="end" label="Kết thúc (giờ Việt Nam)" rules={[{ required: true }]}
-        validateStatus={endError ? 'error' : undefined} help={endError}><Input type="datetime-local" /></Form.Item>
+      <Form.Item name="scheduledDate" label="Ngày bay (giờ Việt Nam)" rules={[{ required: true, message: 'Chọn ngày bay.' }]}
+        validateStatus={dateError ? 'error' : undefined} help={dateError} extra={dateError ? undefined : 'Hệ thống tự tính khung giờ bay trong ngày đã chọn.'}>
+        <Input type="date" min={today} />
+      </Form.Item>
       <Form.Item name="droneId" label="Drone" rules={[{ required: true, message: 'Chọn drone.' }]}>
-        <Select options={options} disabled={blocked} loading={drones.isFetching} placeholder={window ? 'Chọn drone' : 'Chọn khung giờ trước'}
-          notFoundContent="Không có drone phù hợp còn trống trong khung giờ này." />
+        <Select options={options} disabled={blocked} loading={drones.isFetching} placeholder={validDate ? 'Chọn drone' : 'Chọn ngày bay trước'}
+          notFoundContent="Không có drone phù hợp còn trống trong ngày này." />
       </Form.Item>
     </Form>
-    {window && drones.isError ? <><SurveyMutationError error={drones.error} /><Button onClick={() => { void drones.refetch() }}>Tải lại danh sách drone</Button></> : null}
+    {validDate && drones.isError ? <><SurveyMutationError error={drones.error} /><Button onClick={() => { void drones.refetch() }}>Tải lại danh sách drone</Button></> : null}
     <SurveyMutationError error={mutation.error} />
   </Modal>
 }
-

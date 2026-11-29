@@ -56,6 +56,8 @@ export const markCaptureBoundary = (token: string, orderId: string, attemptId: s
 // G6 — bay lại từ lần bay lỗi / cần bay lại. BE tạo lần bay mới, nhiệm vụ mới và lịch Capture chờ Owner xác nhận.
 export const getV3CaptureDrones = (token: string, orderId: string, window: { startAt: string; endAt: string }, signal?: AbortSignal) =>
   apiRequest<Omit<AvailableDronesForOrder, 'purpose'> & { purpose: 'Capture' }>(`${managerOrderPath(orderId)}/drones/available?${new URLSearchParams(window)}`, { token, signal, cache: 'no-store' })
+export const getV3DiseaseCaptureDrones = (token: string, orderId: string, scheduledDate: string, signal?: AbortSignal) =>
+  apiRequest<Omit<AvailableDronesForOrder, 'purpose'> & { purpose: 'Capture' }>(`${managerOrderPath(orderId)}/drones/available?${new URLSearchParams({ scheduledDate })}`, { token, signal, cache: 'no-store' })
 export const scheduleDiseaseCapture = (token: string, orderId: string, body: DiseaseCaptureSchedule & { operationId: string }) =>
   apiRequest<PrepareCaptureAttemptResult>(`${managerOrderPath(orderId)}/disease-capture-attempts`, { method: 'POST', token, body })
 export const rescheduleDiseaseCapture = (token: string, orderId: string, attemptId: string, body: DiseaseCaptureSchedule) =>
