@@ -35,3 +35,15 @@ test('giảm khoảng nới khi cây sát ranh vườn', () => {
   for (const [lon, lat] of polygon.coordinates[0]) assert.ok(geo.zoneCoversPoint(boundary, lon, lat))
   assert.equal(geo.shrinkZoneToPoints([[106.7 + meters(1.5), 10.8]], boundary), null)
 })
+
+test('polygonWithin bắt vùng tràn ranh, kể cả ranh lõm', () => {
+  const boundary = square(106.7, 10.8, meters(50))
+  assert.equal(geo.polygonWithin(square(106.7, 10.8, meters(10)), boundary), true)
+  assert.equal(geo.polygonWithin(square(106.7 + meters(45), 10.8, meters(10)), boundary), false, 'một góc ra ngoài ranh')
+  assert.equal(geo.polygonWithin(boundary, boundary), true, 'trùng mép vẫn hợp lệ')
+  // Ranh hình chữ U: mọi đỉnh của vùng nằm trong ranh nhưng cạnh vùng băng qua khe giữa.
+  const d = meters(10)
+  const u = { type: 'Polygon', coordinates: [[[0, 0], [3 * d, 0], [3 * d, 3 * d], [2 * d, 3 * d], [2 * d, d], [d, d], [d, 3 * d], [0, 3 * d], [0, 0]]] }
+  const bridge = { type: 'Polygon', coordinates: [[[0.5 * d, 2 * d], [2.5 * d, 2 * d], [2.5 * d, 2.5 * d], [0.5 * d, 2.5 * d], [0.5 * d, 2 * d]]] }
+  assert.equal(geo.polygonWithin(bridge, u), false)
+})

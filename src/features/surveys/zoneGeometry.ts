@@ -65,20 +65,32 @@ export function hullAroundPoints(points: ZoneVertex[], bufferMeters: number): Ge
   return zonePolygon([ring])
 }
 
-function polygonInside(polygon: GeoJsonPolygon, boundary: GeoJsonPolygon) {
+function segmentsCross(a: ZoneVertex, b: ZoneVertex, c: ZoneVertex, d: ZoneVertex) {
+  const side = (p: ZoneVertex, q: ZoneVertex, r: ZoneVertex) => Math.sign((q[0] - p[0]) * (r[1] - p[1]) - (q[1] - p[1]) * (r[0] - p[0]))
+  const d1 = side(c, d, a), d2 = side(c, d, b), d3 = side(a, b, c), d4 = side(a, b, d)
+  return d1 * d2 < 0 && d3 * d4 < 0 // chỉ tính cắt thật, chạm mép không tính
+}
+
+// Viền vùng nằm gọn trong ranh vườn (giống ST_Covers của BE): mọi đỉnh nằm trong/trên ranh, không cạnh nào cắt ngang ranh,
+// và không đỉnh nào của ranh (kể cả lỗ) lọt hẳn vào trong vùng.
+export function polygonWithin(polygon: GeoJsonPolygon, boundary: GeoJsonPolygon) {
   const [ring] = polygonVertices(polygon)
-  return ring.every((point, index) => {
-    const next = ring[(index + 1) % ring.length]
-    const samples: ZoneVertex[] = [point, ...[0.25, 0.5, 0.75].map((t): ZoneVertex => [point[0] + (next[0] - point[0]) * t, point[1] + (next[1] - point[1]) * t])]
-    return samples.every(([lon, lat]) => zoneCoversPoint(boundary, lon, lat))
-  })
+  const boundaryRings = polygonVertices(boundary)
+  if (!ring?.length || !boundaryRings.length) return false
+  if (!ring.every(([lon, lat]) => zoneCoversPoint(boundary, lon, lat))) return false
+  const edges = (vertices: ZoneVertex[]) => vertices.map((point, index): [ZoneVertex, ZoneVertex] => [point, vertices[(index + 1) % vertices.length]])
+  const zoneEdges = edges(ring)
+  if (boundaryRings.some(boundaryRing => edges(boundaryRing).some(([c, d]) => zoneEdges.some(([a, b]) => segmentsCross(a, b, c, d))))) return false
+  const inside = { type: 'Polygon' as const, coordinates: [[...ring, ring[0]]] }
+  return !boundaryRings.flat().some(([lon, lat]) => zoneCoversPoint(inside, lon, lat) && !ring.some(([x, y]) => x === lon && y === lat)
+    && !zoneEdges.some(([a, b]) => Math.abs((b[0] - a[0]) * (lat - a[1]) - (b[1] - a[1]) * (lon - a[0])) <= 1e-13))
 }
 
 // Thu gọn viền vùng theo các cây còn lại: thử nới 1,5 m như lúc BE tạo vùng (combo-v2), nhỏ dần nếu tràn ra ngoài ranh vườn.
 export function shrinkZoneToPoints(points: ZoneVertex[], boundary: GeoJsonPolygon | null): GeoJsonPolygon | null {
   for (const buffer of SHRINK_BUFFERS_M) {
     const polygon = hullAroundPoints(points, buffer)
-    if (polygon && (!boundary || polygonInside(polygon, boundary))) return polygon
+    if (polygon && (!boundary || polygonWithin(polygon, boundary))) return polygon
   }
   return null
 }

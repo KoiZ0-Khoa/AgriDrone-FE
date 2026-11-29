@@ -1,6 +1,6 @@
 import { ReloadOutlined } from '@ant-design/icons'
 import { useMutation } from '@tanstack/react-query'
-import { Alert, App, Button, Form, Input, Modal, Space } from 'antd'
+import { Alert, App, Button, Checkbox, Form, Input, Modal, Space } from 'antd'
 import { useRef, useState } from 'react'
 import { ownerGuid, validOwnerVersion } from '../surveys/ownerOrderWorkflow'
 import { mutationNeedsReload, SurveyMutationError } from '../surveys/SurveyMutationError'
@@ -23,6 +23,8 @@ export function CaptureInputReview({ token, orderId, orderVersion, attempt, refr
   const { message } = App.useApp()
   const [dialog, setDialog] = useState<{ action: ReviewAction; snapshot: string } | null>(null)
   const [comment, setComment] = useState('')
+  // Only the unapproved-reopen branch honours discardPreviousMedia on the BE.
+  const [discardPreviousMedia, setDiscardPreviousMedia] = useState(false)
   const operation = useRef<V3Operation | null>(null)
   const submitting = useRef(false)
   const { captureAttemptId, version, manifestId, manifestFingerprint, processingJobId } = attempt
@@ -42,7 +44,7 @@ export function CaptureInputReview({ token, orderId, orderVersion, attempt, refr
       const note = comment.trim()
       if (action === 'reopen') {
         if (!note || note.length > 500) throw new Error('Nhập lý do mở lại từ 1 đến 500 ký tự.')
-        const body = { ...base, reason: note, ...(replaceApprovedInput ? { replaceApprovedInput: true } : {}) }
+        const body = { ...base, reason: note, ...(replaceApprovedInput ? { replaceApprovedInput: true } : discardPreviousMedia ? { discardPreviousMedia: true } : {}) }
         const next = await v3OperationFor(operation.current, body)
         operation.current = next
         const result = await reopenCaptureInput(token, orderId, captureAttemptId, {
@@ -73,13 +75,15 @@ export function CaptureInputReview({ token, orderId, orderVersion, attempt, refr
       setDialog(null)
       await refresh()
       void message.success(action === 'approve' ? 'Đã duyệt bộ dữ liệu đầu vào.'
-        : replaceApprovedInput ? 'Đã mở lại bước Upload & Telemetry.' : 'Đã mở lại bộ dữ liệu.')
+        : replaceApprovedInput ? 'Đã mở lại bước Upload & Telemetry.'
+        : discardPreviousMedia ? 'Đã mở lại bộ dữ liệu và xoá toàn bộ ảnh cũ.' : 'Đã mở lại bộ dữ liệu.')
     },
     onSettled: () => { submitting.current = false },
   })
 
   function open(action: ReviewAction) {
     setComment('')
+    setDiscardPreviousMedia(false)
     review.reset()
     setDialog({ action, snapshot })
   }
@@ -113,7 +117,13 @@ export function CaptureInputReview({ token, orderId, orderVersion, attempt, refr
       }}>
       <p>{replaceApprovedInput
         ? 'Ảnh và telemetry đã duyệt sẽ được lưu trong lịch sử. Bạn cần tải bộ ảnh thay thế, nhập lại telemetry Blackbox và duyệt bộ dữ liệu mới trước khi chạy nhận diện.'
-        : reopening ? 'Sau khi mở lại, bạn có thể bổ sung ảnh hoặc nhập telemetry Blackbox rồi chốt lại.' : 'Kiểm tra ảnh và telemetry của bộ dữ liệu này trước khi duyệt.'}</p>
+        : reopening ? 'Sau khi mở lại, bạn có thể bổ sung hoặc xoá từng ảnh, nhập lại telemetry Blackbox rồi chốt lại.' : 'Kiểm tra ảnh và telemetry của bộ dữ liệu này trước khi duyệt.'}</p>
+      {reopening && !replaceApprovedInput ? <Form.Item>
+        <Checkbox checked={discardPreviousMedia} disabled={review.isPending} onChange={event => setDiscardPreviousMedia(event.target.checked)}>
+          Xoá toàn bộ ảnh/video đã upload để nạp lại từ đầu
+        </Checkbox>
+        {discardPreviousMedia ? <Alert style={{ marginTop: 8 }} showIcon type="warning" title="Toàn bộ ảnh/video hiện có của lần bay sẽ bị xoá vĩnh viễn, không khôi phục được." /> : null}
+      </Form.Item> : null}
       <Form.Item layout="vertical" htmlFor="capture-review-comment"
         label={reopening ? 'Lý do mở lại (bắt buộc)' : 'Ghi chú (không bắt buộc)'}>
         <Input.TextArea id="capture-review-comment" rows={3} value={comment} onChange={event => setComment(event.target.value)}

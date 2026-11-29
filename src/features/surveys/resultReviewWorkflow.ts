@@ -1,6 +1,6 @@
 import type { MapPlant } from '../baseMaps/types'
 import { distanceMeters } from './healthReviewWorkflow'
-import { zoneCoversPoint } from './zoneGeometry'
+import { polygonWithin, zoneCoversPoint } from './zoneGeometry'
 import type {
   ComboBlockerResolution, ComboBlockerResolutionValue, ComboFindingDecisionValue, ComboPendingBatch, ComboPendingFinding, ComboPendingZone, ComboReviewOutcome,
   ComboSnapTarget, ComboZoneDecisionValue, FreezeResultBody, FreezeResultReviewDecision, GeoJsonPolygonV3, RecordComboReviewBody, ResultReview,
@@ -276,7 +276,8 @@ export function initialComboReviewDraft(review: ResultReview): ComboReviewDraft 
 
 const tooLong = (value: string) => value.trim().length > 500
 // Các lỗi người dùng cần sửa trước khi gửi, theo đúng thứ tự BE kiểm tra.
-export function comboReviewProblems(review: ResultReview, draft: ComboReviewDraft): string[] {
+// farmBoundary: ranh vườn của đúng FarmBoundaryVersionId của lô; không có thì bỏ qua kiểm tra tràn ranh (BE vẫn kiểm tra).
+export function comboReviewProblems(review: ResultReview, draft: ComboReviewDraft, farmBoundary?: Parameters<typeof polygonWithin>[1] | null): string[] {
   const batch = review.comboPendingBatch
   if (!batch) return ['Chưa có kết quả phân tích COMBO để duyệt.']
   const problems: string[] = []
@@ -302,6 +303,8 @@ export function comboReviewProblems(review: ResultReview, draft: ComboReviewDraf
     }
     if (item.decision !== 'Reject') {
       if (zone.guidanceCandidates.length > 0 && !zone.guidanceCandidates.some(candidate => candidate.guidanceId === item.guidanceId)) problems.push(`Chọn hướng dẫn xử lý cho vùng ${zone.suspectedClassCode}.`)
+      const zoneShape = (item.decision === 'Adjust' ? item.geometry : null) ?? zone.geometry
+      if (farmBoundary && !polygonWithin(zoneShape, farmBoundary)) problems.push(`Vùng ${zone.suspectedClassCode} tràn ra ngoài ranh vườn. Chọn Chỉnh vùng rồi bấm "Thu gọn viền theo cây còn lại", chỉnh viền bằng tay, hoặc từ chối vùng.`)
       const members = (item.decision === 'Adjust' ? item.findingIds : null) ?? zone.memberships.map(member => member.findingId)
       if (members.length === 0 || new Set(members).size !== members.length) problems.push(`Chọn ít nhất một phát hiện riêng biệt cho vùng ${zone.suspectedClassCode}.`)
       else {

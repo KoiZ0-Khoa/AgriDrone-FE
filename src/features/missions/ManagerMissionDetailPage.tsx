@@ -1,7 +1,7 @@
 import { ArrowLeftOutlined, ReloadOutlined } from '@ant-design/icons'
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { Alert, App, Button, Checkbox, Divider, Flex, Form, Input, InputNumber, Modal, Popconfirm, Radio, Space, Steps, Table, Tag } from 'antd'
-import { useRef, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { Link, useParams, useSearchParams } from 'react-router-dom'
 import { ApiError } from '../../api/client'
 import { CommonState } from '../../components/CommonState'
@@ -124,6 +124,10 @@ export function ManagerMissionDetailPage() {
   const freezeOperation = useRef<V3Operation | null>(null)
   const freezing = useRef(false)
   const [showAllMedia, setShowAllMedia] = useState(false)
+  const [showUploadResults, setShowUploadResults] = useState(false)
+  const [mediaPage, setMediaPage] = useState({ current: 1, pageSize: 20 })
+  const [selectedMediaIds, setSelectedMediaIds] = useState<string[]>([])
+  const [deletedMediaIds, setDeletedMediaIds] = useState<ReadonlySet<string>>(() => new Set())
   const [logFile, setLogFile] = useState<File | null>(null)
   const [normalized, setNormalized] = useState<NormalizedTelemetryLog | null>(null)
   const [selectedSegmentIndexes, setSelectedSegmentIndexes] = useState<number[]>([])
@@ -198,7 +202,13 @@ export function ManagerMissionDetailPage() {
   const captureFrozen = linkedCapture && ['UPLOADED', 'PROCESSING', 'ACCEPTED'].includes(captureAttempt?.status ?? '')
   const uploading = status === 'UPLOADING'
   const canResetUpload = !v3Capture && ['UPLOADING', 'UPLOAD_FAILED', 'READY_FOR_PROCESSING', 'PROCESSING_FAILED'].includes(status ?? '')
-  const mediaQuery = useQuery({ queryKey: ['mission-media', farmId, missionId], queryFn: ({ signal }) => api.getMissionMedia(token, farmId, missionId, 1, 20, signal), enabled: postFlight })
+  const mediaQuery = useQuery({ queryKey: ['mission-media', farmId, missionId, mediaPage.current, mediaPage.pageSize], queryFn: ({ signal }) => api.getMissionMedia(token, farmId, missionId, mediaPage.current, mediaPage.pageSize, signal), enabled: postFlight, placeholderData: keepPreviousData })
+  const mediaTotal = mediaQuery.data?.totalCount
+  useEffect(() => {
+    // After deleting the last items of the last page, fall back to the new last page.
+    if (mediaTotal === undefined || mediaPage.current === 1 || (mediaPage.current - 1) * mediaPage.pageSize < mediaTotal) return
+    setMediaPage(page => ({ ...page, current: Math.max(1, Math.ceil(mediaTotal / page.pageSize)) }))
+  }, [mediaTotal, mediaPage])
   const readinessQuery = useQuery({ queryKey: ['mission-readiness', farmId, missionId], queryFn: ({ signal }) => api.getUploadReadiness(token, farmId, missionId, signal), enabled: v3Capture ? captureAwaitingUpload : uploading })
   const canStartOrthophoto = !diseaseCapture && !isPlantHealth && (!v3Capture || captureCanProcess) && (status === 'READY_FOR_PROCESSING' || status === 'AWAITING_REVIEW' || status === 'PROCESSING_FAILED')
   const orthophotoProcessing = !diseaseCapture && !isPlantHealth && (!v3Capture || captureCanProcess) && status === 'PROCESSING'
@@ -318,7 +328,29 @@ export function ManagerMissionDetailPage() {
       }
       return results
     },
-    onSuccess: setUploadResults,
+    onSuccess: results => { setUploadResults(results); setDeletedMediaIds(new Set()) },
+    onSettled: async () => {
+      await Promise.all([
+        client.invalidateQueries({ queryKey: ['mission-detail', farmId, missionId] }),
+        client.invalidateQueries({ queryKey: ['mission-media', farmId, missionId] }),
+        client.invalidateQueries({ queryKey: ['mission-readiness', farmId, missionId] }),
+      ])
+    },
+  })
+  const deleteMediaMutation = useMutation({
+    retry: false,
+    mutationFn: async ({ ids }: { ids: string[]; source: 'library' | 'batch' }) => {
+      if (!canDeleteMedia) throw new Error('Chỉ xoá được ảnh khi đang ở bước upload (chưa chốt bộ dữ liệu).')
+      if (ids.length === 0) throw new Error('Chưa chọn ảnh nào để xoá.')
+      return api.deleteMissionMedia(token, farmId, missionId, ids)
+    },
+    onSuccess: (result, { ids, source }) => {
+      const removed = new Set(ids)
+      setSelectedMediaIds(current => current.filter(id => !removed.has(id)))
+      if (source === 'batch') setUploadResults(null)
+      else setDeletedMediaIds(current => new Set([...current, ...ids]))
+      void message.success(`Đã xoá ${result.deletedCount} tệp.`)
+    },
     onSettled: async () => {
       await Promise.all([
         client.invalidateQueries({ queryKey: ['mission-detail', farmId, missionId] }),
@@ -562,11 +594,16 @@ export function ManagerMissionDetailPage() {
   const canEditCaptureUpload = captureAwaitingUpload && !frozenInput && !freezeMutation.isPending
   const telemetryEligible = (status === 'FLIGHT_COMPLETED' || uploading) && (!v3Capture || canEditCaptureUpload)
   const canEditMedia = !v3Capture || (canEditCaptureUpload && ['FLIGHT_COMPLETED', 'UPLOADING', 'UPLOAD_FAILED'].includes(status ?? ''))
+  // BE only deletes media while the mission is still in the upload phase (before freeze/finalize).
+  const canDeleteMedia = canEditMedia && ['FLIGHT_COMPLETED', 'UPLOADING', 'UPLOAD_FAILED'].includes(status ?? '') && !uploadMutation.isPending
   async function refreshReplacementUpload() {
     setLatest(null)
     setSelectedFiles([])
     setUploadResults(null)
     setShowAllMedia(false)
+    setSelectedMediaIds([])
+    setDeletedMediaIds(new Set())
+    setMediaPage(page => ({ ...page, current: 1 }))
     if (mediaInputRef.current) mediaInputRef.current.value = ''
     uploadMutation.reset()
     setLogFile(null)
@@ -725,6 +762,12 @@ export function ManagerMissionDetailPage() {
     </StepSection> : null}
     {v3Capture && postFlight ? <div ref={uploadAnchor} /> : null}
     {postFlight ? <StepSection title="Upload ảnh/video" status={v3Capture ? canEditMedia ? 'active' : 'done' : status === 'FLIGHT_COMPLETED' || uploading || status === 'UPLOAD_FAILED' ? 'active' : 'done'} summary={mediaQuery.data ? `${mediaQuery.data.totalCount} file đã upload.` : 'Xem danh sách tệp'}>
+      {v3Capture && !canEditMedia && (orthophotoEligible || diseaseInputApproved) ? <Alert showIcon type="info"
+        title="Bộ dữ liệu đã duyệt, không thể xoá hoặc thay ảnh trên lần bay này."
+        description={canReplaceApprovedInput
+          ? 'Nếu ảnh bị sai, dùng nút "Quay lại Upload" ở bước Chốt & duyệt dữ liệu đầu vào để tải bộ ảnh thay thế.'
+          : 'Nếu ảnh không đạt, tạo lượt "Bay lại" ở trang Đơn khảo sát được giao; ảnh cũ được giữ làm bằng chứng.'}
+        action={canReplaceApprovedInput ? undefined : <Link to="/manager/orders">Đơn khảo sát</Link>} /> : null}
       {canEditMedia ? <>
       <p className="form-hint">Chọn ảnh/video từ drone, hoặc kéo-thả cả thư mục vào đây để lấy toàn bộ file bên trong.</p>
       <input ref={mediaInputRef} type="file" multiple accept="image/*,video/*" style={{ display: 'none' }} disabled={uploadMutation.isPending}
@@ -748,19 +791,64 @@ export function ManagerMissionDetailPage() {
       <div><Button type="primary" disabled={selectedFiles.length === 0 || (v3Capture && importMutation.isPending)} loading={uploadMutation.isPending} onClick={() => uploadMutation.mutate(selectedFiles)}>Tải lên{selectedFiles.length ? ` (${selectedFiles.length} file)` : ''}</Button></div>
       {uploadMutation.error ? <Alert type="error" showIcon message={missionError(uploadMutation.error)} /> : null}
       </> : null}
-      {uploadResults ? <Table<MediaUploadItemResult> size="small" rowKey="index" dataSource={uploadResults} pagination={false} columns={[
-        { title: 'File', dataIndex: 'fileName' },
-        { title: 'Kết quả', render: (_, item) => <Tag color={item.status === 'Completed' ? 'success' : item.status === 'Failed' ? 'error' : 'default'}>{mediaUploadStatusLabels[item.status] ?? item.status}</Tag> },
-        { title: 'Chi tiết', render: (_, item) => item.media ? fileSizeLabel(item.media.fileSizeBytes) : item.errorMessage ?? '—' },
-      ]} /> : null}
+      {uploadResults ? (() => {
+        const completed = uploadResults.filter(item => item.status === 'Completed' && item.media && !deletedMediaIds.has(item.media.mediaAssetId))
+        const failedCount = uploadResults.filter(item => item.status === 'Failed').length
+        const deletedCount = uploadResults.filter(item => item.media && deletedMediaIds.has(item.media.mediaAssetId)).length
+        return <>
+          <div className="resource-panel-heading">
+            <div><strong>Kết quả tải lên</strong><span>{completed.length + deletedCount}/{uploadResults.length} thành công{failedCount ? ` · ${failedCount} lỗi` : ''}{deletedCount ? ` · ${deletedCount} đã xoá` : ''}</span></div>
+            <Space wrap>
+              {canDeleteMedia && completed.length > 0 ? <Popconfirm title={`Xoá ${completed.length} tệp vừa tải lên?`} description="Tệp sẽ bị xoá vĩnh viễn khỏi nhiệm vụ và không khôi phục được."
+                okText="Xoá" cancelText="Huỷ" okButtonProps={{ danger: true }}
+                onConfirm={() => deleteMediaMutation.mutateAsync({ ids: completed.map(item => item.media!.mediaAssetId), source: 'batch' }).catch(() => undefined)}>
+                <Button danger loading={deleteMediaMutation.isPending && deleteMediaMutation.variables?.source === 'batch'} disabled={deleteMediaMutation.isPending}>Xoá lô vừa tải</Button>
+              </Popconfirm> : null}
+              <Button onClick={() => setShowUploadResults(value => !value)}>{showUploadResults ? 'Ẩn danh sách' : 'Xem danh sách'}</Button>
+            </Space>
+          </div>
+          {showUploadResults ? <Table<MediaUploadItemResult> size="small" rowKey="index" dataSource={uploadResults} pagination={false} columns={[
+            { title: 'File', dataIndex: 'fileName' },
+            { title: 'Kết quả', render: (_, item) => item.media && deletedMediaIds.has(item.media.mediaAssetId) ? <Tag>Đã xoá</Tag>
+              : <Tag color={item.status === 'Completed' ? 'success' : item.status === 'Failed' ? 'error' : 'default'}>{mediaUploadStatusLabels[item.status] ?? item.status}</Tag> },
+            { title: 'Chi tiết', render: (_, item) => item.media ? fileSizeLabel(item.media.fileSizeBytes) : item.errorMessage ?? '—' },
+            ...(canDeleteMedia ? [{ title: 'Thao tác', render: (_: unknown, item: MediaUploadItemResult) => item.media && !deletedMediaIds.has(item.media.mediaAssetId)
+              ? <Popconfirm title={`Xoá ${item.fileName}?`} description="Không khôi phục được." okText="Xoá" cancelText="Huỷ" okButtonProps={{ danger: true }}
+                onConfirm={() => deleteMediaMutation.mutateAsync({ ids: [item.media!.mediaAssetId], source: 'library' }).catch(() => undefined)}>
+                <Button size="small" danger disabled={deleteMediaMutation.isPending}>Xoá</Button>
+              </Popconfirm> : null }] : []),
+          ]} /> : null}
+        </>
+      })() : null}
+      {deleteMediaMutation.error ? <Alert type="error" showIcon closable message={missionError(deleteMediaMutation.error)} onClose={() => deleteMediaMutation.reset()} /> : null}
       <Divider />
-      <div className="resource-panel-heading"><div><strong>Media đã upload</strong>{mediaQuery.data ? <span>{mediaQuery.data.totalCount} file</span> : null}</div><Button onClick={() => setShowAllMedia(value => !value)}>{showAllMedia ? 'Ẩn danh sách' : 'Xem toàn bộ'}</Button></div>
-      {showAllMedia ? (mediaQuery.isError ? <CommonState type="error" description={missionError(mediaQuery.error)} retry={() => mediaQuery.refetch()} /> : <Table<MissionMedia> size="small" rowKey="mediaId" loading={mediaQuery.isPending} dataSource={mediaQuery.data?.items ?? []} pagination={false} locale={{ emptyText: 'Chưa có media nào.' }} columns={[
+      <div className="resource-panel-heading">
+        <div><strong>Media đã upload</strong>{mediaQuery.data ? <span>{mediaQuery.data.totalCount} file</span> : null}</div>
+        <Space wrap>
+          {showAllMedia && canDeleteMedia && selectedMediaIds.length > 0 ? <Popconfirm title={`Xoá ${selectedMediaIds.length} tệp đã chọn?`} description="Tệp sẽ bị xoá vĩnh viễn khỏi nhiệm vụ và không khôi phục được."
+            okText="Xoá" cancelText="Huỷ" okButtonProps={{ danger: true }}
+            onConfirm={() => deleteMediaMutation.mutateAsync({ ids: selectedMediaIds, source: 'library' }).catch(() => undefined)}>
+            <Button danger loading={deleteMediaMutation.isPending && deleteMediaMutation.variables?.source === 'library'} disabled={deleteMediaMutation.isPending}>Xoá đã chọn ({selectedMediaIds.length})</Button>
+          </Popconfirm> : null}
+          <Button onClick={() => setShowAllMedia(value => !value)}>{showAllMedia ? 'Ẩn danh sách' : 'Xem toàn bộ'}</Button>
+        </Space>
+      </div>
+      {showAllMedia ? (mediaQuery.isError ? <CommonState type="error" description={missionError(mediaQuery.error)} retry={() => mediaQuery.refetch()} /> : <Table<MissionMedia> size="small" rowKey="mediaId" loading={mediaQuery.isPending || mediaQuery.isPlaceholderData} dataSource={mediaQuery.data?.items ?? []} locale={{ emptyText: 'Chưa có media nào.' }}
+        rowSelection={canDeleteMedia ? { selectedRowKeys: selectedMediaIds, preserveSelectedRowKeys: true, onChange: keys => setSelectedMediaIds(keys as string[]), getCheckboxProps: () => ({ disabled: deleteMediaMutation.isPending }) } : undefined}
+        pagination={{ current: mediaPage.current, pageSize: mediaPage.pageSize, total: mediaQuery.data?.totalCount ?? 0, showSizeChanger: true, pageSizeOptions: [20, 50, 100], size: 'small',
+          onChange: (current, pageSize) => setMediaPage({ current: pageSize === mediaPage.pageSize ? current : 1, pageSize }) }}
+        columns={[
         { title: 'Loại', render: (_, media) => mediaTypeLabels[media.mediaType] ?? media.mediaType },
         { title: 'Vai trò', render: (_, media) => mediaRoleLabels[media.mediaRole] ?? media.mediaRole },
         { title: 'Kích thước', render: (_, media) => fileSizeLabel(media.fileSizeBytes) },
         { title: 'Tải lên lúc', render: (_, media) => dateTime(media.createdAt) },
-        { title: 'Thao tác', render: (_, media) => <Button size="small" onClick={() => { void openMediaDownloadUrl(media.mediaId) }}>Xem / tải</Button> },
+        { title: 'Thao tác', render: (_, media) => <Space size="small">
+          <Button size="small" onClick={() => { void openMediaDownloadUrl(media.mediaId) }}>Xem / tải</Button>
+          {canDeleteMedia ? <Popconfirm title="Xoá tệp này?" description="Không khôi phục được." okText="Xoá" cancelText="Huỷ" okButtonProps={{ danger: true }}
+            onConfirm={() => deleteMediaMutation.mutateAsync({ ids: [media.mediaId], source: 'library' }).catch(() => undefined)}>
+            <Button size="small" danger disabled={deleteMediaMutation.isPending}>Xoá</Button>
+          </Popconfirm> : null}
+        </Space> },
       ]} />) : null}
     </StepSection> : null}
     {telemetryEligible || orthophotoEligible ? <StepSection title="Decode & Import Telemetry" status={telemetryEligible ? 'active' : 'done'} summary={importResult ? `${importResult.pointCount} điểm đã import.` : undefined}>
@@ -771,7 +859,6 @@ export function ManagerMissionDetailPage() {
       </Flex>
       {normalizeMutation.error ? <Alert type="error" showIcon message={missionError(normalizeMutation.error)} /> : null}
       {normalized ? <>
-        {normalized.warnings.length > 0 ? <Alert type="warning" showIcon message="Cảnh báo khi giải mã" description={normalized.warnings.join('; ')} /> : null}
         <Table<TelemetrySegment> size="small" rowKey="segmentIndex" dataSource={normalized.segments} pagination={false}
           rowSelection={{ selectedRowKeys: selectedSegmentIndexes, onChange: keys => setSelectedSegmentIndexes(keys as number[]), getCheckboxProps: segment => ({ disabled: !segment.fitsPointCountLimit }) }}
           columns={[
@@ -802,7 +889,11 @@ export function ManagerMissionDetailPage() {
               orderVersion={captureOrder.data.orderVersion} attempt={captureAttempt}
               refreshing={freezeMutation.isPending || captureOrder.isFetching || captureAttempts.isFetching}
               refresh={async () => { await refreshCaptureInput(); setLatest(null) }}
-              onReopened={() => { freezeMutation.reset(); freezeOperation.current = null }} />
+              onReopened={() => {
+                freezeMutation.reset(); freezeOperation.current = null
+                setUploadResults(null); setSelectedMediaIds([]); setDeletedMediaIds(new Set()); setMediaPage(page => ({ ...page, current: 1 }))
+                void client.invalidateQueries({ queryKey: ['mission-media', farmId, missionId] })
+              }} />
             : <Space><Button icon={<ReloadOutlined />} loading={captureOrder.isFetching || captureAttempts.isFetching}
               onClick={() => { void refreshCaptureInput() }}>Kiểm tra lại</Button></Space>}
         </Flex>

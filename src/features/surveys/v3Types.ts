@@ -95,7 +95,7 @@ export type FrozenCaptureInput = V3FlightResult & {
   orderVersion?: number | null
 }
 
-export type ReopenCaptureInputBody = V3AttemptOperation & { manifestId: string; reason: string; replaceApprovedInput?: boolean }
+export type ReopenCaptureInputBody = V3AttemptOperation & { manifestId: string; reason: string; replaceApprovedInput?: boolean; discardPreviousMedia?: boolean }
 export type ReopenCaptureInputResult = V3FlightResult & {
   missionId: string
   supersededManifestId: string
@@ -184,7 +184,7 @@ export type ComboPendingZone = {
 }
 export type ComboPendingBatch = {
   batchId: string; jobId: string; sourceRevision: number; canonicalFingerprint: string; producedAt: string; importedAt: string
-  farmBaseMapVersionId?: string
+  farmBaseMapVersionId?: string; farmBoundaryVersionId?: string
   // blockingReasons: mỗi mục dạng "SourceType:SourceId:ReasonCode" (SurveyComboPendingReadPort).
   blockingCount: number; blockingReasons: string[]; status: string; resultNature: string; limitationNotice: string
   findings: ComboPendingFinding[]; boundaryExceptions: ComboPendingBoundaryException[]; diseaseZones: ComboPendingZone[]

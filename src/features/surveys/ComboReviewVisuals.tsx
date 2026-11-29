@@ -6,7 +6,7 @@ import { useBaseMapOrthophoto } from '../baseMaps/useBaseMapOrthophoto'
 import { mapBoundary, previewUrl } from '../baseMaps/workflow'
 import { getMissionMediaDownloadUrl } from '../missions/missionApi'
 import { plantsByDistance } from './healthReviewWorkflow'
-import { shrinkZoneToPoints, type ZoneVertex } from './zoneGeometry'
+import { polygonWithin, shrinkZoneToPoints, type ZoneVertex } from './zoneGeometry'
 import {
   blockerResolutionLabels, canSnapComboFinding, comboBlockerDecision, comboBlockerLabel, comboFindingLabel, comboFindingPosition, comboReviewPlantLinks, comboZoneMemberIssue, comboZoneMemberIssueLabels, findingDecisionLabels, zoneDecisionLabels,
   type BlockerDraft, type BlockerItem, type ComboReviewDraft, type FindingDraft, type ZoneDraft,
@@ -78,6 +78,10 @@ export function ComboReviewVisuals({ token, review, batch, draft, blockers, disa
     const index = memberFindings.findIndex(entry => entry.findingId === item.findingId)
     return comboZoneMemberIssue(zone, item, index >= 0 ? memberFindings.slice(0, index) : memberFindings, draft, zoneGeometry)
   }
+  const captureBoundaryId = (batch.farmBoundaryVersionId ?? review.farmBoundaryVersionId)?.toLowerCase()
+  const captureBoundary = shownMap?.farmBoundaryVersionId?.toLowerCase() === captureBoundaryId ? mapBoundary(shownMap?.boundaryGeoJson ?? null) : null
+  const submittedZoneGeometry = (zoneDraft?.decision === 'Adjust' ? zoneDraft.geometry : null) ?? zone?.geometry
+  const zoneOutsideBoundary = !!zone && zoneDraft?.decision !== 'Reject' && !!captureBoundary && !!submittedZoneGeometry && !polygonWithin(submittedZoneGeometry, captureBoundary)
   const canKeepMember = (item: ComboPendingBatch['findings'][number]) => memberIssue(item) === null
   const validMembers = () => memberFindings.reduce<ComboPendingBatch['findings']>((kept, item) =>
     zone && comboZoneMemberIssue(zone, item, kept, draft, zoneGeometry) === null ? [...kept, item] : kept, []).map(item => item.findingId)
@@ -108,7 +112,7 @@ export function ComboReviewVisuals({ token, review, batch, draft, blockers, disa
       const snapped = comboFindingPosition(item, draft, snapTargets)
       return [[item.longitude, item.latitude], [snapped.longitude, snapped.latitude]] as ZoneVertex[]
     })
-    const geometry = points.length ? shrinkZoneToPoints(points, mapBoundary(shownMap?.boundaryGeoJson ?? null)) : null
+    const geometry = points.length ? shrinkZoneToPoints(points, captureBoundary ?? mapBoundary(shownMap?.boundaryGeoJson ?? null)) : null
     if (!geometry) { setShrinkError({ zoneId: zone.sourceProposalId, message: points.length ? 'Không thu gọn được viền nằm trong ranh vườn. Hãy chỉnh viền bằng tay.' : 'Vùng chưa còn cây nào để thu gọn.' }); return }
     setShrinkError(null)
     onZoneChange(zone.sourceProposalId, { decision: 'Adjust', geometry, findingIds: zoneMembers })
@@ -187,6 +191,8 @@ export function ComboReviewVisuals({ token, review, batch, draft, blockers, disa
             <Select aria-label="Quyết định vùng đang chọn" disabled={disabled} value={draft.zones[zone.sourceProposalId]?.decision}
               options={Object.entries(zoneDecisionLabels).map(([value, label]) => ({ value, label }))}
               onChange={decision => onZoneChange(zone.sourceProposalId, { decision })} />
+            {zoneOutsideBoundary ? <Alert type="error" showIcon title="Viền vùng tràn ra ngoài ranh vườn"
+              description={'Máy chủ sẽ từ chối vùng này. Chọn Chỉnh vùng rồi bấm "Thu gọn viền theo cây còn lại", chỉnh viền bằng tay, hoặc từ chối vùng.'} /> : null}
             {zoneDraft.decision !== 'Approve' ? <Input.TextArea aria-label="Lý do chỉnh hoặc từ chối vùng" placeholder="Nhập lý do" autoSize maxLength={500} disabled={disabled}
               value={zoneDraft.reason} onChange={event => onZoneChange(zone.sourceProposalId, { reason: event.target.value })} /> : null}
             {zoneDraft.decision !== 'Reject' && zone.guidanceCandidates.length ? <Select aria-label="Hướng dẫn xử lý vùng đang chọn" placeholder="Chọn hướng dẫn xử lý" disabled={disabled}

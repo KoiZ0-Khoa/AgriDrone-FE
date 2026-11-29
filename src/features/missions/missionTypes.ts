@@ -65,6 +65,8 @@ export type MissionMedia = {
   capturedAt: string | null; telemetryTimeOffsetMs: number | null; captureClockSource: string | null; createdAt: string
 }
 export type MediaDownloadUrl = { mediaId: string; downloadUrl: string; expiresAt: string }
+// DELETE api/missions/{missionId}/farms/{farmId}/media — only while the mission is FLIGHT_COMPLETED, UPLOADING or UPLOAD_FAILED.
+export type DeleteMissionMediaResult = { missionId: string; deletedCount: number; missionVersion: number }
 
 export type TelemetryPoint = { sequenceNumber: number; recordedAt: string; longitude: number; latitude: number; altitudeM: number | null; headingDeg: number | null; speedMps: number | null; horizontalAccuracyM: number | null }
 export type TelemetrySegment = {

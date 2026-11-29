@@ -7,6 +7,8 @@ import { ApiError } from '../../api/client'
 import { CommonState } from '../../components/CommonState'
 import { useAuth } from '../auth/AuthContext'
 import { PlantHealthProcessingPanel } from '../missions/PlantHealthProcessingPanel'
+import { getMapVersion } from '../baseMaps/api'
+import { mapBoundary } from '../baseMaps/workflow'
 import { ComboReviewVisuals, selectionForComboBlocker, type ComboReviewSelection } from './ComboReviewVisuals'
 import { ManagerInvoicePanel } from './ManagerInvoicePanel'
 import { getAssignedOrder } from './orderApi'
@@ -144,6 +146,17 @@ function ComboReviewSection({ token, review, reload, checkHandoff }: { token: st
   const [bulkReason, setBulkReason] = useState<string | null>(null)
   const [bulkAction, setBulkAction] = useState<'exclude' | 'accept'>('exclude')
   const [groupFilter, setGroupFilter] = useState<'all' | 'pending' | 'outside' | 'near'>('all')
+  // Dùng chung cache với bản đồ trong ComboReviewVisuals để lấy ranh vườn, kiểm tra vùng tràn ranh trước khi gửi.
+  const mapVersionId = batch?.farmBaseMapVersionId ?? review.farmBaseMapVersionId
+  const mapQuery = useQuery({
+    queryKey: ['combo-review-map-version', review.tenantId, review.farmId, mapVersionId],
+    queryFn: ({ signal }) => getMapVersion(token, review.farmId, mapVersionId, signal),
+    enabled: Boolean(batch && mapVersionId), retry: false,
+  })
+  const captureBoundaryId = batch?.farmBoundaryVersionId ?? review.farmBoundaryVersionId
+  const farmBoundary = mapQuery.data?.farmBoundaryVersionId && captureBoundaryId
+    && mapQuery.data.farmBoundaryVersionId.toLowerCase() === captureBoundaryId.toLowerCase()
+    ? mapBoundary(mapQuery.data.boundaryGeoJson) : null
   const mapAnchor = useRef<HTMLDivElement>(null)
   const operation = useRef<V3Operation | null>(null)
   useEffect(() => { operation.current = null }, [review.orderVersion])
@@ -163,7 +176,7 @@ function ComboReviewSection({ token, review, reload, checkHandoff }: { token: st
   }
   if (!draft) return null
   const editable = !isFrozen(review) && review.orderStatus.toUpperCase() === 'PROCESSING'
-  const problems = comboReviewProblems(review, draft)
+  const problems = comboReviewProblems(review, draft, farmBoundary)
   const accepted = batch.findings.filter(finding => draft.findings[finding.findingId]?.decision === 'Accept').length
   const setFinding = (id: string, change: Partial<ComboReviewDraft['findings'][string]>) => setDraft(value => {
     if (!value) return value
