@@ -25,11 +25,11 @@ const healthy = { ...finding, findingId: 'finding-2', plantProfileId: healthyPro
 const result = { summary, verifiedPoleCount: 2, boundaryGeoJson: null, poles, findings: [finding, healthy], zones: [],
   imageIds: ['other-survey-image', ...finding.evidenceMediaIds] }
 const map = { farmId, versionId, versionNumber: 1, sourceSurveyOrderId: orderId, status: 'PUBLISHED', totalPoles: 2,
-  bounds: null, boundaryGeoJson: null, previewUrl: null,
+  bounds: { minLat: 10, minLon: 106, maxLat: 11, maxLon: 107 }, boundaryGeoJson: null, previewUrl: null,
   plants: poles.map(pole => ({ plantId: `plant-${pole.plantCode}`, plantCode: pole.plantCode, plantProfileId: pole.plantProfileId,
     lat: pole.latitude, lon: pole.longitude, row: pole.row, col: pole.column, lifecycleStatus: 'ACTIVE' })) }
 
-test('Owner maps highlight only released findings attached to the matching plant profile and map version', async () => {
+test('Owner maps keep the plant inspection off the map and highlight only matching released findings', async () => {
   const server = await createServer({
     configFile: false, logLevel: 'silent', server: { middlewareMode: true, hmr: false, watch: null },
     optimizeDeps: { noDiscovery: true, include: [] },
@@ -43,11 +43,12 @@ test('Owner maps highlight only released findings attached to the matching plant
       load: id => id === '\0virtual:test-leaflet' ? 'export const divIcon = () => ({})'
         : id === '\0virtual:test-map' ? `
           import { createElement } from 'react'
-          export const MapContainer = ({ children }) => children
+          export const MapContainer = ({ children, bounds }) => createElement('div', { 'data-bounds': JSON.stringify(bounds) }, children)
           export const CircleMarker = ({ children, pathOptions }) => createElement('div', { 'data-marker': pathOptions.color }, children)
           export const Popup = ({ children }) => children
           export const GeoJSON = () => null, ImageOverlay = () => null, Marker = () => null, useMapEvents = () => null
           export const Polygon = () => null, LayersControl = () => null, TileLayer = () => null
+          export const useMap = () => ({})
           LayersControl.BaseLayer = () => null
         ` : null,
     }],
@@ -58,7 +59,7 @@ test('Owner maps highlight only released findings attached to the matching plant
     const { AuthProvider } = await server.ssrLoadModule('/src/features/auth/AuthContext.tsx')
     const { MapVersionPanel } = await server.ssrLoadModule('/src/features/baseMaps/MapVersionPanel.tsx')
     const { OwnerSurveyResultPage } = await server.ssrLoadModule('/src/features/surveys/OwnerSurveyResultPage.tsx')
-    const { PublishedPlantFindings, publishedFindingsByProfile } = await server.ssrLoadModule('/src/features/surveys/PublishedPlantFindings.tsx')
+    const { OwnerPlantMapLayout, groupPublishedFindings, publishedFindingsByProfile } = await server.ssrLoadModule('/src/features/surveys/PublishedPlantFindings.tsx')
     Object.defineProperty(globalThis, 'sessionStorage', { configurable: true, value: { getItem: () => JSON.stringify({
       role: 'OWNER', fullName: 'Owner', email: 'owner@example.test', accessToken: 'fixture',
       expiresAt: '2099-01-01T00:00:00Z', tenant: { id: tenantId, name: 'Tam Vu' },
@@ -77,28 +78,39 @@ test('Owner maps highlight only released findings attached to the matching plant
 
     const byProfile = publishedFindingsByProfile(result)
     assert.deepEqual([...byProfile.keys()], [profileId])
-    assert.match(renderToStaticMarkup(h(PublishedPlantFindings, { findings: byProfile.get(profileId) })), /Thối mềm · 82\.0%/)
+    const repeatedFinding = { ...finding, findingId: 'finding-3', confidence: 0.91, evidenceMediaIds: ['finding-crop', 'other-crop'] }
+    const findings = [finding, repeatedFinding]
+    assert.deepEqual(groupPublishedFindings(findings), [{
+      label: 'Thối mềm', count: 2, confidence: 0.91, imageIds: ['finding-crop', 'finding-source', 'other-crop'],
+    }])
+    const details = { plants: [{ id: profileId, label: 'P01', suspected: true }], selectedId: profileId,
+      findings, onSelect() {}, onViewEvidence() {} }
+    const inspection = render(h(OwnerPlantMapLayout, details))
+    assert.match(inspection, /2 phát hiện · Cao nhất 91%/)
+    assert.equal(inspection.match(/Xem ảnh minh chứng/g)?.length, 1)
+    const noEvidence = render(h(OwnerPlantMapLayout, { ...details, findings: [{ ...finding, evidenceMediaIds: undefined }] }))
+    assert.match(noEvidence, /Chưa có ảnh minh chứng được phát hành/)
+    assert.doesNotMatch(noEvidence, /Xem ảnh minh chứng/)
+
     const farmMap = h(MapVersionPanel, { token: 'fixture', scopeKey, farmId, versionId, farmName: 'Tam Vu', path: '/farms', manager: false })
     const resultPath = `/survey-payments/${orderId}/result`
+    const farmHtml = render(farmMap)
+    assert.doesNotMatch(farmHtml, /data-bounds="\[\[10,106\],\[11,107\]\]"/)
     for (const html of [render(farmMap), render(h(OwnerSurveyResultPage), resultPath, '/survey-payments/:orderId/result')]) {
-      assert.match(html, /Trụ màu đỏ có dấu hiệu nghi bệnh/)
-      assert.match(html, /data-marker="#b42318"><strong>P01<\/strong>/)
-      assert.doesNotMatch(html, /data-marker="#b42318"><strong>P02<\/strong>/)
-      assert.match(html, /Thối mềm · 82\.0%/)
-      assert.match(html, /Xem ảnh minh chứng/)
+      assert.match(html, /1 trụ nghi bệnh/)
+      assert.equal(html.match(/data-marker="#b42318"/g)?.length, 1)
+      assert.doesNotMatch(html, /data-marker="[^"]+"><strong>/)
+      assert.match(html, /Chi tiết trụ/)
+      assert.match(html, /Về khu vườn/)
     }
 
-    client.setQueryData(resultKey, { ...result, findings: [{ ...finding, evidenceMediaIds: undefined }] })
-    const olderResponse = render(farmMap)
-    assert.match(olderResponse, /Chưa có ảnh minh chứng được phát hành cho trụ này/)
-    assert.doesNotMatch(olderResponse, /Xem ảnh minh chứng/)
     client.setQueryData(resultKey, { ...result, findings: [healthy] })
-    assert.doesNotMatch(render(farmMap), /Trụ màu đỏ/)
+    assert.doesNotMatch(render(farmMap), /data-marker="#b42318"/)
     client.setQueryData(resultKey, { ...result, summary: { ...summary, mapVersionId: 'different-map' } })
-    assert.doesNotMatch(render(farmMap), /Trụ màu đỏ/)
+    assert.doesNotMatch(render(farmMap), /data-marker="#b42318"/)
     client.setQueryData(resultKey, result)
     client.setQueryData(historyKey, [{ ...summary, mapVersionId: 'different-map' }])
-    assert.doesNotMatch(render(farmMap), /Trụ màu đỏ/)
+    assert.doesNotMatch(render(farmMap), /data-marker="#b42318"/)
     assert.equal(publishedFindingsByProfile({ ...result, summary: { ...summary, serviceCode: 'MAP' } }).size, 0)
   } finally {
     client.clear()

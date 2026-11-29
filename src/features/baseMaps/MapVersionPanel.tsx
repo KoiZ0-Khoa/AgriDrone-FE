@@ -7,7 +7,7 @@ import { CommonState } from '../../components/CommonState'
 import { readableCode } from '../../components/RecordReference'
 import { useAuth } from '../auth/AuthContext'
 import { getPublishedSurveyHistory, getPublishedSurveyResult } from '../surveys/ownerSurveyResultApi'
-import { PublishedFindingEvidenceDialog, PublishedPlantFindings, publishedFindingsByProfile } from '../surveys/PublishedPlantFindings'
+import { OwnerPlantMapLayout, PublishedFindingEvidenceDialog, publishedFindingsByProfile, type PublishedPlantEvidence } from '../surveys/PublishedPlantFindings'
 import { dateTime } from '../surveys/workflow'
 import { getMapVersion } from './api'
 import { BaseMapViewer } from './BaseMapViewer'
@@ -30,7 +30,8 @@ export function MapVersionPanel({ token, scopeKey, farmId, farmName, versionId, 
 function MapDetail({ token, scopeKey, map, farmName, manager, refresh, refreshing }: { token: string; scopeKey: string; map: MapVersionDetail; farmName: string; manager: boolean; refresh: () => void; refreshing: boolean }) {
   const { session } = useAuth()
   const [plant, setPlant] = useState<MapPlant | null>(null)
-  const [evidenceId, setEvidenceId] = useState<string>()
+  const [selectedPlantId, setSelectedPlantId] = useState<string>()
+  const [evidence, setEvidence] = useState<PublishedPlantEvidence>()
   // This read endpoint signs existing media. It does not start map reconstruction.
   const { shownMap, image } = useBaseMapOrthophoto(token, scopeKey, map, manager)
   const tenantId = session?.role === 'OWNER' ? session.tenant?.id : undefined
@@ -51,9 +52,14 @@ function MapDetail({ token, scopeKey, map, farmName, manager, refresh, refreshin
   })
   const result = publication.isError ? null : publication.data
   const matchesMap = result?.summary.mapVersionId === map.versionId && result.summary.farmId === map.farmId
-  const evidenceFinding = matchesMap ? result?.findings.find(finding => finding.findingId === evidenceId) : undefined
   const findingsByProfile = publishedFindingsByProfile(matchesMap ? result : null)
-  const hasHighlightedPlants = map.plants.some(item => item.plantProfileId && findingsByProfile.has(item.plantProfileId.toLowerCase()))
+  const findingsForPlant = (item: MapPlant) => findingsByProfile.get(item.plantProfileId?.toLowerCase() ?? '') ?? []
+  const selectedPlant = map.plants.find(item => item.plantId === selectedPlantId)
+  const plantOptions = tenantId ? map.plants.map(item => {
+    const grid = `Hàng ${item.row}, cột ${item.col}`
+    const code = readableCode(item.plantCode)
+    return { id: item.plantId, label: code ? `${code} · ${grid}` : grid, suspected: findingsForPlant(item).length > 0 }
+  }) : []
   const displayedMap = shownMap ?? map
 
   function reload() {
@@ -68,14 +74,16 @@ function MapDetail({ token, scopeKey, map, farmName, manager, refresh, refreshin
     <div className="mapping-summary"><div><span>Số trụ</span><strong>{map.totalPoles}</strong></div><div><span>Khoảng cách hàng</span><strong>{formatGridMeters(map.rowSpacingM)}</strong></div><div><span>Khoảng cách trụ</span><strong>{formatGridMeters(map.plantSpacingM)}</strong></div><div><span>Chỉnh sửa thực địa</span><strong>{map.manualChanges?.length ?? 0}</strong></div></div>
     <section className="resource-panel">
       {canReadPublication && (history.isError || publication.isError) ? <Alert className="workflow-notice" showIcon type="warning" title="Chưa tải được kết quả sàng lọc. Bấm Tải lại để thử lại." /> : null}
-      {hasHighlightedPlants ? <p className="form-hint">Trụ màu đỏ có dấu hiệu nghi bệnh. Bấm vào trụ để xem chi tiết.</p> : null}
       {manager ? <EditableBaseMapViewer token={token} scopeKey={scopeKey} map={displayedMap} canEdit={['PUBLISHED', 'DRAFT'].includes(mapState(map.status))} disabled={refreshing} selectPlant={setPlant} />
-        : <BaseMapViewer key={`${map.versionId}:${map.previewUrl}`} map={map} selectPlant={setPlant} plantAnnotation={item => {
-          const findings = item.plantProfileId ? findingsByProfile.get(item.plantProfileId.toLowerCase()) : undefined
-          return findings ? <PublishedPlantFindings findings={findings} onViewEvidence={setEvidenceId} /> : null
-        }} />}
+        : tenantId ? <OwnerPlantMapLayout plants={plantOptions} selectedId={selectedPlantId} onSelect={setSelectedPlantId}
+          findings={selectedPlant ? findingsForPlant(selectedPlant) : []} onViewEvidence={setEvidence}
+          onViewHistory={selectedPlant ? () => setPlant(selectedPlant) : undefined}>
+          <BaseMapViewer key={`${map.versionId}:${map.previewUrl}`} map={map}
+            ownerSelection={{ selectedId: selectedPlantId, onSelect: setSelectedPlantId, isSuspected: item => findingsForPlant(item).length > 0 }} />
+        </OwnerPlantMapLayout>
+          : <BaseMapViewer key={`${map.versionId}:${map.previewUrl}`} map={map} selectPlant={setPlant} />}
     </section>
-    <section className="resource-panel workflow-section"><div className="resource-panel-heading"><div><strong>Trụ trên bản đồ</strong><span>Bấm vào trụ để xem lịch sử vòng đời.</span></div></div><Table<MapPlant> rowKey="plantId" dataSource={map.plants} pagination={{ pageSize: 20, showSizeChanger: false }} scroll={{ x: 700 }} locale={{ emptyText: 'Phiên bản này chưa có trụ.' }} columns={[
+    <section className="resource-panel workflow-section"><div className="resource-panel-heading"><strong>Trụ trên bản đồ</strong></div><Table<MapPlant> rowKey="plantId" dataSource={map.plants} pagination={{ pageSize: 20, showSizeChanger: false }} scroll={{ x: 700 }} locale={{ emptyText: 'Phiên bản này chưa có trụ.' }} columns={[
       { title: 'Trụ', render: (_, item) => readableCode(item.plantCode) ?? `Hàng ${item.row} · Cột ${item.col}` },
       { title: 'Hàng · Cột', render: (_, item) => `${item.row} · ${item.col}` },
       { title: 'Tọa độ', render: (_, item) => `${item.lat.toFixed(7)}, ${item.lon.toFixed(7)}` },
@@ -89,7 +97,7 @@ function MapDetail({ token, scopeKey, map, farmName, manager, refresh, refreshin
       { title: 'Thời điểm', render: (_, item) => dateTime(item.createdAt) },
     ]} /></section>
     {plant ? <PlantLifecycleDialog key={plant.plantId} token={token} scopeKey={scopeKey} farmId={map.farmId} plantId={plant.plantId} owner={!manager} close={() => setPlant(null)} /> : null}
-    {tenantId && result && evidenceFinding ? <PublishedFindingEvidenceDialog token={token} tenantId={tenantId}
-      summary={result.summary} finding={evidenceFinding} close={() => setEvidenceId(undefined)} /> : null}
+    {tenantId && result && matchesMap && evidence ? <PublishedFindingEvidenceDialog token={token} tenantId={tenantId}
+      summary={result.summary} evidence={evidence} close={() => setEvidence(undefined)} /> : null}
   </>
 }

@@ -6,6 +6,7 @@ import { CircleMarker, MapContainer, Polygon, Popup } from 'react-leaflet'
 import { Link, useParams } from 'react-router-dom'
 import { CommonState } from '../../components/CommonState'
 import { MapBaseLayers } from '../../components/MapBaseLayers'
+import { OwnerMapViewport, ownerMapFitOptions } from '../../components/OwnerMapViewport'
 import { useAuth } from '../auth/AuthContext'
 import {
   comparePublishedSurveys, getPublishedSurveyHistory, getPublishedSurveyResult,
@@ -14,7 +15,7 @@ import {
 import { getOwnerOrder } from './ownerOrderApi'
 import { OwnerQualityRefundPanel } from './OwnerQualityRefundPanel'
 import { ownerGuid } from './ownerOrderWorkflow'
-import { PublishedFindingEvidenceDialog, PublishedPlantFindings, publishedFindingsByProfile } from './PublishedPlantFindings'
+import { OwnerPlantMapLayout, PublishedFindingEvidenceDialog, publishedFindingsByProfile, type PublishedPlantEvidence } from './PublishedPlantFindings'
 import { PublishedSurveyImagePicker } from './PublishedSurveyImagePicker'
 import { comboFindingLabel } from './resultReviewWorkflow'
 import { SurveyMutationError } from './SurveyMutationError'
@@ -33,7 +34,7 @@ export function OwnerSurveyResultPage() {
 }
 
 function PublishedResult({ token, tenantId, orderId }: { token: string; tenantId: string; orderId: string }) {
-  const [evidenceId, setEvidenceId] = useState<string>()
+  const [evidence, setEvidence] = useState<PublishedPlantEvidence>()
   const query = useQuery({ queryKey: ['owner-published-result', tenantId, orderId], queryFn: ({ signal }) => getPublishedSurveyResult(token, orderId, signal), retry: false })
   const order = useQuery({ queryKey: ['owner-survey-order', tenantId, orderId], queryFn: ({ signal }) => getOwnerOrder(token, orderId, signal), retry: false })
   const back = <Link className="back-link" to={`/survey-payments/${encodeURIComponent(orderId)}`}>← Đơn khảo sát</Link>
@@ -47,7 +48,6 @@ function PublishedResult({ token, tenantId, orderId }: { token: string; tenantId
     publishedResult={result} reloadPublication={() => { void query.refetch() }} />
   if (!result) return <>{back}<CommonState type="empty" title="Kết quả khảo sát chưa hiển thị"
     description="Kiểm tra trạng thái phát hành trên đơn khảo sát." actionLabel="Tải lại" action={() => { void query.refetch() }} />{claims}</>
-  const evidenceFinding = result.findings.find(finding => finding.findingId === evidenceId)
   return <>{back}
     <section className="resource-page-heading">
       <div><span className="page-kicker">{result.summary.serviceCode} · {order.data?.farmName ?? 'Nông trại'}</span>
@@ -56,7 +56,7 @@ function PublishedResult({ token, tenantId, orderId }: { token: string; tenantId
     </section>
     <section className="resource-panel">
       <div className="resource-panel-heading"><div><strong>Bản đồ và vị trí trụ</strong><span>{result.verifiedPoleCount.toLocaleString('vi-VN')} trụ đã xác minh</span></div></div>
-      <PublishedSurveyMap key={result.summary.publicationId} result={result} onViewEvidence={setEvidenceId} />
+      <PublishedSurveyMap key={result.summary.publicationId} result={result} onViewEvidence={setEvidence} />
     </section>
     {result.summary.serviceCode === 'COMBO' ? <section className="resource-panel workflow-section">
       <div className="resource-panel-heading"><div><strong>Sàng lọc sức khỏe</strong><span>{result.zones.length} vùng · {result.findings.length} phát hiện</span></div></div>
@@ -68,8 +68,10 @@ function PublishedResult({ token, tenantId, orderId }: { token: string; tenantId
           { title: 'Độ tin cậy', render: (_, finding) => `${(finding.confidence * 100).toFixed(1)}%` },
           { title: 'Ghi nhận lúc', render: (_, finding) => dateInVietnam(finding.observedAt) },
           { title: 'Giới hạn', render: (_, finding) => finding.limitations.join(', ') || '—' },
-          { title: 'Ảnh minh chứng', render: (_, finding) => finding.evidenceMediaIds?.length
-            ? <Button type="link" onClick={() => setEvidenceId(finding.findingId)}>Xem ảnh minh chứng</Button> : '—' },
+          { title: 'Ảnh minh chứng', render: (_, finding) => {
+            const imageIds = finding.evidenceMediaIds ?? []
+            return imageIds.length ? <Button type="link" onClick={() => setEvidence({ label: comboFindingLabel(finding.suspectedClassCode), imageIds })}>Xem ảnh minh chứng</Button> : '—'
+          } },
         ]} />
     </section> : null}
     {result.imageIds.length ? <section className="resource-panel workflow-section">
@@ -77,14 +79,15 @@ function PublishedResult({ token, tenantId, orderId }: { token: string; tenantId
       <PublishedSurveyImagePicker key={result.summary.publicationId} token={token} tenantId={tenantId} summary={result.summary}
         imageIds={result.imageIds} label="Ảnh khảo sát" />
     </section> : null}
-    {evidenceFinding ? <PublishedFindingEvidenceDialog token={token} tenantId={tenantId} summary={result.summary}
-      finding={evidenceFinding} close={() => setEvidenceId(undefined)} /> : null}
+    {evidence ? <PublishedFindingEvidenceDialog token={token} tenantId={tenantId} summary={result.summary}
+      evidence={evidence} close={() => setEvidence(undefined)} /> : null}
     <PublishedSurveyHistory key={result.summary.publicationId} token={token} tenantId={tenantId} current={result.summary} polesByProfile={polesByProfile} />
     {claims}
   </>
 }
 
-function PublishedSurveyMap({ result, onViewEvidence }: { result: PublishedSurveyResult; onViewEvidence: (findingId: string) => void }) {
+function PublishedSurveyMap({ result, onViewEvidence }: { result: PublishedSurveyResult; onViewEvidence: (evidence: PublishedPlantEvidence) => void }) {
+  const [selectedId, setSelectedId] = useState<string>()
   let boundary: [number, number][][] = []
   try {
     const polygon = result.boundaryGeoJson ? JSON.parse(result.boundaryGeoJson) : null
@@ -92,28 +95,32 @@ function PublishedSurveyMap({ result, onViewEvidence }: { result: PublishedSurve
       boundary = polygon.coordinates.map((ring: [number, number][]) => ring.map(([lng, lat]) => [lat, lng]))
     }
   } catch { /* Các vị trí trụ vẫn hiển thị nếu không đọc được ranh giới. */ }
-  const points = [...boundary.flat(), ...result.poles.map(polePosition)]
+  const points = boundary.length ? boundary.flat() : result.poles.map(polePosition)
   if (!points.length) return <p>Chưa có tọa độ bản đồ cho đợt khảo sát này.</p>
-  const mapProps = points.length === 1 ? { center: points[0], zoom: 17 } : { bounds: points, boundsOptions: { padding: [20, 20] as [number, number], maxZoom: 19 } }
   const findingsByProfile = publishedFindingsByProfile(result)
-  return <>
-    {result.poles.some(pole => findingsByProfile.has(pole.plantProfileId.toLowerCase())) ? <p className="form-hint">Trụ màu đỏ có dấu hiệu nghi bệnh. Bấm vào trụ để xem chi tiết.</p> : null}
-    <MapContainer {...mapProps} maxZoom={22} style={{ height: 440, width: '100%' }}>
+  const selected = result.poles.find(pole => pole.plantProfileId === selectedId)
+  const plants = result.poles.map(pole => ({
+    id: pole.plantProfileId, label: `${pole.plantCode} · Hàng ${pole.row ?? '—'}, cột ${pole.column ?? '—'}`,
+    suspected: findingsByProfile.has(pole.plantProfileId.toLowerCase()),
+  }))
+  return <OwnerPlantMapLayout plants={plants} selectedId={selectedId} onSelect={setSelectedId}
+    findings={selected ? findingsByProfile.get(selected.plantProfileId.toLowerCase()) ?? [] : []} onViewEvidence={onViewEvidence}>
+    <MapContainer bounds={points} boundsOptions={ownerMapFitOptions} maxZoom={22} className="owner-plant-map__survey-canvas">
       <MapBaseLayers />
       {boundary.length ? <Polygon positions={boundary} pathOptions={{ color: '#147658', fillOpacity: 0.08 }} /> : null}
       {result.zones.map(zone => <Polygon key={zone.sourceProposalId} positions={zone.geometry.coordinates.map(ring => ring.map(([lng, lat]): [number, number] => [lat, lng]))}
         pathOptions={{ color: '#ae620e', fillOpacity: 0.22 }}><Popup>Vùng nghi bệnh · {comboFindingLabel(zone.suspectedClassCode)}</Popup></Polygon>)}
       {result.poles.map(pole => {
-        const findings = findingsByProfile.get(pole.plantProfileId.toLowerCase())
-        return <CircleMarker key={pole.plantProfileId} center={polePosition(pole)} radius={findings ? 6 : 4}
-          pathOptions={{ color: findings ? '#b42318' : '#147658', fillOpacity: 0.75 }}>
-          <Popup><strong>{pole.plantCode}</strong> · Hàng / cột {poleGrid(pole)}
-            {findings ? <PublishedPlantFindings findings={findings} onViewEvidence={onViewEvidence} /> : null}
-          </Popup>
-        </CircleMarker>
+        const suspected = findingsByProfile.has(pole.plantProfileId.toLowerCase())
+        const active = pole.plantProfileId === selectedId
+        const color = suspected ? '#b42318' : '#147658'
+        return <CircleMarker key={pole.plantProfileId} center={polePosition(pole)} radius={active ? 9 : suspected ? 7 : 5}
+          bubblingMouseEvents={false} pathOptions={{ color: active ? '#24476a' : color, fillColor: color, fillOpacity: 0.85 }}
+          eventHandlers={{ click: () => setSelectedId(pole.plantProfileId) }} />
       })}
+      <OwnerMapViewport bounds={points} position={selected ? polePosition(selected) : undefined} />
     </MapContainer>
-  </>
+  </OwnerPlantMapLayout>
 }
 
 function PublishedSurveyHistory({ token, tenantId, current, polesByProfile }: {

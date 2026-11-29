@@ -1,7 +1,12 @@
-import { Button, Modal } from 'antd'
+import { Button, Modal, Select, Tag } from 'antd'
+import type { ReactNode } from 'react'
 import type { PublishedSurveyFinding, PublishedSurveyResult, PublishedSurveySummary } from './ownerSurveyResultApi'
 import { PublishedSurveyImagePicker } from './PublishedSurveyImagePicker'
 import { comboFindingLabel } from './resultReviewWorkflow'
+import './ownerPlantMap.css'
+
+export type PublishedPlantEvidence = { label: string; imageIds: string[] }
+const confidencePercent = new Intl.NumberFormat('vi-VN', { style: 'percent', maximumFractionDigits: 1 })
 
 export function publishedFindingsByProfile(result: PublishedSurveyResult | null | undefined) {
   const byProfile = new Map<string, PublishedSurveyFinding[]>()
@@ -16,29 +21,63 @@ export function publishedFindingsByProfile(result: PublishedSurveyResult | null 
   return byProfile
 }
 
-export function PublishedPlantFindings({ findings, onViewEvidence }: {
-  findings: PublishedSurveyFinding[]; onViewEvidence?: (findingId: string) => void
+export function groupPublishedFindings(findings: PublishedSurveyFinding[]) {
+  const groups = new Map<string, { label: string; count: number; confidence: number; imageIds: Set<string> }>()
+  for (const finding of findings) {
+    const label = comboFindingLabel(finding.suspectedClassCode.trim())
+    const key = label.toUpperCase()
+    const group = groups.get(key) ?? { label, count: 0, confidence: 0, imageIds: new Set<string>() }
+    group.count += 1
+    group.confidence = Math.max(group.confidence, finding.confidence)
+    for (const imageId of finding.evidenceMediaIds ?? []) group.imageIds.add(imageId)
+    groups.set(key, group)
+  }
+  return Array.from(groups.values(), group => ({ ...group, imageIds: [...group.imageIds] }))
+}
+
+export type OwnerMapPlantOption = { id: string; label: string; suspected: boolean }
+
+export function OwnerPlantMapLayout({ plants, selectedId, onSelect, findings, onViewEvidence, onViewHistory, children }: {
+  plants: OwnerMapPlantOption[]; selectedId?: string; onSelect: (id: string | undefined) => void
+  findings: PublishedSurveyFinding[]; onViewEvidence: (evidence: PublishedPlantEvidence) => void
+  onViewHistory?: () => void; children: ReactNode
 }) {
-  return <div>
-    <strong>Dấu hiệu nghi bệnh đã được duyệt</strong>
-    <ul>{findings.map(finding => <li key={finding.findingId}>
-      {comboFindingLabel(finding.suspectedClassCode)} · {(finding.confidence * 100).toFixed(1)}%
-      {onViewEvidence && !!finding.evidenceMediaIds?.length ? <Button type="link" size="small"
-        onClick={() => onViewEvidence(finding.findingId)}>Xem ảnh minh chứng</Button> : null}
-    </li>)}</ul>
-    {onViewEvidence && !findings.some(finding => finding.evidenceMediaIds?.length)
-      ? <p>Chưa có ảnh minh chứng được phát hành cho trụ này.</p> : null}
+  const selected = plants.find(plant => plant.id === selectedId)
+  const suspected = plants.filter(plant => plant.suspected).length
+  return <div className="owner-plant-map-layout">
+    <div className="owner-plant-map">
+      <div className="owner-plant-map__canvas">{children}</div>
+      <aside className="owner-plant-map__details" aria-label="Chi tiết trụ">
+        <div className="owner-plant-map__heading">
+          <strong>Chi tiết trụ</strong>
+          {suspected ? <Tag color="red">{suspected} trụ nghi bệnh</Tag> : null}
+        </div>
+        {plants.length ? <Select aria-label="Chọn trụ trên bản đồ" placeholder="Tìm theo mã trụ hoặc hàng, cột" allowClear
+          showSearch={{ optionFilterProp: 'label' }} className="owner-plant-map__select" value={selected?.id} onChange={onSelect}
+          options={plants.map(plant => ({ value: plant.id, label: plant.suspected ? `${plant.label} · Nghi bệnh` : plant.label }))} /> : null}
+        {selected ? <>
+          <div className="owner-plant-map__selected"><strong>{selected.label}</strong></div>
+          {findings.length ? <ul className="owner-plant-map__findings">
+            {groupPublishedFindings(findings).map(group => <li key={group.label}>
+              <strong>{group.label}</strong>
+              <span>{group.count > 1 ? `${group.count} phát hiện · Cao nhất ` : 'Độ tin cậy '}{confidencePercent.format(group.confidence)}</span>
+              {group.imageIds.length ? <Button size="small" onClick={() => onViewEvidence(group)}>Xem ảnh minh chứng</Button>
+                : <small>Chưa có ảnh minh chứng được phát hành.</small>}
+            </li>)}
+          </ul> : <p className="owner-plant-map__hint">Chưa ghi nhận dấu hiệu nghi bệnh trên trụ này.</p>}
+          {onViewHistory ? <Button onClick={onViewHistory}>Lịch sử trụ</Button> : null}
+        </> : <p className="owner-plant-map__hint">{plants.length ? 'Chọn một trụ trên bản đồ hoặc trong danh sách.' : 'Phiên bản này chưa có trụ để xem.'}</p>}
+      </aside>
+    </div>
   </div>
 }
 
-export function PublishedFindingEvidenceDialog({ token, tenantId, summary, finding, close }: {
-  token: string; tenantId: string; summary: PublishedSurveySummary; finding: PublishedSurveyFinding; close: () => void
+export function PublishedFindingEvidenceDialog({ token, tenantId, summary, evidence, close }: {
+  token: string; tenantId: string; summary: PublishedSurveySummary; evidence: PublishedPlantEvidence; close: () => void
 }) {
-  const imageIds = finding.evidenceMediaIds
-  if (!imageIds?.length) return null
-  const title = `Ảnh minh chứng · ${comboFindingLabel(finding.suspectedClassCode)}`
+  const title = `Ảnh minh chứng · ${evidence.label}`
   return <Modal open title={title} footer={null} width={820} onCancel={close}>
-    <PublishedSurveyImagePicker key={`${summary.publicationId}:${finding.findingId}`} token={token} tenantId={tenantId}
-      summary={summary} imageIds={imageIds} label={title} initialImageId={imageIds[0]} />
+    <PublishedSurveyImagePicker token={token} tenantId={tenantId} summary={summary}
+      imageIds={evidence.imageIds} label={title} initialImageId={evidence.imageIds[0]} />
   </Modal>
 }
