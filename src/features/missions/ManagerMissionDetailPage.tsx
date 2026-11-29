@@ -1131,6 +1131,7 @@ export function ManagerMissionDetailPage() {
         {publishResult ? <Alert type="success" showIcon message={v3Capture ? 'Đã gửi GPS để duyệt bản đồ' : `Đã gửi yêu cầu (${publishResult.status})`}
           description={v3Capture ? <Link to={`/manager/farms/${encodeURIComponent(farmId)}/base-map-drafts?surveyOrderId=${encodeURIComponent(captureOrderId)}`}>Mở trang duyệt bản đồ →</Link> :
             `messageId: ${publishResult.messageId} — hệ thống xử lý không đồng bộ, kiểm tra lại sau ít phút.`} /> : null}
+        {v3Capture && savedGrid && !publishResult ? <Link className="workflow-detail-link" to={`/manager/farms/${encodeURIComponent(farmId)}/base-map-drafts?surveyOrderId=${encodeURIComponent(captureOrderId)}`}>Đã gửi GPS — mở trang duyệt bản đồ →</Link> : null}
         {boundaryUpdateResult?.boundaryId ? <Alert type="success" showIcon message="Đã set ranh giới nông trại." description={`boundaryId: ${boundaryUpdateResult.boundaryId} · phiên bản ${boundaryUpdateResult.boundaryVersionNumber} · ${boundaryUpdateResult.boundaryPointCount} điểm.`} /> : null}
         <Button type="primary" disabled={v3Capture && (!canPublishCaptureGps || markCaptureBoundaryMutation.isPending)}
           loading={publishPlantGpsMutation.isPending} onClick={() => publishPlantGpsMutation.mutate()}>
@@ -1143,19 +1144,22 @@ export function ManagerMissionDetailPage() {
       <Link className="workflow-detail-link" to={`/manager/orders/${encodeURIComponent(captureOrderId)}/result-review`}>Mở bước nhận diện và duyệt bệnh →</Link>
     </StepSection> : null}
     {!diseaseCapture && !isPlantHealth ? <section className="resource-panel workflow-section">
-      <div className="resource-panel-heading"><div><strong>GPS cây (lưu nháp)</strong><span>Bước lưu nháp trước khi đưa vào hệ thống chính thức (xem mục Publish ở màn kết quả nhận diện cây). Lưu sẽ thay toàn bộ danh sách hiện có, không cộng dồn.</span></div>
+      <div className="resource-panel-heading"><div><strong>GPS cây</strong><span>Lưu sẽ thay toàn bộ danh sách hiện có, không cộng dồn.</span></div>
         <Button disabled={publishPlantGpsMutation.isPending} onClick={() => setPastingPlantGps(true)}>Dán danh sách cây</Button>
       </div>
       {plantGpsQuery.isError && isNotFound(plantGpsQuery.error) ? <CommonState type="empty" title="Nhiệm vụ này không áp dụng GPS cây" />
         : plantGpsQuery.isError ? <CommonState type="error" description={missionError(plantGpsQuery.error)} retry={() => plantGpsQuery.refetch()} />
-        : <Table<PlantGpsTree> size="small" rowKey="treeId" loading={plantGpsQuery.isPending} dataSource={plantGpsQuery.data?.trees ?? []} pagination={false} locale={{ emptyText: 'Chưa có cây nào được lưu.' }} columns={[
+        : <details>
+          <summary>{plantGpsQuery.isPending ? 'Đang tải danh sách cây…' : `Xem danh sách (${plantGpsQuery.data?.trees.length ?? 0} cây)`}</summary>
+          <Table<PlantGpsTree> size="small" rowKey="treeId" loading={plantGpsQuery.isPending} dataSource={plantGpsQuery.data?.trees ?? []} pagination={false} locale={{ emptyText: 'Chưa có cây nào được lưu.' }} columns={[
           { title: 'Mã cây', dataIndex: 'treeId' },
           { title: 'Hàng · Cột', render: (_, tree) => `${tree.row} · ${tree.col}` },
           { title: 'Tọa độ', render: (_, tree) => `${tree.latitude.toFixed(6)}, ${tree.longitude.toFixed(6)}` },
           { title: 'Độ tin cậy', render: (_, tree) => tree.confidence.toFixed(2) },
           { title: 'Trạng thái', render: (_, tree) => <Tag color={tree.status === 'DETECTED' ? 'success' : 'default'}>{tree.status === 'DETECTED' ? 'Phát hiện' : 'Thiếu'}</Tag> },
           { title: 'Nguồn', dataIndex: 'source' },
-        ]} />}
+        ]} />
+        </details>}
     </section> : null}
     {canDetectDiseases && status !== 'COMPLETED' ? <PlantHealthProcessingPanel key={missionId} token={token} farmId={farmId} missionId={missionId} missionCode={mission.missionCode} surveyOrderId={latest?.surveyOrderId} boundary={farmContextQuery.data?.approvedBoundary?.geometry ?? null} disabled={farmContextQuery.isPending || farmContextQuery.isFetching || farmContextQuery.isError} /> : null}
     {!v3Capture && (draft || scheduled || inFlight || flightFailed) ? <section className="resource-panel">
