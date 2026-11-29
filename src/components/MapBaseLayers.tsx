@@ -20,7 +20,7 @@ export function MapBaseLayers() {
         />
       </LayersControl.BaseLayer>
       <LayersControl.BaseLayer name="OpenStreetMap">
-        <TileLayer url="https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png" attribution="&copy; OpenStreetMap contributors" maxZoom={19} />
+        <TileLayer url="https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png" attribution="&copy; OpenStreetMap contributors" maxZoom={22} maxNativeZoom={19} />
       </LayersControl.BaseLayer>
     </LayersControl>
   )
