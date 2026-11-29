@@ -64,3 +64,10 @@ test('Manager loads drones for the exact confirmed slot and creates a V3 capture
   }
   assert.equal((await v3Api.prepareCaptureAttempt('manager', order.surveyOrderId, request)).missionId, 'm1')
 })
+
+test('approval Manager picker: required for new farms, optional for V3 orders on an existing farm, hidden for legacy existing-farm orders', () => {
+  assert.equal(v3.approvalManagerMode('NEW_CUSTOMER', 'MAP'), 'required')
+  assert.equal(v3.approvalManagerMode('EXISTING_TENANT_NEW_FARM', 'COMBO'), 'required')
+  assert.equal(v3.approvalManagerMode('EXISTING_FARM_SURVEY', 'combo'), 'optional')
+  assert.equal(v3.approvalManagerMode('EXISTING_FARM_SURVEY', 'PLANT_HEALTH'), 'none')
+})

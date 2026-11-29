@@ -66,6 +66,12 @@ export function v3ServiceKind(serviceCode: string | null | undefined): V3Service
 }
 export const v3ServiceLabels: Record<V3ServiceKind, string> = { MAP: 'Bản đồ và đếm trụ', COMBO: 'Bản đồ và sàng lọc bệnh' }
 export const screensDisease = (kind: V3ServiceKind | null) => kind === 'COMBO'
+// Chọn Manager khi Admin duyệt yêu cầu: farm mới bắt buộc (thành Manager chính); đơn V3 trên farm đã có được chọn riêng cho đơn
+// (bỏ trống = Manager chính hiện tại); đơn cũ trên farm đã có không cho chọn (BE từ chối Manager khác Manager chính).
+export function approvalManagerMode(requestKind: string, serviceCode: string | null | undefined): 'required' | 'optional' | 'none' {
+  if (requestKind !== 'EXISTING_FARM_SURVEY') return 'required'
+  return v3ServiceKind(serviceCode) ? 'optional' : 'none'
+}
 
 // G6 — lịch sử chuyến bay. Tên thao tác là hằng số CaptureAttemptAction của BE (PascalCase).
 export const captureAttemptActionLabels: Record<string, string> = {
