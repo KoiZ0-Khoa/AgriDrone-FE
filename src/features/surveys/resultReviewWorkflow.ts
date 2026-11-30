@@ -275,74 +275,97 @@ export function initialComboReviewDraft(review: ResultReview): ComboReviewDraft 
 }
 
 const tooLong = (value: string) => value.trim().length > 500
-// Các lỗi người dùng cần sửa trước khi gửi, theo đúng thứ tự BE kiểm tra.
+
+// Viền BE sẽ kiểm tra cho một vùng: Duyệt dùng viền đề xuất, Chỉnh dùng viền đã vẽ (nếu có), Từ chối không kiểm tra viền.
+// Bản đồ, phần kiểm tra trước khi gửi và payload dùng chung hàm này để luôn khớp nhau.
+export function comboZoneShape(zone: Pick<ComboPendingZone, 'geometry'>, item: Pick<ZoneDraft, 'decision' | 'geometry'> | undefined): GeoJsonPolygonV3 {
+  return (item?.decision === 'Adjust' ? item.geometry : null) ?? zone.geometry
+}
+// Tên vùng theo thứ tự trong batch, giống danh sách chọn vùng trên bản đồ, để phân biệt các vùng cùng mã bệnh.
+export const comboZoneName = (batch: Pick<ComboPendingBatch, 'diseaseZones'>, zone: Pick<ComboPendingZone, 'sourceProposalId' | 'suspectedClassCode'>) =>
+  `${batch.diseaseZones.findIndex(item => item.sourceProposalId === zone.sourceProposalId) + 1}. ${comboFindingLabel(zone.suspectedClassCode)}`
+
+// blocking: chặn gửi. advisory: chỉ cảnh báo, BE quyết định khi gửi (kiểm tra ranh cục bộ có thể lệch ST_Covers ở sát mép).
+export type ComboReviewProblem = { key: string; message: string; severity: 'blocking' | 'advisory'; sourceProposalId?: string }
+export const blockingComboProblems = (problems: ComboReviewProblem[]) => problems.filter(problem => problem.severity === 'blocking')
+
+// Các mục cần xem trước khi gửi, theo đúng thứ tự BE kiểm tra. Mỗi mục có key ổn định theo ID nguồn và loại lỗi.
 // farmBoundary: ranh vườn của đúng FarmBoundaryVersionId của lô; không có thì bỏ qua kiểm tra tràn ranh (BE vẫn kiểm tra).
-export function comboReviewProblems(review: ResultReview, draft: ComboReviewDraft, farmBoundary?: Parameters<typeof polygonWithin>[1] | null): string[] {
+export function comboReviewProblems(review: ResultReview, draft: ComboReviewDraft, farmBoundary?: Parameters<typeof polygonWithin>[1] | null): ComboReviewProblem[] {
   const batch = review.comboPendingBatch
-  if (!batch) return ['Chưa có kết quả phân tích COMBO để duyệt.']
-  const problems: string[] = []
+  if (!batch) return [{ key: 'review:no-batch', message: 'Chưa có kết quả phân tích COMBO để duyệt.', severity: 'blocking' }]
+  const problems: ComboReviewProblem[] = []
+  const block = (key: string, message: string, sourceProposalId?: string) =>
+    problems.push({ key, message, severity: 'blocking', ...(sourceProposalId ? { sourceProposalId } : {}) })
   for (const finding of batch.findings) {
     const item = draft.findings[finding.findingId]
-    if (!item) problems.push(`Chưa quyết định phát hiện ${finding.suspectedClassCode}.`)
-    else if (item.decision === 'Exclude' && !item.reason.trim()) problems.push(`Nhập lý do loại phát hiện ${finding.suspectedClassCode}.`)
-    else if (tooLong(item.reason)) problems.push('Lý do của mỗi phát hiện tối đa 500 ký tự.')
+    const key = (kind: string) => `finding:${finding.findingId}:${kind}`
+    if (!item) block(key('missing'), `Chưa quyết định phát hiện ${finding.suspectedClassCode}.`)
+    else if (item.decision === 'Exclude' && !item.reason.trim()) block(key('exclude-reason'), `Nhập lý do loại phát hiện ${finding.suspectedClassCode}.`)
+    else if (tooLong(item.reason)) block(key('reason-too-long'), 'Lý do của mỗi phát hiện tối đa 500 ký tự.')
     else if (item.reviewedPlantProfileId) {
       if (item.decision !== 'Accept' || !canSnapComboFinding(batch, finding) ||
         !review.comboSnapTargets?.some(target => target.plantProfileId === item.reviewedPlantProfileId)) {
-        problems.push('Trụ được gắn phải thuộc bản đồ đã xác minh của đơn và phát hiện cần có ảnh, GPS trong ranh giới.')
-      } else if (!item.reason.trim()) problems.push(`Nhập lý do gắn lại trụ cho phát hiện ${finding.suspectedClassCode}.`)
+        block(key('snap-target'), 'Trụ được gắn phải thuộc bản đồ đã xác minh của đơn và phát hiện cần có ảnh, GPS trong ranh giới.')
+      } else if (!item.reason.trim()) block(key('snap-reason'), `Nhập lý do gắn lại trụ cho phát hiện ${finding.suspectedClassCode}.`)
     }
   }
   for (const zone of batch.diseaseZones) {
-    const item = draft.zones[zone.sourceProposalId]
-    if (!item) { problems.push(`Chưa quyết định vùng ${zone.suspectedClassCode}.`); continue }
-    if (item.decision === 'Reject' && !item.reason.trim()) problems.push(`Nhập lý do từ chối vùng ${zone.suspectedClassCode}.`)
+    const id = zone.sourceProposalId
+    const name = comboZoneName(batch, zone)
+    const key = (kind: string) => `zone:${id}:${kind}`
+    const item = draft.zones[id]
+    if (!item) { block(key('missing'), `Chưa quyết định vùng ${name}.`, id); continue }
+    if (item.decision === 'Reject' && !item.reason.trim()) block(key('reject-reason'), `Nhập lý do từ chối vùng ${name}.`, id)
     if (item.decision === 'Adjust') {
-      if (!item.reason.trim()) problems.push(`Nhập lý do chỉnh vùng ${zone.suspectedClassCode}.`)
-      if (!item.geometry && !item.findingIds && !item.guidanceId) problems.push(`Chọn viền, thành viên hoặc hướng dẫn khi chỉnh vùng ${zone.suspectedClassCode}.`)
+      if (!item.reason.trim()) block(key('adjust-reason'), `Nhập lý do chỉnh vùng ${name}.`, id)
+      if (!item.geometry && !item.findingIds && !item.guidanceId) block(key('adjust-changes'), `Chọn viền, thành viên hoặc hướng dẫn khi chỉnh vùng ${name}.`, id)
     }
     if (item.decision !== 'Reject') {
-      if (zone.guidanceCandidates.length > 0 && !zone.guidanceCandidates.some(candidate => candidate.guidanceId === item.guidanceId)) problems.push(`Chọn hướng dẫn xử lý cho vùng ${zone.suspectedClassCode}.`)
-      const zoneShape = (item.decision === 'Adjust' ? item.geometry : null) ?? zone.geometry
-      if (farmBoundary && !polygonWithin(zoneShape, farmBoundary)) problems.push(`Vùng ${zone.suspectedClassCode} tràn ra ngoài ranh vườn. Chọn Chỉnh vùng rồi bấm "Thu gọn viền theo cây còn lại", chỉnh viền bằng tay, hoặc từ chối vùng.`)
+      if (zone.guidanceCandidates.length > 0 && !zone.guidanceCandidates.some(candidate => candidate.guidanceId === item.guidanceId)) block(key('guidance'), `Chọn hướng dẫn xử lý cho vùng ${name}.`, id)
+      const geometry = comboZoneShape(zone, item)
+      if (farmBoundary && !polygonWithin(geometry, farmBoundary)) problems.push({
+        key: key('outside-boundary'), severity: 'advisory', sourceProposalId: id,
+        message: `Viền vùng ${name} có thể vượt ranh vườn. Máy chủ sẽ kiểm tra khi gửi.`,
+      })
       const members = (item.decision === 'Adjust' ? item.findingIds : null) ?? zone.memberships.map(member => member.findingId)
-      if (members.length === 0 || new Set(members).size !== members.length) problems.push(`Chọn ít nhất một phát hiện riêng biệt cho vùng ${zone.suspectedClassCode}.`)
+      if (members.length === 0 || new Set(members).size !== members.length) block(key('members'), `Chọn ít nhất một phát hiện riêng biệt cho vùng ${name}.`, id)
       else {
-        const geometry = (item.decision === 'Adjust' ? item.geometry : null) ?? zone.geometry
-        const memberFindings = members.map(id => batch.findings.find(entry => entry.findingId === id))
+        const memberFindings = members.map(findingId => batch.findings.find(entry => entry.findingId === findingId))
         const issues = memberFindings.map((finding, index) => finding
           ? comboZoneMemberIssue(zone, finding, memberFindings.slice(0, index).filter((entry): entry is ComboPendingFinding => !!entry), draft, geometry) : 'NotAccepted')
-        if (issues.includes('NotAccepted')) problems.push(`Vùng ${zone.suspectedClassCode} có phát hiện đã bị loại. Chỉnh thành viên vùng hoặc xem lại quyết định của phát hiện.`)
-        else if (issues.includes('ClassMismatch')) problems.push(`Vùng ${zone.suspectedClassCode} có phát hiện khác loại bệnh. Bỏ phát hiện đó khỏi vùng.`)
-        else if (issues.includes('DuplicatePole')) problems.push(`Vùng ${zone.suspectedClassCode} có hai phát hiện trên cùng một trụ. Chỉ giữ một phát hiện cho mỗi trụ.`)
+        if (issues.includes('NotAccepted')) block(key('member-not-accepted'), `Vùng ${name} có phát hiện đã bị loại. Chỉnh thành viên vùng hoặc xem lại quyết định của phát hiện.`, id)
+        else if (issues.includes('ClassMismatch')) block(key('member-class'), `Vùng ${name} có phát hiện khác loại bệnh. Bỏ phát hiện đó khỏi vùng.`, id)
+        else if (issues.includes('DuplicatePole')) block(key('member-duplicate-pole'), `Vùng ${name} có hai phát hiện trên cùng một trụ. Chỉ giữ một phát hiện cho mỗi trụ.`, id)
         // Vùng giữ nguyên viền và thành viên do BE đề xuất thì đã phủ GPS gốc của mọi thành viên.
-        else if (item.decision === 'Adjust' && issues.includes('Outside')) problems.push(`Vùng ${zone.suspectedClassCode} có thành viên nằm ngoài viền. Chỉnh viền hoặc bỏ thành viên đó.`)
+        else if (item.decision === 'Adjust' && issues.includes('Outside')) block(key('member-outside'), `Vùng ${name} có thành viên nằm ngoài viền. Chỉnh viền hoặc bỏ thành viên đó.`, id)
       }
     }
-    if (tooLong(item.reason)) problems.push('Lý do của mỗi vùng tối đa 500 ký tự.')
+    if (tooLong(item.reason)) block(key('reason-too-long'), `Lý do của vùng ${name} tối đa 500 ký tự.`, id)
   }
   const blockers = blockerItems(batch)
   for (const blocker of blockers) {
     const item = comboBlockerDecision(draft, blocker)
-    if (!item) { problems.push(`Chưa xử lý mục chặn ${blocker.reasonCode}.`); continue }
-    if (resolvedStatuses.includes(item.resolution) && !item.reason.trim()) problems.push(`Nhập giải trình cho mục chặn ${blocker.reasonCode}.`)
-    if (item.resolution === 'Excluded' && draft.findings[blocker.sourceId] && draft.findings[blocker.sourceId].decision !== 'Exclude') problems.push(`Mục chặn ${blocker.reasonCode} được loại nên phát hiện liên quan cũng phải bị loại.`)
-    if (tooLong(item.reason)) problems.push('Giải trình mỗi mục chặn tối đa 500 ký tự.')
+    const key = (kind: string) => `blocker:${blocker.key}:${kind}`
+    if (!item) { block(key('missing'), `Chưa xử lý mục chặn ${blocker.reasonCode}.`); continue }
+    if (resolvedStatuses.includes(item.resolution) && !item.reason.trim()) block(key('reason'), `Nhập giải trình cho mục chặn ${blocker.reasonCode}.`)
+    if (item.resolution === 'Excluded' && draft.findings[blocker.sourceId] && draft.findings[blocker.sourceId].decision !== 'Exclude') block(key('excluded-finding'), `Mục chặn ${blocker.reasonCode} được loại nên phát hiện liên quan cũng phải bị loại.`)
+    if (tooLong(item.reason)) block(key('reason-too-long'), 'Giải trình mỗi mục chặn tối đa 500 ký tự.')
   }
   if (draft.outcome === 'Approved') {
-    if (blockers.some(blocker => (comboBlockerDecision(draft, blocker)?.resolution ?? 'Unresolved') === 'Unresolved')) problems.push('Còn mục chặn chưa xử lý nên chưa duyệt được kết quả.')
+    if (blockers.some(blocker => (comboBlockerDecision(draft, blocker)?.resolution ?? 'Unresolved') === 'Unresolved')) block('review:unresolved-blockers', 'Còn mục chặn chưa xử lý nên chưa duyệt được kết quả.')
     const accepted = batch.findings.filter(finding => draft.findings[finding.findingId]?.decision === 'Accept').length
-    if (accepted === 0 && !draft.confirmNoDiseaseObserved) problems.push('Không còn phát hiện nào được chấp nhận: xác nhận "Không ghi nhận nghi bệnh" trước khi duyệt.')
-    if (accepted === 0 && batch.findings.length > 0 && !draft.negativeEvidence.trim()) problems.push('Nhập bằng chứng cho kết luận không ghi nhận nghi bệnh.')
+    if (accepted === 0 && !draft.confirmNoDiseaseObserved) block('review:confirm-negative', 'Không còn phát hiện nào được chấp nhận: xác nhận "Không ghi nhận nghi bệnh" trước khi duyệt.')
+    if (accepted === 0 && batch.findings.length > 0 && !draft.negativeEvidence.trim()) block('review:negative-evidence', 'Nhập bằng chứng cho kết luận không ghi nhận nghi bệnh.')
   }
-  if (tooLong(draft.negativeEvidence)) problems.push('Bằng chứng kết luận âm tính tối đa 500 ký tự.')
-  if (!draft.reviewReason.trim() || tooLong(draft.reviewReason)) problems.push('Nhập lý do duyệt từ 1 đến 500 ký tự.')
+  if (tooLong(draft.negativeEvidence)) block('review:negative-evidence-too-long', 'Bằng chứng kết luận âm tính tối đa 500 ký tự.')
+  if (!draft.reviewReason.trim() || tooLong(draft.reviewReason)) block('review:reason', 'Nhập lý do duyệt từ 1 đến 500 ký tự.')
   return problems
 }
 
 export function comboReviewBody(review: ResultReview, draft: ComboReviewDraft): Omit<RecordComboReviewBody, 'operationId'> {
-  const problems = comboReviewProblems(review, draft)
-  if (problems.length) throw new Error(problems[0])
+  const problems = blockingComboProblems(comboReviewProblems(review, draft))
+  if (problems.length) throw new Error(problems[0].message)
   const batch = review.comboPendingBatch!
   const text = (value: string) => value.trim() || null
   const blockerResolutions: ComboBlockerResolution[] = blockerItems(batch).map(blocker => {

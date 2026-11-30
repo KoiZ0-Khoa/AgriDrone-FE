@@ -8,8 +8,8 @@ import { getMissionMediaDownloadUrl } from '../missions/missionApi'
 import { plantsByDistance } from './healthReviewWorkflow'
 import { polygonWithin, shrinkZoneToPoints, type ZoneVertex } from './zoneGeometry'
 import {
-  blockerResolutionLabels, canSnapComboFinding, comboBlockerDecision, comboBlockerLabel, comboFindingLabel, comboFindingPosition, comboReviewPlantLinks, comboZoneMemberIssue, comboZoneMemberIssueLabels, findingDecisionLabels, zoneDecisionLabels,
-  type BlockerDraft, type BlockerItem, type ComboReviewDraft, type FindingDraft, type ZoneDraft,
+  blockerResolutionLabels, canSnapComboFinding, comboBlockerDecision, comboBlockerLabel, comboFindingLabel, comboFindingPosition, comboReviewPlantLinks, comboZoneMemberIssue, comboZoneMemberIssueLabels, comboZoneShape, findingDecisionLabels, zoneDecisionLabels,
+  type BlockerDraft, type BlockerItem, type ComboReviewDraft, type ComboReviewProblem, type FindingDraft, type ZoneDraft,
 } from './resultReviewWorkflow'
 import type { ComboPendingBatch, ResultReview } from './v3Types'
 import './comboReviewVisuals.css'
@@ -33,9 +33,10 @@ type Props = {
   onFindingChange: (id: string, change: Partial<FindingDraft>) => void
   onZoneChange: (id: string, change: Partial<ZoneDraft>) => void
   onBlockerChange: (key: string, change: Partial<BlockerDraft>) => void
+  problems?: ComboReviewProblem[]
 }
 
-export function ComboReviewVisuals({ token, review, batch, draft, blockers, disabled, selection: requestedSelection, onSelect, onFindingChange, onZoneChange, onBlockerChange }: Props) {
+export function ComboReviewVisuals({ token, review, batch, draft, blockers, disabled, selection: requestedSelection, onSelect, onFindingChange, onZoneChange, onBlockerChange, problems = [] }: Props) {
   const [editingZone, setEditingZone] = useState<string | null>(null)
   const [shrinkError, setShrinkError] = useState<{ zoneId: string; message: string } | null>(null)
   const mapVersionId = batch.farmBaseMapVersionId ?? review.farmBaseMapVersionId
@@ -69,7 +70,8 @@ export function ComboReviewVisuals({ token, review, batch, draft, blockers, disa
     boundary?.latitude ?? finding?.latitude ?? null, boundary?.longitude ?? finding?.longitude ?? null,
   )[0] : undefined
   const zoneDraft = zone ? draft.zones[zone.sourceProposalId] : undefined
-  const zoneGeometry = zoneDraft?.geometry ?? zone?.geometry
+  // Cùng viền BE kiểm tra: Duyệt dùng viền đề xuất, Chỉnh dùng viền đã vẽ nếu có.
+  const zoneGeometry = zone ? comboZoneShape(zone, zoneDraft) : undefined
   const zoneMembers = (zoneDraft?.decision === 'Adjust' ? zoneDraft.findingIds : null) ?? zone?.memberships.map(member => member.findingId) ?? []
   const memberFindings = zoneMembers.flatMap(id => batch.findings.filter(item => item.findingId === id))
   // Thành viên chỉ so trùng trụ với các thành viên đứng trước, để khi bỏ trùng vẫn giữ lại một phát hiện cho trụ đó.
@@ -80,8 +82,9 @@ export function ComboReviewVisuals({ token, review, batch, draft, blockers, disa
   }
   const captureBoundaryId = (batch.farmBoundaryVersionId ?? review.farmBoundaryVersionId)?.toLowerCase()
   const captureBoundary = captureBoundaryId && shownMap?.farmBoundaryVersionId?.toLowerCase() === captureBoundaryId ? mapBoundary(shownMap.boundaryGeoJson) : null
-  const submittedZoneGeometry = (zoneDraft?.decision === 'Adjust' ? zoneDraft.geometry : null) ?? zone?.geometry
-  const zoneOutsideBoundary = !!zone && zoneDraft?.decision !== 'Reject' && !!captureBoundary && !!submittedZoneGeometry && !polygonWithin(submittedZoneGeometry, captureBoundary)
+  // Kiểm tra cục bộ chỉ để tham khảo; chỉ chạy khi ranh của bản đồ đúng phiên bản ranh của lô, BE xác nhận bằng ST_Covers khi gửi.
+  const zoneOutsideBoundary = !!zone && zoneDraft?.decision !== 'Reject' && !!captureBoundary && !!zoneGeometry && !polygonWithin(zoneGeometry, captureBoundary)
+  const selectedZoneProblems = zone ? problems.filter(problem => problem.sourceProposalId === zone.sourceProposalId && problem.severity === 'blocking') : []
   const canKeepMember = (item: ComboPendingBatch['findings'][number]) => memberIssue(item) === null
   const validMembers = () => memberFindings.reduce<ComboPendingBatch['findings']>((kept, item) =>
     zone && comboZoneMemberIssue(zone, item, kept, draft, zoneGeometry) === null ? [...kept, item] : kept, []).map(item => item.findingId)
@@ -112,8 +115,11 @@ export function ComboReviewVisuals({ token, review, batch, draft, blockers, disa
       const snapped = comboFindingPosition(item, draft, snapTargets)
       return [[item.longitude, item.latitude], [snapped.longitude, snapped.latitude]] as ZoneVertex[]
     })
-    const geometry = points.length ? shrinkZoneToPoints(points, captureBoundary ?? mapBoundary(shownMap?.boundaryGeoJson ?? null)) : null
-    if (!geometry) { setShrinkError({ zoneId: zone.sourceProposalId, message: points.length ? 'Không thu gọn được viền nằm trong ranh vườn. Hãy chỉnh viền bằng tay.' : 'Vùng chưa còn cây nào để thu gọn.' }); return }
+    // Chỉ thu gọn theo ranh đúng phiên bản của lô. Đường bao lồi băng qua phần lõm của vườn thì nới nhỏ đến đâu cũng tràn ranh.
+    const geometry = points.length ? shrinkZoneToPoints(points, captureBoundary) : null
+    if (!geometry) { setShrinkError({ zoneId: zone.sourceProposalId, message: points.length
+      ? 'Không thu gọn được viền nằm trong ranh vườn: đường bao các cây băng qua phần lõm của vườn. Hãy chỉnh viền bằng tay, bỏ bớt cây ở phía bên kia chỗ lõm rồi thu gọn lại, hoặc từ chối vùng.'
+      : 'Vùng chưa còn cây nào để thu gọn.' }); return }
     setShrinkError(null)
     onZoneChange(zone.sourceProposalId, { decision: 'Adjust', geometry, findingIds: zoneMembers })
   }
@@ -191,8 +197,10 @@ export function ComboReviewVisuals({ token, review, batch, draft, blockers, disa
             <Select aria-label="Quyết định vùng đang chọn" disabled={disabled} value={draft.zones[zone.sourceProposalId]?.decision}
               options={Object.entries(zoneDecisionLabels).map(([value, label]) => ({ value, label }))}
               onChange={decision => onZoneChange(zone.sourceProposalId, { decision })} />
-            {zoneOutsideBoundary ? <Alert type="error" showIcon title="Viền vùng tràn ra ngoài ranh vườn"
-              description={'Máy chủ sẽ từ chối vùng này. Chọn Chỉnh vùng rồi bấm "Thu gọn viền theo cây còn lại", chỉnh viền bằng tay, hoặc từ chối vùng.'} /> : null}
+            {zoneOutsideBoundary ? <Alert type="warning" showIcon title="Viền có thể vượt ranh vườn. Máy chủ sẽ kiểm tra khi gửi."
+              description={'Nếu máy chủ báo lỗi ranh: chọn Chỉnh vùng rồi thu gọn hoặc chỉnh viền bằng tay, hoặc từ chối vùng.'} /> : null}
+            {selectedZoneProblems.length ? <Alert type="error" showIcon title="Cần hoàn tất cho vùng này"
+              description={<ul>{selectedZoneProblems.map(problem => <li key={problem.key}>{problem.message}</li>)}</ul>} /> : null}
             {zoneDraft.decision !== 'Approve' ? <Input.TextArea aria-label="Lý do chỉnh hoặc từ chối vùng" placeholder="Nhập lý do" autoSize maxLength={500} disabled={disabled}
               value={zoneDraft.reason} onChange={event => onZoneChange(zone.sourceProposalId, { reason: event.target.value })} /> : null}
             {zoneDraft.decision !== 'Reject' && zone.guidanceCandidates.length ? <Select aria-label="Hướng dẫn xử lý vùng đang chọn" placeholder="Chọn hướng dẫn xử lý" disabled={disabled}
@@ -231,7 +239,7 @@ export function ComboReviewVisuals({ token, review, batch, draft, blockers, disa
     </div>
     {zone && shownMap && editingZone === zone.sourceProposalId ? <Suspense fallback={null}>
       <ZoneShapeEditor key={zone.sourceProposalId} title="Chỉnh viền vùng nghi bệnh" geometry={zoneGeometry ?? null}
-        boundaryGeoJson={shownMap.boundaryGeoJson} bounds={shownMap.bounds} imageUrl={shownMap.previewUrl}
+        boundaryGeoJson={shownMap.boundaryGeoJson} checkBoundary={captureBoundary} bounds={shownMap.bounds} imageUrl={shownMap.previewUrl}
         memberPoints={memberFindings.map(item => ({ id: item.findingId, lon: item.longitude, lat: item.latitude, label: zoneMemberLabel(item) }))}
         onClose={() => setEditingZone(null)} onSave={geometry => { onZoneChange(zone.sourceProposalId, { geometry }); setEditingZone(null) }} />
     </Suspense> : null}

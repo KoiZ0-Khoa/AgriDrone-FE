@@ -7,7 +7,7 @@ import { MapBaseLayers } from '../../components/MapBaseLayers'
 import { mapBoundary, previewUrl } from '../baseMaps/workflow'
 import type { GeoJsonPolygon } from '../farms/types'
 import type { OrthophotoBounds } from '../missions/missionTypes'
-import { polygonVertices, zoneCoversPoint, zonePolygon, type ZoneVertex } from './zoneGeometry'
+import { polygonVertices, polygonWithin, zoneCoversPoint, zonePolygon, type ZoneVertex } from './zoneGeometry'
 import './comboReviewVisuals.css'
 
 const vertexIcon = divIcon({
@@ -21,13 +21,14 @@ function AddVertices({ add }: { add: (point: ZoneVertex) => void }) {
 }
 
 type Props = {
-  title: string; geometry: GeoJsonPolygon | null; boundaryGeoJson: string | null
+  // boundaryGeoJson: ranh vẽ tham chiếu trên bản đồ. checkBoundary: ranh đúng phiên bản của lô để cảnh báo; null thì để BE kiểm tra khi gửi.
+  title: string; geometry: GeoJsonPolygon | null; boundaryGeoJson: string | null; checkBoundary?: GeoJsonPolygon | null
   bounds: OrthophotoBounds | null; imageUrl: string | null
   memberPoints: { id: string; lon: number; lat: number; label: string }[]
   onSave: (geometry: GeoJsonPolygon) => void; onClose: () => void
 }
 
-export default function ZoneShapeEditor({ title, geometry, boundaryGeoJson, bounds, imageUrl, memberPoints, onSave, onClose }: Props) {
+export default function ZoneShapeEditor({ title, geometry, boundaryGeoJson, checkBoundary = null, bounds, imageUrl, memberPoints, onSave, onClose }: Props) {
   const [rings, setRings] = useState<ZoneVertex[][]>(() => geometry ? polygonVertices(geometry) : [[]])
   const initial = geometry ? polygonVertices(geometry) : [[]]
   const vertices = rings[0] ?? []
@@ -40,12 +41,13 @@ export default function ZoneShapeEditor({ title, geometry, boundaryGeoJson, boun
   const fallbackPoints = initial.flat().length ? initial.flat().map(mapPoint)
     : boundary?.coordinates[0]?.map(([lon, lat]): [number, number] => [lat, lon])
   const mapBounds = fallbackPoints?.length ? fallbackPoints : imageBounds
-  const validation = draft && boundary && vertices.some(([lon, lat]) => !zoneCoversPoint(boundary, lon, lat))
-    ? 'Đỉnh của vùng phải nằm trong ranh giới nông trại.'
+  // Chỉ cảnh báo tham khảo, vẫn cho lưu viền Polygon hợp lệ vào bản nháp; BE xác nhận ranh bằng ST_Covers khi gửi duyệt.
+  const boundaryWarning = draft && checkBoundary && (vertices.some(([lon, lat]) => !zoneCoversPoint(checkBoundary, lon, lat)) || !polygonWithin(draft, checkBoundary))
+    ? 'Viền có thể vượt ranh vườn. Máy chủ sẽ kiểm tra khi gửi.'
     : null
 
   return <Modal open width={900} title={title} okText="Lưu viền vùng" cancelText="Hủy" onCancel={onClose}
-    okButtonProps={{ disabled: !draft || !!validation }} onOk={() => { if (draft && !validation) onSave(draft) }}>
+    okButtonProps={{ disabled: !draft }} onOk={() => { if (draft) onSave(draft) }}>
     <p className="form-hint">Bấm bản đồ để thêm đỉnh hoặc kéo các đỉnh để chỉnh viền. Chọn Vẽ lại để bắt đầu một viền mới.</p>
     <Space wrap className="workflow-toolbar">
       <Button onClick={() => setRings([[]])}>Vẽ lại</Button>
@@ -73,6 +75,6 @@ export default function ZoneShapeEditor({ title, geometry, boundaryGeoJson, boun
       </Marker>)}
     </MapContainer></div> : <Alert type="warning" showIcon title="Chưa có tọa độ để vẽ vùng" />}
     {memberPoints.length ? <p className="form-hint">Điểm xanh nằm trong viền. Điểm đỏ nằm ngoài viền.</p> : null}
-    {validation ? <Alert className="workflow-notice" type="error" showIcon title={validation} /> : null}
+    {boundaryWarning ? <Alert className="workflow-notice" type="warning" showIcon title={boundaryWarning} /> : null}
   </Modal>
 }

@@ -189,7 +189,7 @@ test('the default COMBO draft accepts every finding, approves zones and leaves b
   assert.equal(draft.zones['zone-1'].decision, 'Approve')
   assert.equal(draft.zones['zone-1'].guidanceId, null) // hai hướng dẫn: người duyệt phải chọn
   assert.equal(draft.blockers['BoundaryException:edge-1:OUTSIDE_BOUNDARY'].resolution, 'Unresolved')
-  const problems = flow.comboReviewProblems(comboReview, draft)
+  const problems = flow.comboReviewProblems(comboReview, draft).map(item => item.message)
   assert.ok(problems.some(item => /hướng dẫn/.test(item)))
   assert.ok(problems.some(item => /mục chặn chưa xử lý/.test(item)))
   assert.ok(problems.some(item => /lý do duyệt/.test(item)))
@@ -301,4 +301,48 @@ test('COMBO zone class check normalizes codes like BE (DISEASE_BROWN_SPOT = BROW
   assert.equal(flow.comboZoneMemberIssue({ suspectedClassCode: 'DISEASE_SUN_BURN' }, finding('a', { suspectedClassCode: 'SUNBURN' }), [], draft, box), null)
   assert.equal(flow.comboZoneMemberIssue({ suspectedClassCode: 'DISEASE_SOFT_ROT' }, finding('a', { suspectedClassCode: 'Disease Soft Rot' }), [], draft, box), null)
   assert.equal(flow.comboZoneMemberIssue({ suspectedClassCode: 'DISEASE_SOFT_ROT' }, finding('a', { suspectedClassCode: 'BROWN_SPOT' }), [], draft, box), 'ClassMismatch')
+})
+
+// Ô vuông quanh (lon, lat) cạnh 2*half độ, dùng cho kiểm tra ranh cục bộ.
+const square = (lon, lat, half) => ({ type: 'Polygon', coordinates: [[[lon - half, lat - half], [lon + half, lat - half], [lon + half, lat + half], [lon - half, lat + half], [lon - half, lat - half]]] })
+const twoZoneReview = () => {
+  const zone = (id, lon) => ({ ...batch.diseaseZones[0], sourceProposalId: id, suspectedClassCode: 'SOFT_ROT', guidanceCandidates: [], geometry: square(lon, 10.4, 0.0002),
+    memberships: [{ findingId: `f-${id}`, plantProfileId: null, mappingCandidateId: null, confidence: 0.8 }] })
+  return { ...comboReview, comboPendingBatch: { ...batch, blockingCount: 0, blockingReasons: [], boundaryExceptions: [],
+    findings: [finding('f-zone-a', { suspectedClassCode: 'SOFT_ROT', longitude: 106.1, latitude: 10.4 }), finding('f-zone-b', { suspectedClassCode: 'SOFT_ROT', longitude: 106.2, latitude: 10.4 })],
+    diseaseZones: [zone('zone-a', 106.1), zone('zone-b', 106.2)] } }
+}
+
+test('two zones with the same disease code get separate keys, names and boundary warnings', () => {
+  const review = twoZoneReview()
+  // Ranh chỉ phủ quanh 106.1 nên cả hai vùng đều vượt ranh theo kiểm tra cục bộ khi ranh nhỏ hơn vùng.
+  const boundary = square(106.1, 10.4, 0.0001)
+  const draft = { ...flow.initialComboReviewDraft(review), reviewReason: 'Đã đối chiếu' }
+  const problems = flow.comboReviewProblems(review, draft, boundary)
+  const outside = problems.filter(item => item.key.endsWith(':outside-boundary'))
+  assert.deepEqual(outside.map(item => item.key), ['zone:zone-a:outside-boundary', 'zone:zone-b:outside-boundary'])
+  assert.deepEqual(outside.map(item => item.sourceProposalId), ['zone-a', 'zone-b'])
+  assert.ok(outside.every(item => item.severity === 'advisory'))
+  assert.match(outside[0].message, /1\. SOFT_ROT/)
+  assert.match(outside[1].message, /2\. SOFT_ROT/)
+  assert.equal(new Set(problems.map(item => item.key)).size, problems.length, 'mọi key đều riêng')
+  // Cảnh báo ranh chỉ để tham khảo: không chặn gửi.
+  assert.deepEqual(flow.blockingComboProblems(problems), [])
+  assert.equal(flow.comboReviewBody(review, draft).zoneDecisions.length, 2)
+
+  // Từ chối vùng a chỉ gỡ cảnh báo của vùng a; cần lý do mới gửi được.
+  const rejected = { ...draft, zones: { ...draft.zones, 'zone-a': { ...draft.zones['zone-a'], decision: 'Reject', reason: '' } } }
+  const after = flow.comboReviewProblems(review, rejected, boundary)
+  assert.deepEqual(after.filter(item => item.key.endsWith(':outside-boundary')).map(item => item.sourceProposalId), ['zone-b'])
+  assert.deepEqual(flow.blockingComboProblems(after).map(item => item.key), ['zone:zone-a:reject-reason'])
+  assert.throws(() => flow.comboReviewBody(review, rejected), /từ chối vùng 1\. SOFT_ROT/)
+})
+
+test('zone shape follows the decision: approve keeps the proposal, adjust uses the drawn outline', () => {
+  const zone = twoZoneReview().comboPendingBatch.diseaseZones[0]
+  const drawn = square(106.1, 10.4, 0.00005)
+  assert.equal(flow.comboZoneShape(zone, { decision: 'Approve', geometry: drawn }), zone.geometry)
+  assert.equal(flow.comboZoneShape(zone, { decision: 'Adjust', geometry: drawn }), drawn)
+  assert.equal(flow.comboZoneShape(zone, { decision: 'Adjust', geometry: null }), zone.geometry)
+  assert.equal(flow.comboZoneShape(zone, undefined), zone.geometry)
 })

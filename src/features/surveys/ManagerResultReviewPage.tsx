@@ -15,10 +15,10 @@ import { getAssignedOrder } from './orderApi'
 import { ownerGuid } from './ownerOrderWorkflow'
 import { orderStatusLabels } from './orderWorkflow'
 import {
-  acceptNearBoundaryGroups, blockerItems, blockerResolutionLabels, canAcceptNearBoundaryGroup, canExcludeComboGroup, comboBlockerDecision, comboBlockerGroups, comboBlockerLabel, comboFindingLabel, comboReviewBody, comboReviewProblems,
+  acceptNearBoundaryGroups, blockerItems, blockerResolutionLabels, blockingComboProblems, canAcceptNearBoundaryGroup, canExcludeComboGroup, comboBlockerDecision, comboBlockerGroups, comboBlockerLabel, comboFindingLabel, comboReviewBody, comboReviewProblems, comboZoneName,
   defaultFreezeDecision, excludeComboGroups, findingDecisionLabels, freezeBlocker,
   freezeDecisionLabels, freezeResultBody, initialComboReviewDraft, isCombo, isFrozen, isStaleReviewError, outcomeLabels, zoneDecisionLabels,
-  type ComboBlockerGroup, type ComboReviewDraft,
+  type ComboBlockerGroup, type ComboReviewDraft, type ComboReviewProblem,
 } from './resultReviewWorkflow'
 import { freezeResultReview, getCaptureAttempts, getResultReview, recordComboReview } from './v3Api'
 import type { ComboBlockerResolutionValue, ComboFindingDecisionValue, ComboPendingFinding, ComboPendingZone, ComboZoneDecisionValue, FreezeResult, FreezeResultReviewDecision, ResultReview } from './v3Types'
@@ -28,8 +28,26 @@ import { dateTime, workflowError } from './workflow'
 function MutationError({ error, reload }: { error: Error | null; reload: () => void }) {
   if (!error) return null
   return <Alert className="workflow-notice" showIcon type="error" title={workflowError(error)}
-    description={<>{error instanceof ApiError ? <p>Mã lỗi: <code>{error.code ?? `HTTP ${error.status}`}</code></p> : null}
+    description={<>{error instanceof ApiError ? <p>Mã lỗi: <code>{error.code ?? `HTTP ${error.status}`}</code>{error.traceId ? <> · Mã tra cứu: <code>{error.traceId}</code></> : null}</p> : null}
       {isStaleReviewError(error) ? <Button onClick={reload}>Tải lại dữ liệu duyệt</Button> : null}</>} />
+}
+
+// BE xác nhận viền vùng nằm ngoài ranh vườn (ST_Covers). detail có sourceProposalId: mở đúng vùng nếu khớp batch, draft giữ nguyên để sửa.
+function ZoneBoundaryError({ error, zones, open }: { error: ApiError; zones: ComboPendingZone[]; open: (zoneId: string) => void }) {
+  const zone = zones.find(item => error.message.toLowerCase().includes(item.sourceProposalId.toLowerCase()))
+  const name = zone ? comboZoneName({ diseaseZones: zones }, zone) : null
+  return <Alert className="workflow-notice" showIcon type="error"
+    title={name ? `Máy chủ xác nhận viền vùng ${name} nằm ngoài ranh vườn` : 'Máy chủ xác nhận có viền vùng nằm ngoài ranh vườn'}
+    description={<>
+      <p>Bản nháp được giữ nguyên. Chỉnh viền bằng tay, đổi thành viên rồi vẽ lại viền, hoặc từ chối vùng, sau đó gửi lại.</p>
+      <p>Mã lỗi: <code>{error.code}</code>{error.traceId ? <> · Mã tra cứu: <code>{error.traceId}</code></> : null}</p>
+      {zone ? <Button size="small" onClick={() => open(zone.sourceProposalId)}>Mở vùng {name}</Button> : null}
+    </>} />
+}
+
+function ProblemList({ problems, openZone }: { problems: ComboReviewProblem[]; openZone: (zoneId: string) => void }) {
+  return <ul>{problems.map(problem => <li key={problem.key}>{problem.message}
+    {problem.sourceProposalId ? <> <Button type="link" size="small" onClick={() => openZone(problem.sourceProposalId!)}>Mở vùng</Button></> : null}</li>)}</ul>
 }
 
 // G7 — trang duyệt kết quả V3 cho Manager. MAP: xem số trụ đã xác minh rồi chốt. COMBO: duyệt toàn bộ phát hiện, vùng bệnh
@@ -177,6 +195,10 @@ function ComboReviewSection({ token, review, reload, checkHandoff }: { token: st
   if (!draft) return null
   const editable = !isFrozen(review) && review.orderStatus.toUpperCase() === 'PROCESSING'
   const problems = comboReviewProblems(review, draft, farmBoundary)
+  const blocking = blockingComboProblems(problems)
+  const advisories = problems.filter(problem => problem.severity === 'advisory')
+  const zoneProblems = (zoneId: string) => problems.filter(problem => problem.sourceProposalId === zoneId)
+  const zoneBoundaryError = mutation.error instanceof ApiError && mutation.error.code === 'ComboReview.ZoneOutOfBoundary' ? mutation.error : null
   const accepted = batch.findings.filter(finding => draft.findings[finding.findingId]?.decision === 'Accept').length
   const setFinding = (id: string, change: Partial<ComboReviewDraft['findings'][string]>) => setDraft(value => {
     if (!value) return value
@@ -236,7 +258,7 @@ function ComboReviewSection({ token, review, reload, checkHandoff }: { token: st
 
     <div ref={mapAnchor} className="combo-review-map-anchor">
       <ComboReviewVisuals token={token} review={review} batch={batch} draft={draft} blockers={blockers} disabled={disabled}
-        selection={selection} onSelect={setSelection} onFindingChange={setFinding} onZoneChange={setZone} onBlockerChange={(key, change) => setBlockers([key], change)} />
+        selection={selection} onSelect={setSelection} onFindingChange={setFinding} onZoneChange={setZone} onBlockerChange={(key, change) => setBlockers([key], change)} problems={problems} />
     </div>
 
     <details className="combo-review-list">
@@ -254,7 +276,8 @@ function ComboReviewSection({ token, review, reload, checkHandoff }: { token: st
     <details className="combo-review-list">
     <summary>Danh sách vùng nghi bệnh ({batch.diseaseZones.length})</summary>
     <Table<ComboPendingZone> rowKey="sourceProposalId" size="small" dataSource={batch.diseaseZones} pagination={false} scroll={{ x: 900 }} locale={{ emptyText: 'Không có vùng bệnh đề xuất.' }} columns={[
-      { title: 'Vùng', render: (_, zone) => <><strong>{comboFindingLabel(zone.suspectedClassCode)}</strong><div className="form-hint">{zone.memberships.length} phát hiện trong vùng</div></> },
+      { title: 'Vùng', render: (_, zone) => <><strong>{comboZoneName(batch, zone)}</strong><div className="form-hint">{zone.memberships.length} phát hiện trong vùng</div>
+        {zoneProblems(zone.sourceProposalId).map(problem => <div key={problem.key} className="form-hint" style={{ color: problem.severity === 'blocking' ? 'var(--ant-color-error, #b42318)' : 'var(--ant-color-warning, #ae620e)' }}>{problem.message}</div>)}</> },
       { title: 'Bản đồ', render: (_, zone) => <Button size="small" onClick={() => locate({ kind: 'zone', id: zone.sourceProposalId })}>Mở trên bản đồ</Button> },
       { title: 'Quyết định', render: (_, zone) => <Select aria-label={`Quyết định vùng ${zone.sourceProposalId}`} disabled={disabled} value={draft.zones[zone.sourceProposalId]?.decision}
         onChange={(decision: ComboZoneDecisionValue) => { setZone(zone.sourceProposalId, { decision }); if (decision === 'Adjust') locate({ kind: 'zone', id: zone.sourceProposalId }) }} options={Object.entries(zoneDecisionLabels).map(([value, label]) => ({ value, label }))} style={{ minWidth: 130 }} /> },
@@ -332,10 +355,14 @@ function ComboReviewSection({ token, review, reload, checkHandoff }: { token: st
         {batch.findings.length > 0 ? <Form.Item label="Bằng chứng kết luận không ghi nhận nghi bệnh"><Input disabled={disabled} maxLength={500} value={draft.negativeEvidence} onChange={event => setDraft(value => value && ({ ...value, negativeEvidence: event.target.value }))} /></Form.Item> : null}
       </> : null}
       <Form.Item label="Lý do duyệt" required><Input.TextArea disabled={disabled} rows={2} maxLength={500} showCount value={draft.reviewReason} onChange={event => setDraft(value => value && ({ ...value, reviewReason: event.target.value }))} /></Form.Item>
-      {problems.length ? <Alert className="workflow-notice" showIcon type="warning" title="Cần hoàn tất trước khi gửi" description={<ul>{problems.slice(0, 6).map(problem => <li key={problem}>{problem}</li>)}</ul>} /> : null}
-      <Space wrap><Button type="primary" disabled={problems.length > 0 || isStaleReviewError(mutation.error)} loading={mutation.isPending} onClick={() => { if (!mutation.isPending) mutation.mutate() }}>Gửi kết quả duyệt</Button>
+      {blocking.length ? <Alert className="workflow-notice" showIcon type="warning" title="Cần hoàn tất trước khi gửi"
+        description={<ProblemList problems={blocking.slice(0, 6)} openZone={id => locate({ kind: 'zone', id })} />} /> : null}
+      {advisories.length ? <Alert className="workflow-notice" showIcon type="info" title="Cảnh báo tham khảo, không chặn gửi"
+        description={<ProblemList problems={advisories} openZone={id => locate({ kind: 'zone', id })} />} /> : null}
+      <Space wrap><Button type="primary" disabled={blocking.length > 0 || isStaleReviewError(mutation.error)} loading={mutation.isPending} onClick={() => { if (!mutation.isPending) mutation.mutate() }}>Gửi kết quả duyệt</Button>
         {mutation.isSuccess ? <Tag color="success">Đã lưu lần duyệt {mutation.data.reviewRevisionNumber}</Tag> : null}</Space>
-      <MutationError error={mutation.error} reload={() => { operation.current = null; mutation.reset(); void reload() }} />
+      {zoneBoundaryError ? <ZoneBoundaryError error={zoneBoundaryError} zones={batch.diseaseZones} open={id => locate({ kind: 'zone', id })} />
+        : <MutationError error={mutation.error} reload={() => { operation.current = null; mutation.reset(); void reload() }} />}
     </Form> : null}
   </section>
 }

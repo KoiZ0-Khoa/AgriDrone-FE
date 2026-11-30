@@ -7,7 +7,7 @@ import type { MapPlant, MapVersionDetail } from '../baseMaps/types'
 import { mapBoundary } from '../baseMaps/workflow'
 import type { ComboReviewSelection } from './ComboReviewVisuals'
 import { healthStatusColors } from './plantHealthMapWorkflow'
-import { comboBlockerLabel, comboFindingLabel, type ComboReviewDraft, type comboReviewPlantLinks } from './resultReviewWorkflow'
+import { comboBlockerLabel, comboFindingLabel, comboZoneShape, type ComboReviewDraft, type comboReviewPlantLinks } from './resultReviewWorkflow'
 import type { ComboPendingBatch } from './v3Types'
 
 const position = (lat: number, lon: number): LatLngTuple | null =>
@@ -47,7 +47,7 @@ export default function ComboReviewMap({ map, batch, draft, links, selection, ne
   ] : []
   const zones = selection.kind === 'zone' ? batch.diseaseZones.flatMap(zone => {
     const change = draft.zones[zone.sourceProposalId]
-    const geometry = mapBoundary(JSON.stringify(change?.decision === 'Adjust' ? change.geometry ?? zone.geometry : zone.geometry))
+    const geometry = mapBoundary(JSON.stringify(comboZoneShape(zone, change)))
     return geometry ? [{ zone, rings: geometry.coordinates.map(ring => ring.map(([lon, lat]): LatLngTuple => [lat, lon])) }] : []
   }) : []
   const activePlant = selection.kind === 'finding' && selection.id ? links.plantByFinding.get(selection.id) : undefined
