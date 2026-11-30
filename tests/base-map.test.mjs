@@ -124,3 +124,35 @@ test('publication requires a current server validation, a reviewable draft, no p
   assert.equal(flow.canPublishDraft(ready, validation, flow.draftFingerprint(draft)), false)
   assert.equal(flow.validGuid('00000000-0000-0000-0000-000000000000'), false)
 })
+
+test('Version 2 suggestions split into match / new / check groups using the batch threshold', () => {
+  const at = (extra) => ({ ...candidate, reviewDecision: 'Pending', ...extra })
+  const near = at({ candidateId: 'c-near', proposedMatchedPlantId: plantId, suggestedPlantCode: 'TREE_R1_C1', suggestedDistanceM: 0.17 })
+  const fresh = at({ candidateId: 'c-new', proposedMatchedPlantId: null, suggestedPlantCode: null, suggestedDistanceM: null })
+  const far = at({ candidateId: 'c-far', proposedMatchedPlantId: plantId, suggestedPlantCode: 'TREE_R2_C1', suggestedDistanceM: 4.2 })
+  const unknown = at({ candidateId: 'c-unknown', proposedMatchedPlantId: plantId, suggestedPlantCode: null, suggestedDistanceM: null })
+  assert.equal(flow.matchThresholdM({}), 1.5)
+  assert.equal(flow.matchThresholdM({ matchingDistanceThresholdM: 0.8 }), 0.8)
+  assert.equal(flow.matchThresholdM({ matchingDistanceThresholdM: 0 }), 1.5)
+  assert.deepEqual([near, fresh, far, unknown].map(item => flow.suggestionGroup(item, 1.5)), ['match', 'new', 'check', 'check'])
+  // null không được coi là trong ngưỡng (trong JS null <= 1.5 là true).
+  assert.equal(flow.suggestionGroup(unknown, 1.5), 'check')
+  assert.equal(flow.suggestionGroup(near, 0.1), 'check', 'ngưỡng lô nhỏ hơn độ lệch')
+  assert.deepEqual(flow.suggestedReview(near, 1.5), { decision: 'MatchExisting', plantId })
+  assert.deepEqual(flow.suggestedReview(fresh, 1.5), { decision: 'CreateNew', plantId: null })
+  assert.equal(flow.suggestedReview(far, 1.5), null)
+  assert.equal(flow.suggestionText(near), 'TREE_R1_C1 · lệch 0,17 m')
+  const followUp = { ...draft, versionNumber: 2, candidates: [near, fresh, far, unknown, { ...near, candidateId: 'c-done', reviewDecision: 'MatchExisting' }] }
+  assert.equal(flow.isFollowUpDraft(followUp), true)
+  assert.deepEqual(flow.pendingIdsInGroup(followUp, 'match'), ['c-near'])
+  assert.deepEqual(flow.pendingIdsInGroup(followUp, 'new'), ['c-new'])
+})
+
+test('auto-match posts to the draft candidates endpoint without a threshold override', async () => {
+  globalThis.fetch = async (url, options) => {
+    assert.equal(url, `${root}/candidates/auto-match`)
+    assert.equal(options.method, 'POST')
+    return Response.json({ totalCandidates: 3, matchedCount: 2, unmatchedCount: 1, matchedItems: [] })
+  }
+  assert.equal((await api.autoMatchBaseMapCandidates('manager', farmId, draftId)).matchedCount, 2)
+})

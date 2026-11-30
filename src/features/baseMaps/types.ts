@@ -32,6 +32,8 @@ export type MapComparison = {
   toVersionNumber: number; toVersionId: string; toVersionDate: string
   summary: { polesBefore: number; polesAfter: number; netChange: number; createdCount: number; removedCount: number; relocatedCount: number; replacedCount: number; unchangedCount: number }
   changes: { plantId: string | null; plantCode: string; changeType: string; row: number; col: number; newPosition: GeoCoordinate | null; oldPosition: GeoCoordinate | null; distanceMovedM: number | null; notes: string | null }[]
+  // false khi hai phiên bản không cùng bản đồ gốc: BE vẫn trả số liệu nhưng FE không hiển thị như một so sánh hợp lệ.
+  isCompatible?: boolean; compatibilityReason?: string | null
 }
 export type MapAnalytics = {
   farmId: string; totalMappingVersions: number; firstMappedAt: string | null; latestMappedAt: string | null; farmAreaHa: number | null

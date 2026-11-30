@@ -67,6 +67,11 @@ test('Owner reads only the selected published order and matches the compared far
     return Response.json({ from: { orderId: 'previous', farmId: 'farm' }, to: { orderId: 'current', farmId: 'another' } })
   }
   await assert.rejects(results.comparePublishedSurveys('owner', 'farm', 'previous', 'current'), /không khớp/)
+  // BE xếp theo thời điểm phát hành nên có thể đảo from/to: vẫn hợp lệ nếu đúng hai đơn đã chọn.
+  globalThis.fetch = async () => Response.json({ from: { orderId: 'current', farmId: 'farm' }, to: { orderId: 'previous', farmId: 'farm' }, isCompatible: true, isDiseaseComparisonSupported: false })
+  assert.equal((await results.comparePublishedSurveys('owner', 'farm', 'previous', 'current')).isDiseaseComparisonSupported, false)
+  globalThis.fetch = async () => Response.json({ from: { orderId: 'previous', farmId: 'farm' }, to: { orderId: 'other', farmId: 'farm' } })
+  await assert.rejects(results.comparePublishedSurveys('owner', 'farm', 'previous', 'current'), /không khớp/)
 })
 
 test('V3 claim sends the publication ID with the released pole code', async () => {

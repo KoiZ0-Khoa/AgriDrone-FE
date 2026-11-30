@@ -147,7 +147,10 @@ function PublishedSurveyHistory({ token, tenantId, current, polesByProfile }: {
   const compare = useQuery({ queryKey: ['owner-compare-surveys', tenantId, current.farmId, previousId, current.orderId],
     queryFn: ({ signal }) => comparePublishedSurveys(token, current.farmId, previousId!, current.orderId, signal),
     enabled: comparable.some(item => item.orderId === previousId), retry: false })
-  const changes = compare.data
+  // Không tương thích (khác bản đồ gốc): BE trả danh sách rỗng, chỉ báo lý do. Không so sánh bệnh khi có đơn MAP.
+  const incompatible = compare.data?.isCompatible === false
+  const changes = incompatible ? undefined : compare.data
+  const diseaseSupported = changes?.isDiseaseComparisonSupported !== false
   return <section className="resource-panel workflow-section">
     <div className="resource-panel-heading"><strong>Lịch sử kết quả nông trại</strong></div>
     <SurveyMutationError error={history.error} />
@@ -163,14 +166,16 @@ function PublishedSurveyHistory({ token, tenantId, current, polesByProfile }: {
       options={comparable.map(item => ({ value: item.orderId, label: `${item.serviceCode} · ${dateInVietnam(item.publishedAt)}` }))} /> : null}
     {compare.isFetching ? <p>Đang so sánh…</p> : null}
     <SurveyMutationError error={compare.error} />
+    {incompatible ? <Alert className="workflow-notice" showIcon type="warning" title="Hai đợt khảo sát không cùng bản đồ gốc nên không so sánh được" /> : null}
     {changes ? <div className="workflow-notice">
-      <Space wrap><Tag>Trụ mới {changes.addedPoles.length}</Tag><Tag>Trụ không còn {changes.missingPoles.length}</Tag><Tag>Trụ thay đổi {changes.changedPoles.length}</Tag><Tag>Thay đổi ghi nhận sức khỏe {changes.healthChanges.length}</Tag></Space>
+      {!diseaseSupported ? <Alert showIcon type="info" title="Không so sánh nghi bệnh giữa hai đợt này" description="So sánh nghi bệnh chỉ áp dụng khi cả hai đợt đều là dịch vụ khảo sát bệnh (COMBO). Đơn chỉ lập bản đồ không có dữ liệu bệnh." /> : null}
+      <Space wrap><Tag>Trụ mới {changes.addedPoles.length}</Tag><Tag>Trụ không còn {changes.missingPoles.length}</Tag><Tag>Trụ thay đổi {changes.changedPoles.length}</Tag>{diseaseSupported ? <Tag>Thay đổi ghi nhận sức khỏe {changes.healthChanges.length}</Tag> : null}</Space>
       <Table rowKey="id" size="small" pagination={{ pageSize: 10 }} dataSource={[
         ...changes.addedPoles.map(pole => ({ id: pole.plantProfileId, code: pole.plantCode, label: 'Trụ mới', before: '—', after: poleGrid(pole) })),
         ...changes.missingPoles.map(pole => ({ id: pole.plantProfileId, code: pole.plantCode, label: 'Trụ không còn', before: poleGrid(pole), after: '—' })),
         ...changes.changedPoles.map(({ from, to }) => ({ id: to.plantProfileId, code: to.plantCode, label: 'Vị trí hoặc mã trụ thay đổi',
           before: `${poleGrid(from)} · ${from.latitude}, ${from.longitude}`, after: `${poleGrid(to)} · ${to.latitude}, ${to.longitude}` })),
-        ...changes.healthChanges.map(item => ({ id: 'health-' + item.plantProfileId, code: polesByProfile.get(item.plantProfileId) ?? '—',
+        ...(diseaseSupported ? changes.healthChanges : []).map(item => ({ id: 'health-' + item.plantProfileId, code: polesByProfile.get(item.plantProfileId) ?? '—',
           label: 'Thay đổi ghi nhận sức khỏe', before: item.fromSuspectedClasses.join(', ') || '—', after: item.toSuspectedClasses.join(', ') || '—' })),
       ]} locale={{ emptyText: 'Không có thay đổi giữa hai đợt khảo sát.' }} columns={[
         { title: 'Mã trụ', dataIndex: 'code' }, { title: 'Thay đổi', dataIndex: 'label' },

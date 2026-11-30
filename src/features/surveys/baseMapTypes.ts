@@ -5,6 +5,8 @@ export type MappingCandidate = {
   positionConfidence: number; boundaryClassification: string; reviewDecision: string
   correctedLongitude: number | null; correctedLatitude: number | null; correctedRowIndex: number | null; correctedColumnIndex: number | null
   proposedMatchedPlantId: string | null; correctedMatchedPlantId: string | null; reviewReason: string | null; reviewedAt: string | null; treeId: string | null
+  // Bản đồ Version 2+: cây cũ BE gợi ý ghép (cùng cây với proposedMatchedPlantId) và độ lệch GNSS tới cây đó.
+  suggestedPlantCode?: string | null; suggestedDistanceM?: number | null
 }
 export type BaseMapDraft = {
   draftId: string; farmId: string; versionNumber: number; status: string; sourceSurveyOrderId: string
@@ -12,6 +14,8 @@ export type BaseMapDraft = {
   jobId: string | null; modelVersion: string | null; algorithmVersion: string | null; producedAt: string | null
   totalCandidates: number; pendingCount: number; acceptedCount: number; rejectedCount: number; relocatedCount: number; replacedCount: number
   gridBearingDeg: number; rowSpacingM: number; plantSpacingM: number; candidates: MappingCandidate[]
+  // Ngưỡng ghép của lô; BE chưa trả thì FE dùng mặc định của chính sách (1,5 m).
+  matchingDistanceThresholdM?: number | null
 }
 export type CandidateReviewBody = {
   decision: ReviewDecision; correctedLongitude: number | null; correctedLatitude: number | null
@@ -28,4 +32,8 @@ export type MappingValidation = {
 export type ApprovedBaseMap = {
   farmBaseMapVersionId: string; versionNumber: number; surveyOrderId: string; farmId: string
   verifiedBillablePoleCount: number; poleCountSnapshotId: string; evidenceFingerprint: string; approvedAt: string
+}
+export type AutoMatchSummary = {
+  totalCandidates: number; matchedCount: number; unmatchedCount: number
+  matchedItems: { candidateId: string; treeId: string | null; matchedPlantId: string; matchedPlantCode: string; rowIndex: number | null; columnIndex: number | null; distanceM: number }[]
 }

@@ -1,5 +1,5 @@
 import { useQuery } from '@tanstack/react-query'
-import { Button, Select, Space, Table } from 'antd'
+import { Alert, Button, Select, Space, Table } from 'antd'
 import { useState } from 'react'
 import { Link } from 'react-router-dom'
 import { CommonState } from '../../components/CommonState'
@@ -21,7 +21,9 @@ export function MapComparisonPanel({ token, scopeKey, farmId, versions, path, ow
   const options = released.map(item => ({ value: item.versionId, label: `Phiên bản ${item.versionNumber}` }))
   return <>
     <Space wrap className="workflow-toolbar"><label>Từ phiên bản <Select aria-label="Phiên bản gốc" value={from} onChange={setFrom} options={options} style={{ minWidth: 165 }} /></label><label>Đến phiên bản <Select aria-label="Phiên bản đích" value={to} onChange={setTo} options={options} style={{ minWidth: 165 }} /></label><Button disabled={!valid} loading={query.isFetching} onClick={() => { void query.refetch() }}>Tải lại so sánh</Button></Space>
-    {!valid ? <p role="status">Chọn hai phiên bản khác nhau.</p> : query.isPending ? <CommonState type="loading" title="Đang so sánh bản đồ" /> : query.isError ? <MapReadError error={query.error} retry={() => query.refetch()} owner={owner} /> : query.data ? <>
+    {!valid ? <p role="status">Chọn hai phiên bản khác nhau.</p> : query.isPending ? <CommonState type="loading" title="Đang so sánh bản đồ" /> : query.isError ? <MapReadError error={query.error} retry={() => query.refetch()} owner={owner} />
+      : query.data?.isCompatible === false ? <Alert showIcon type="warning" title="Hai phiên bản không cùng bản đồ gốc nên không so sánh được" description="Chọn hai phiên bản thuộc cùng một chuỗi bản đồ (cùng phiên bản gốc)." />
+      : query.data ? <>
       <div className="mapping-summary"><div><span>Trước</span><strong>{query.data.summary.polesBefore}</strong></div><div><span>Sau</span><strong>{query.data.summary.polesAfter}</strong></div><div><span>Chênh lệch</span><strong>{query.data.summary.netChange > 0 ? '+' : ''}{query.data.summary.netChange}</strong></div><div><span>Giữ nguyên</span><strong>{query.data.summary.unchangedCount}</strong></div></div>
       <Space wrap className="workflow-toolbar"><span>Thêm: {query.data.summary.createdCount}</span><span>Loại bỏ: {query.data.summary.removedCount}</span><span>Dời: {query.data.summary.relocatedCount}</span><span>Thay thế: {query.data.summary.replacedCount}</span><Link className="workflow-detail-link" to={`${path}/${encodeURIComponent(from)}`}>Xem bản đồ gốc →</Link><Link className="workflow-detail-link" to={`${path}/${encodeURIComponent(to)}`}>Xem bản đồ đích →</Link></Space>
       <MapChangesViewer key={`${from}:${to}`} comparison={query.data} />

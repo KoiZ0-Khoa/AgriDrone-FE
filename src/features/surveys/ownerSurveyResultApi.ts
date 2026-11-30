@@ -24,6 +24,8 @@ export type PublishedSurveyComparison = {
   from: PublishedSurveySummary; to: PublishedSurveySummary; addedPoles: SurveyPole[]; missingPoles: SurveyPole[]
   changedPoles: { from: SurveyPole; to: SurveyPole }[]
   healthChanges: { plantProfileId: string; fromSuspectedClasses: string[]; toSuspectedClasses: string[] }[]
+  // isCompatible=false: hai đợt không cùng bản đồ gốc, các danh sách rỗng. isDiseaseComparisonSupported=false: không so sánh bệnh (có đơn MAP).
+  isCompatible?: boolean; compatibilityReason?: string | null; isDiseaseComparisonSupported?: boolean; diseaseIncompatibilityReason?: string | null
 }
 
 const owner = '/api/v3/tenant-owner'
@@ -48,8 +50,10 @@ export async function getPublishedSurveyHistory(token: string, farmId: string, s
 export async function comparePublishedSurveys(token: string, farmId: string, fromOrderId: string, toOrderId: string, signal?: AbortSignal) {
   const params = new URLSearchParams({ fromOrderId, toOrderId })
   const comparison = await apiRequest<PublishedSurveyComparison>(`${historyPath(farmId)}/compare?${params}`, { token, signal, cache: 'no-store' })
-  if (comparison.from.orderId.toLowerCase() !== fromOrderId.toLowerCase() || comparison.to.orderId.toLowerCase() !== toOrderId.toLowerCase() ||
-      [comparison.from.farmId, comparison.to.farmId].some(id => id.toLowerCase() !== farmId.toLowerCase())) {
+  // BE xếp from/to theo thời điểm phát hành nên có thể đảo thứ tự đã gửi; chỉ cần đúng hai đơn đã chọn của cùng nông trại.
+  const requested = [fromOrderId, toOrderId].map(id => id.toLowerCase()).sort().join(':')
+  const returned = [comparison.from.orderId, comparison.to.orderId].map(id => id.toLowerCase()).sort().join(':')
+  if (requested !== returned || [comparison.from.farmId, comparison.to.farmId].some(id => id.toLowerCase() !== farmId.toLowerCase())) {
     throw new Error('Kết quả so sánh không khớp các đợt khảo sát đã chọn.')
   }
   return comparison
