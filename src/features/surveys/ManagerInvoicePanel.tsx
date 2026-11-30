@@ -5,6 +5,7 @@ import { ApiError } from '../../api/client'
 import { ActionModal } from '../../management/ActionModal'
 import { text, type Action, type Field } from '../../management/actions'
 import { money } from './paymentWorkflow'
+import { SurveyInvoiceChargeLines } from './SurveyInvoiceLines'
 import { SurveyMutationError } from './SurveyMutationError'
 import { finalizeManagerInvoice, getManagerInvoice } from './v3Api'
 import type { ResultReview } from './v3Types'
@@ -68,8 +69,7 @@ export function ManagerInvoicePanel({ token, review, refreshing, reload }: {
     {invoice && !query.isError ? <>
       <dl className="detail-list">
         <div><dt>Phiên bản hóa đơn</dt><dd>{invoice.invoiceRevisionNumber}</dd></div>
-        <div><dt>Số trụ tính phí</dt><dd>{invoice.verifiedBillablePoleCount.toLocaleString('vi-VN')}</dd></div>
-        <div><dt>Đơn giá mỗi trụ</dt><dd>{money(invoice.pricePerPole, invoice.currency)}</dd></div>
+        <SurveyInvoiceChargeLines invoice={invoice} />
         <div><dt>Tổng tiền</dt><dd>{money(invoice.totalAmount, invoice.currency)}</dd></div>
         <div><dt>Cọc đã phân bổ</dt><dd>{money(invoice.validAllocatedDepositNet, invoice.currency)}</dd></div>
         <div><dt>Đã nhận</dt><dd>{money(invoice.confirmedNetReceipts, invoice.currency)}</dd></div>

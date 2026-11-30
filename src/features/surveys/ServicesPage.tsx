@@ -7,6 +7,7 @@ import { CommonState } from '../../components/CommonState'
 import { ActionModal } from '../../management/ActionModal'
 import type { Action } from '../../management/actions'
 import { useAuth } from '../auth/AuthContext'
+import { getPriceHistory } from './api'
 import {
   activationAction, bundleAction, createServiceAction, isEffective, policyActions, priceAction, revisionAction, serviceNames,
 } from './commercialPolicyActions'
@@ -23,13 +24,30 @@ export function ServicesPage() {
     retry: (count, error) => !(error instanceof ApiError && [401, 403, 404, 405].includes(error.status)) && count < 2,
   })
   const data = query.data
+  const comboId = data?.services.find(service => service.code === 'COMBO')?.id
+  const needsComboHistory = Boolean(comboId && data?.prices.some(price => price.surveyServiceId === comboId
+    && (price.mappingPricePerPole == null || price.plantHealthPricePerPole == null)))
+  const comboHistory = useQuery({
+    queryKey: ['combo-price-history', comboId],
+    queryFn: ({ signal }) => getPriceHistory(token, comboId!, signal),
+    enabled: needsComboHistory,
+    retry: false,
+  })
+  const comboRates = new Map(comboHistory.data?.map(price => [price.priceVersionId, price]))
   const now = Date.now()
   const active = data?.activation
   const activeBundle = data?.bundles.find(bundle => bundle.id === active?.activeBusinessPolicyVersionId)
   const rows = serviceCodes.map(code => {
     const service = data?.services.find(item => item.code === code)
     const revisions = data?.revisions.filter(item => item.surveyServiceId === service?.id) ?? []
-    const prices = data?.prices.filter(item => item.surveyServiceId === service?.id) ?? []
+    const prices = (data?.prices.filter(item => item.surveyServiceId === service?.id) ?? []).map(price => {
+      const rates = code === 'COMBO' ? comboRates.get(price.id) : undefined
+      return rates ? {
+        ...price,
+        mappingPricePerPole: price.mappingPricePerPole ?? rates.mappingPricePerPole,
+        plantHealthPricePerPole: price.plantHealthPricePerPole ?? rates.plantHealthPricePerPole,
+      } : price
+    })
     return { code, service, revisions, prices }
   })
 
@@ -45,7 +63,10 @@ export function ServicesPage() {
         <h1>Dịch vụ & đơn giá</h1>
         <p>Cấu hình danh mục V3 dùng trên trang Đăng ký khảo sát.</p>
       </div>
-      <Button icon={<ReloadOutlined />} loading={query.isFetching} onClick={() => { void query.refetch() }}>Tải lại</Button>
+      <Button icon={<ReloadOutlined />} loading={query.isFetching || comboHistory.isFetching} onClick={() => {
+        void query.refetch()
+        if (needsComboHistory) void comboHistory.refetch()
+      }}>Tải lại</Button>
     </section>
 
     {query.isError ? <CommonState type="error" description={error} retry={() => query.refetch()} /> : <section className="resource-panel">
@@ -56,15 +77,15 @@ export function ServicesPage() {
           <p className="form-hint">{code}{revisions[0] ? ` · Nội dung v${revisions[0].versionNumber}` : ' · Chưa ban hành nội dung'}</p>
         </> },
         { title: 'Trạng thái', render: (_, { service }) => service ? <Tag color={service.status === 'ACTIVE' ? 'success' : 'default'}>{serviceLabels[service.status]}</Tag> : 'Chưa tạo' },
-        { title: 'Đơn giá hiện hành', render: (_, { prices }) => {
+        { title: 'Đơn giá hiện hành', render: (_, { code, prices }) => {
           const price = prices.find(item => isEffective(item, now))
-          return price ? <><strong>{priceLabel(price.pricePerPole, price.currency)}</strong><p className="form-hint">v{price.versionNumber} · Từ {dateTime(price.effectiveFrom)}</p></> : 'Chưa thiết lập'
+          return price ? <><PriceDisplay price={price} combo={code === 'COMBO'} /><p className="form-hint">v{price.versionNumber} · Từ {dateTime(price.effectiveFrom)}</p></> : 'Chưa thiết lập'
         } },
         { title: 'Thao tác', render: (_, { code, service, revisions, prices }) => service ? <Space wrap>
           <Button disabled={!prices.length} onClick={() => setHistory(code)}>Lịch sử giá</Button>
           {service.status === 'ACTIVE' ? <>
             <Button onClick={() => setAction(revisionAction(token, service, revisions[0], activeBundle?.serviceRevisionIds.includes(revisions[0]?.id)))}>Ban hành nội dung</Button>
-            <Button onClick={() => setAction(priceAction(token, service, prices[0]))}>Đặt đơn giá</Button>
+            <Button loading={code === 'COMBO' && comboHistory.isFetching} onClick={() => setAction(priceAction(token, service, prices[0]))}>Đặt đơn giá</Button>
           </> : null}
         </Space> : <Button onClick={() => setAction(createServiceAction(token, code))}>Tạo dịch vụ {code}</Button> },
       ]} />
@@ -74,12 +95,23 @@ export function ServicesPage() {
     {history ? <Drawer open size={680} title={`Lịch sử giá · ${history}`} onClose={() => setHistory(null)}>
       <Table<Price> rowKey="id" dataSource={rows.find(row => row.code === history)?.prices ?? []} columns={[
         { title: 'Phiên bản', dataIndex: 'versionNumber' },
-        { title: 'Đơn giá', render: (_, price) => priceLabel(price.pricePerPole, price.currency) },
+        { title: 'Đơn giá', render: (_, price) => <PriceDisplay price={price} combo={history === 'COMBO'} /> },
         { title: 'Hiệu lực từ', render: (_, price) => dateTime(price.effectiveFrom) },
         { title: 'Kết thúc', render: (_, price) => price.effectiveTo ? dateTime(price.effectiveTo) : 'Chưa kết thúc' },
       ]} />
     </Drawer> : null}
     {action ? <ActionModal action={action} close={() => setAction(null)} /> : null}
+  </>
+}
+
+function PriceDisplay({ price, combo }: { price: Price; combo: boolean }) {
+  const { pricePerPole, currency, mappingPricePerPole, plantHealthPricePerPole } = price
+  return <>
+    <strong>{combo ? 'Tổng ' : ''}{priceLabel(pricePerPole, currency)}</strong>
+    {combo && mappingPricePerPole != null && plantHealthPricePerPole != null ? <div className="form-hint">
+      <div>Bản đồ · {priceLabel(mappingPricePerPole, currency)}</div>
+      <div>Sàng lọc bệnh · {priceLabel(plantHealthPricePerPole, currency)}</div>
+    </div> : null}
   </>
 }
 

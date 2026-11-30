@@ -7,7 +7,11 @@ export type ServiceCode = typeof serviceCodes[number]
 
 type ServiceDetails = { name: string; description: string }
 type Money = { currency: 'VND' }
-type ServicePrice = Money & { pricePerPole: number }
+type ServicePrice = Money & {
+  pricePerPole: number
+  mappingPricePerPole?: number | null
+  plantHealthPricePerPole?: number | null
+}
 type Deposit = Money & { amount: number }
 type Claim = { calendarWindowDays: number; timeZoneId: string; excludeNoticeDate: boolean }
 type Cancellation = {

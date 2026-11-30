@@ -10,7 +10,6 @@ const v3WorkflowUrl = dataUrl(compile('../src/features/surveys/v3Workflow.ts'))
 const workflow = await import(dataUrl(compile('../src/features/surveys/orderWorkflow.ts').replace("'./v3Workflow'", JSON.stringify(v3WorkflowUrl))))
 const v3 = await import(v3WorkflowUrl)
 const v3Api = await import(dataUrl(compile('../src/features/surveys/v3Api.ts').replace("'../../api/client'", JSON.stringify(clientUrl))))
-const missionApi = await import(dataUrl(compile('../src/features/missions/missionApi.ts').replace("'../../api/client'", JSON.stringify(clientUrl))))
 const originalFetch = globalThis.fetch
 afterEach(() => { globalThis.fetch = originalFetch })
 
@@ -35,24 +34,22 @@ test('initial V3 capture preparation requires a fresh confirmed capture window a
   assert.equal(workflow.capturePreparationWindow(order, scope, [], Date.parse(window.endAt)), null)
 })
 
-test('Manager loads drones for the exact confirmed slot and creates a V3 capture attempt with the order version', async () => {
+test('initial V3 capture uses the confirmed schedule without query parameters and accepts an empty drone list', async () => {
   const signal = new AbortController().signal
+  const result = { surveyOrderId: order.surveyOrderId, farmId: order.farmId, purpose: 'Capture', startAt: window.startAt, endAt: window.endAt, drones: [] }
+  const drone = { id: 'combo-drone' }
   globalThis.fetch = async (url, options) => {
-    const path = new URL(url)
-    assert.equal(path.pathname, '/api/system-manager/farms/farm/drones/available')
-    assert.equal(path.searchParams.get('startAt'), window.startAt)
-    assert.equal(path.searchParams.get('endAt'), window.endAt)
-    assert.equal(path.searchParams.get('purpose'), 'BaselineMapping')
+    assert.equal(url, 'http://test.local/api/v3/system-manager/survey-orders/order/drones/available')
+    assert.equal(options.headers.Authorization, 'Bearer manager')
     assert.equal(options.signal, signal)
-    return Response.json([
-      { id: 'map-drone', specifications: { capabilities: ['BASELINE_MAPPING'] } },
-      { id: 'combo-drone', specifications: { capabilities: ['BASELINE_MAPPING', 'PLANT_HEALTH'] } },
-    ])
+    assert.equal(options.cache, 'no-store')
+    return Response.json(result)
   }
-  const choices = await missionApi.getAvailableDrones('manager', order.farmId, window.startAt, window.endAt, 'BaselineMapping', signal)
-  const selected = choices.filter(drone => v3.droneSupportsService(drone.specifications.capabilities, order.surveyServiceCode))
-  assert.deepEqual(selected.map(drone => drone.id), ['combo-drone'])
-  const body = { droneId: selected[0].id, expectedOrderVersion: order.orderVersion }
+  assert.deepEqual((await v3Api.getV3CaptureDrones('manager', order.surveyOrderId, undefined, signal)).drones, [])
+  result.drones.push(drone)
+  const choices = await v3Api.getV3CaptureDrones('manager', order.surveyOrderId, undefined, signal)
+  assert.deepEqual(choices.drones, [drone])
+  const body = { droneId: choices.drones[0].id, expectedOrderVersion: order.orderVersion }
   const operation = await v3.v3OperationFor(null, body)
   const request = { ...body, operationId: operation.operationId, payloadFingerprint: operation.payloadFingerprint }
   globalThis.fetch = async (url, options) => {
@@ -63,6 +60,16 @@ test('Manager loads drones for the exact confirmed slot and creates a V3 capture
     return Response.json({ success: true, attemptId: 'a1', attemptIndex: 1, missionId: 'm1', status: 'Planned', version: 4 }, { status: 201 })
   }
   assert.equal((await v3Api.prepareCaptureAttempt('manager', order.surveyOrderId, request)).missionId, 'm1')
+})
+
+test('V3 reflight drone availability sends only the requested start and end times', async () => {
+  globalThis.fetch = async url => {
+    const request = new URL(url)
+    assert.equal(request.pathname, '/api/v3/system-manager/survey-orders/order/drones/available')
+    assert.deepEqual(Object.fromEntries(request.searchParams), window)
+    return Response.json({ drones: [] })
+  }
+  await v3Api.getV3CaptureDrones('manager', order.surveyOrderId, window)
 })
 
 test('approval Manager picker: required for new farms, optional for V3 orders on an existing farm, hidden for legacy existing-farm orders', () => {

@@ -29,7 +29,7 @@ export function PrepareCaptureAttemptModal({ token, order, captureWindow, close,
     refetchOnMount: 'always',
     queryFn: async ({ signal }) => {
       // API theo đơn: Manager chỉ được giao đơn (không quản lý farm) vẫn đọc được; BE đã lọc drone theo dịch vụ của đơn.
-      const result = await getV3CaptureDrones(token, order.surveyOrderId, window!, signal)
+      const result = await getV3CaptureDrones(token, order.surveyOrderId, undefined, signal)
       if (result.surveyOrderId.toLowerCase() !== order.surveyOrderId.toLowerCase() || result.farmId.toLowerCase() !== order.farmId.toLowerCase())
         throw new Error('Danh sách drone không khớp đơn khảo sát.')
       return result.drones
