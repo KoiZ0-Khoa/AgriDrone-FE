@@ -33,7 +33,7 @@ test('V3 result review page renders MAP count and freeze, COMBO decisions, and t
       if (invoice) client.setQueryData(['manager-survey-invoice', 'order'], invoice)
       if (context) client.setQueryData(['manager-order-context', 'order'], context)
       if (attempts) client.setQueryData(['capture-attempts', 'order'], attempts)
-      if (diseaseJob) client.setQueryData(['mission-disease-job', review.farmId, review.missionId], diseaseJob)
+      if (diseaseJob) client.setQueryData(['mission-disease-job', (review ?? context).farmId, diseaseJob.missionId], diseaseJob)
       return renderToStaticMarkup(h(QueryClientProvider, { client }, h(MemoryRouter, { initialEntries: ['/manager/orders/order/result-review'] }, h(AuthProvider, null, h(Routes, null, h(Route, { path: '/manager/orders/:orderId/result-review', element: h(ManagerResultReviewPage) }))))))
     }
     const map = render(mapReview)
@@ -48,11 +48,25 @@ test('V3 result review page renders MAP count and freeze, COMBO decisions, and t
     const comboPending = render({ ...mapReview, serviceCode: 'COMBO', screensDisease: true, mappingKind: 'FollowUp' })
     assert.match(comboPending, /Chạy nhận diện bệnh/)
 
-    const assignedCombo = { surveyOrderId: 'order', surveyServiceCode: 'COMBO', status: 'PROCESSING', farmId: '10000000-0000-4000-8000-000000000001' }
+    const assignedCombo = { surveyOrderId: 'order', surveyServiceCode: 'COMBO', status: 'PROCESSING', farmId: '10000000-0000-4000-8000-000000000001', requiresBaselineMapping: false }
     const activeAttempt = { missionId: '10000000-0000-4000-8000-000000000002', status: 'PROCESSING' }
     const awaitingAnalysis = render(null, undefined, assignedCombo, [activeAttempt])
     assert.match(awaitingAnalysis, /Chạy nhận diện bệnh/)
+    assert.match(awaitingAnalysis, /Cần tải bộ ảnh soi bệnh riêng/)
     assert.doesNotMatch(awaitingAnalysis, /Không thể tải dữ liệu|Chốt kết quả nội bộ/)
+    for (const [code, message] of [
+      ['NO_IMAGES_PROVIDED', /Chưa có ảnh đầu vào/],
+      ['MISSING_EXIF_GPS', /Ảnh đầu vào thiếu GPS trong EXIF/],
+      ['MINIO_DOWNLOAD_FAILED', /Máy chủ không tải được ảnh từ kho lưu trữ/],
+      ['UNUSABLE_IMAGES', /Bộ ảnh có lỗi GPS hoặc lỗi tải từ kho lưu trữ/],
+    ]) {
+      const failed = render(null, undefined, assignedCombo, [activeAttempt], {
+        missionId: activeAttempt.missionId, status: 'FAILED', error: `DetectDiseases.Failed: ${code}: Internal worker detail`,
+      })
+      assert.match(failed, message)
+      assert.ok(failed.includes(`<code>${code}</code>`))
+      assert.doesNotMatch(failed, /Internal worker detail/)
+    }
 
     const firstCombo = { ...assignedCombo, requiresBaselineMapping: true }
     const mapOnly = render(null, undefined, firstCombo, [activeAttempt])
@@ -65,6 +79,14 @@ test('V3 result review page renders MAP count and freeze, COMBO decisions, and t
     assert.doesNotMatch(waiting, /Chạy nhận diện bệnh/)
     const analyzing = render(null, undefined, firstCombo, [mapAttempt, { ...diseaseAttempt, status: 'PROCESSING' }])
     assert.match(analyzing, /Chạy nhận diện bệnh/)
+    const followUpWaiting = render(null, undefined, { ...assignedCombo, status: 'AWAITING_CAPTURE_UPLOAD' },
+      [mapAttempt, { ...diseaseAttempt, status: 'AWAITING_UPLOAD' }])
+    assert.match(followUpWaiting, /Chờ duyệt dữ liệu chuyến bay bệnh/)
+    assert.ok(followUpWaiting.includes(`href="/manager/farms/${assignedCombo.farmId}/missions/${diseaseAttempt.missionId}?orderId=order"`))
+    assert.doesNotMatch(followUpWaiting, /Chạy nhận diện bệnh/)
+    const followUpAnalyzing = render(null, undefined, assignedCombo, [mapAttempt, { ...diseaseAttempt, status: 'PROCESSING' }])
+    assert.match(followUpAnalyzing, /Chạy nhận diện bệnh/)
+    assert.doesNotMatch(followUpAnalyzing, /Cần tải bộ ảnh soi bệnh riêng/)
     const replacement = { ...diseaseAttempt, status: 'AWAITING_UPLOAD',
       history: [{ action: 'ReopenApprovedUpload', createdAt: '2026-11-28T10:00:00Z' }] }
     const reopened = render(null, undefined, { ...firstCombo, status: 'AWAITING_CAPTURE_UPLOAD' }, [mapAttempt, replacement])

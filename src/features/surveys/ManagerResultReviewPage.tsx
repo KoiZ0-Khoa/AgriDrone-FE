@@ -22,7 +22,7 @@ import {
 } from './resultReviewWorkflow'
 import { freezeResultReview, getCaptureAttempts, getResultReview, recordComboReview } from './v3Api'
 import type { ComboBlockerResolutionValue, ComboFindingDecisionValue, ComboPendingFinding, ComboPendingZone, ComboZoneDecisionValue, FreezeResult, FreezeResultReviewDecision, ResultReview } from './v3Types'
-import { captureAttemptStatusLabels, v3OperationFor, v3ServiceKind, type V3Operation } from './v3Workflow'
+import { captureAttemptStatusLabels, isActiveCaptureAttempt, v3OperationFor, v3ServiceKind, type V3Operation } from './v3Workflow'
 import { dateTime, workflowError } from './workflow'
 
 function MutationError({ error, reload }: { error: Error | null; reload: () => void }) {
@@ -141,19 +141,30 @@ function PendingComboAnalysis({ token, orderId, reload, checkHandoff }: { token:
       description="Hoàn tất upload, nhập telemetry và duyệt bộ dữ liệu thay thế trước khi chạy nhận diện."
       action={<Link to={`/manager/farms/${encodeURIComponent(assigned.farmId)}/missions/${encodeURIComponent(replacement.missionId)}?orderId=${encodeURIComponent(orderId)}`}>Mở nhiệm vụ bay bệnh</Link>} />
   }
-  const hasDiseaseCapture = attempts.data.some(item => !!item.mappingSourceAttemptId)
-  if (isAssignedCombo && assigned.requiresBaselineMapping && !attempt?.mappingSourceAttemptId) {
-    return <Alert className="workflow-notice" showIcon type="info" title={hasDiseaseCapture ? 'Chờ duyệt dữ liệu chuyến bay bệnh' : 'Cần tạo chuyến bay bệnh'}
-      description={hasDiseaseCapture ? 'Hoàn tất chuyến bay bệnh và duyệt bộ dữ liệu đầu vào trên nhiệm vụ của chuyến đó.' : 'Dùng bản đồ đã duyệt để tạo chuyến bay bệnh từ trang đơn khảo sát.'}
-      action={<Link to={`/manager/orders/${encodeURIComponent(orderId)}`}>Mở đơn khảo sát</Link>} />
+  const orderPath = `/manager/orders/${encodeURIComponent(orderId)}`
+  const diseaseAttempts = attempts.data.filter(item => item.mappingSourceAttemptId)
+  if (isAssignedCombo && !attempt?.mappingSourceAttemptId && (assigned.requiresBaselineMapping || diseaseAttempts.length > 0)) {
+    const diseaseMissionId = diseaseAttempts.findLast(isActiveCaptureAttempt)?.missionId
+    const missionPath = ownerGuid(assigned.farmId) && diseaseMissionId && ownerGuid(diseaseMissionId)
+      ? `/manager/farms/${encodeURIComponent(assigned.farmId)}/missions/${encodeURIComponent(diseaseMissionId)}?orderId=${encodeURIComponent(orderId)}`
+      : null
+    return <Alert className="workflow-notice" showIcon type="info" title={diseaseAttempts.length ? 'Chờ duyệt dữ liệu chuyến bay bệnh' : 'Cần tạo chuyến bay bệnh'}
+      description={diseaseAttempts.length ? 'Hoàn tất chuyến bay bệnh, tải ảnh và duyệt bộ dữ liệu trên nhiệm vụ của chuyến đó.' : 'Dùng bản đồ đã duyệt để tạo chuyến bay bệnh từ trang đơn khảo sát.'}
+      action={missionPath ? <Link to={missionPath}>Mở nhiệm vụ bay bệnh</Link> : <Link to={orderPath}>Mở đơn khảo sát</Link>} />
   }
   if (!assigned || !isAssignedCombo || assigned.status !== 'PROCESSING' || !ownerGuid(assigned.farmId) || !missionId || !ownerGuid(missionId)) {
     return <Alert className="workflow-notice" showIcon type="warning" title="Chưa xác định được nhiệm vụ để nhận diện bệnh"
       description="Kiểm tra lại đơn COMBO và lần bay đang xử lý trong trang đơn khảo sát." />
   }
   const inputReopenedAt = attempt?.history?.findLast(transition => transition.action === 'ReopenApprovedUpload')?.createdAt
-  return <PlantHealthProcessingPanel key={`${missionId}:${inputReopenedAt ?? ''}`} token={token} farmId={assigned.farmId} missionId={missionId}
-    surveyOrderId={orderId} disabled={false} onComboHandoff={checkHandoff} inputReopenedAt={inputReopenedAt} />
+  return <>
+    {!assigned.requiresBaselineMapping && !attempt?.mappingSourceAttemptId ? <Alert className="workflow-notice" showIcon type="info"
+      title="Cần tải bộ ảnh soi bệnh riêng?"
+      description="Sau khi duyệt bản đồ của đơn này, tạo chuyến bay bệnh và tải ảnh có GPS trên nhiệm vụ mới."
+      action={<Link to={orderPath}>Mở đơn khảo sát</Link>} /> : null}
+    <PlantHealthProcessingPanel key={`${missionId}:${inputReopenedAt ?? ''}`} token={token} farmId={assigned.farmId} missionId={missionId}
+      surveyOrderId={orderId} disabled={false} onComboHandoff={checkHandoff} inputReopenedAt={inputReopenedAt} />
+  </>
 }
 
 function ComboReviewSection({ token, review, reload, checkHandoff }: { token: string; review: ResultReview; reload: () => Promise<void>; checkHandoff: (afterSourceRevision?: number) => Promise<void> }) {

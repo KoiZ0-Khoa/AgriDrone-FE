@@ -132,7 +132,7 @@ export const v3ErrorMessages: Record<string, string> = {
   COMMERCIAL_SNAPSHOT_MISSING: 'Đơn thiếu thông tin giá và chính sách đã chốt lúc duyệt. Liên hệ quản trị hệ thống.',
   ACTIVE_ATTEMPT_EXISTS: 'Đơn đang có một lần bay chưa kết thúc. Tải lại để tiếp tục lần bay đó.',
   ORDER_NOT_READY: 'Đơn chưa ở bước cho phép thao tác này. Tải lại để kiểm tra trạng thái.',
-  DISEASE_CAPTURE_NOT_SUPPORTED: 'Chỉ đơn COMBO lập bản đồ nền lần đầu có thể tạo chuyến bay bệnh riêng.',
+  DISEASE_CAPTURE_NOT_SUPPORTED: 'Chỉ đơn COMBO có thể tạo chuyến bay bệnh riêng.',
   DISEASE_CAPTURE_MAP_REQUIRED: 'Cần duyệt nội bộ bản đồ và xác minh số trụ của chuyến bay map trước.',
   DISEASE_CAPTURE_SOURCE_INVALID: 'Máy chủ chưa xác nhận được chuyến bay map của đơn. Tải lại đơn để kiểm tra.',
   DISEASE_RESULT_ALREADY_EXISTS: 'Đơn đã có kết quả nhận diện bệnh. Mở bước duyệt kết quả để tiếp tục.',

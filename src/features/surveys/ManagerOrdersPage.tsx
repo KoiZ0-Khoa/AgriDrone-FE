@@ -64,9 +64,9 @@ export function ManagerOrderDetailPage() {
   const query = useQuery({ queryKey: ['manager-order-scope', orderId], queryFn: ({ signal }) => getOrderScope(token, orderId, signal), retry: false, refetchOnWindowFocus: action === null, refetchInterval: value => action === null && value.state.data && !['COMPLETED', 'CANCELLED'].includes(value.state.data.orderStatus) ? 10000 : false })
   const v3Order = v3ServiceKind(context.data?.surveyServiceCode) !== null
   const attempts = useQuery({ queryKey: ['capture-attempts', orderId], queryFn: ({ signal }) => getCaptureAttempts(token, orderId, signal), enabled: v3Order, retry: false })
-  const firstCombo = v3ServiceKind(context.data?.surveyServiceCode) === 'COMBO' && context.data?.requiresBaselineMapping === true
+  const comboOrder = v3ServiceKind(context.data?.surveyServiceCode) === 'COMBO'
   const diseaseAttempts = attempts.data?.filter(item => !!item.mappingSourceAttemptId) ?? []
-  const canLookUpMapping = firstCombo && context.data?.status === 'PROCESSING' && attempts.isSuccess && diseaseAttempts.length === 0
+  const canLookUpMapping = comboOrder && context.data?.status === 'PROCESSING' && attempts.isSuccess && diseaseAttempts.length === 0
   const mappingVersions = useQuery({
     queryKey: ['combo-mapping-versions', context.data?.farmId, orderId, context.data?.orderVersion],
     queryFn: ({ signal }) => getMapVersions(token, context.data!.farmId, false, signal),
@@ -89,7 +89,7 @@ export function ManagerOrderDetailPage() {
   const canScheduleDisease = consistent && canLookUpMapping && mappingVersions.isSuccess &&
     mappingVersions.data.some(map => map.sourceSurveyOrderId === orderId && mapState(map.status) === 'INTERNALAPPROVED' &&
       attempts.data?.some(item => item.status === 'PROCESSING' && !!item.missionId && item.missionId === map.sourceMissionId))
-  const canRescheduleDisease = consistent && firstCombo && diseaseAppointment && scope.orderStatus === 'READY_FOR_CAPTURE' &&
+  const canRescheduleDisease = consistent && comboOrder && diseaseAppointment && scope.orderStatus === 'READY_FOR_CAPTURE' &&
     order.currentAppointmentStatus === 'CONFIRMED' && attempts.isSuccess && !!plannedDisease
   const canNoShow = diseaseAttempts.length === 0 && canRecordCaptureNoShow(order, scope)
   const canReflight = consistent && v3Order && attempts.isSuccess && canCreateQualityReflight(scope.orderStatus, attempts.data)

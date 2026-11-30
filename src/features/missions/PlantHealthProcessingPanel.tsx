@@ -8,6 +8,13 @@ import type { GeoJsonPolygon } from '../farms/types'
 import { surveyOrderIdFromMissionCode } from './missionWorkflow'
 import { detectMissionDiseases, getMissionDiseaseJob, isDiseaseJobActive, publishMissionPlantHealth, publishMissionComboAnalysis, type DiseaseDetectOptions, type DiseaseDetectResult, type HealthHandoffResult, type MissionDiseaseJob } from './plantHealthProcessingApi'
 
+const diseaseInputErrors: Record<string, string> = {
+  NO_IMAGES_PROVIDED: 'Chưa có ảnh đầu vào. Tải ảnh gốc có GPS lên nhiệm vụ và duyệt bộ ảnh trước khi chạy lại.',
+  MISSING_EXIF_GPS: 'Ảnh đầu vào thiếu GPS trong EXIF. Dùng ảnh gốc có GPS hoặc gắn tọa độ từ telemetry của đúng chuyến bay trước khi tải lên.',
+  MINIO_DOWNLOAD_FAILED: 'Máy chủ không tải được ảnh từ kho lưu trữ. Gửi mã lỗi và mã nhiệm vụ cho đội backend kiểm tra.',
+  UNUSABLE_IMAGES: 'Bộ ảnh có lỗi GPS hoặc lỗi tải từ kho lưu trữ. Kiểm tra GPS trong ảnh gốc và gửi mã lỗi cho đội backend nếu vẫn gặp lỗi.',
+}
+
 export function PlantHealthProcessingPanel({ token, farmId, missionId, missionCode, surveyOrderId, boundary, disabled, onComboHandoff, importedSourceRevision, inputReopenedAt }: {
   token: string; farmId: string; missionId: string; missionCode?: string; surveyOrderId?: string | null; boundary?: GeoJsonPolygon | null
   disabled: boolean; onComboHandoff?: () => Promise<void>; importedSourceRevision?: number; inputReopenedAt?: string
@@ -33,6 +40,8 @@ export function PlantHealthProcessingPanel({ token, farmId, missionId, missionCo
     refetchOnWindowFocus: false,
   })
   const job = jobQuery.data
+  const inputErrorCode = job?.error?.match(/^DetectDiseases\.Failed:\s*([A-Z_]+):/)?.[1]
+  const inputError = inputErrorCode ? diseaseInputErrors[inputErrorCode] : undefined
   const result = job?.status === 'COMPLETED' ? job.result : null
   const sourceRevision = result?.sourceRevision ?? 0
   const comboJobReady = Boolean(result?.jobId && Number.isInteger(sourceRevision) && sourceRevision > 0)
@@ -84,7 +93,7 @@ export function PlantHealthProcessingPanel({ token, farmId, missionId, missionCo
       title={job?.status === 'QUEUED' ? 'Đang chờ nhận diện bệnh' : 'Đang nhận diện bệnh'}
       description="Kết quả sẽ xuất hiện tại đây khi xử lý xong. Bạn có thể tải lại trang để tiếp tục theo dõi." /> : null}
     {job?.status === 'FAILED' ? <Alert className="workflow-notice" showIcon type="error" title="Nhận diện bệnh thất bại"
-      description={job.error ?? 'Hãy thử chạy nhận diện lại.'} /> : null}
+      description={inputError ? <>{inputError} <code>{inputErrorCode}</code></> : job.error ?? 'Hãy thử chạy nhận diện lại.'} /> : null}
     {handoff ? <Alert className="workflow-notice" showIcon type="success" title="Đã gửi kết quả sơ bộ, chờ kiểm duyệt" description={onComboHandoff ? <><p>Kết quả đang được nhập. Mã tra cứu <code>{handoff.handoffId ?? handoff.messageId}</code></p><Button onClick={() => { void onComboHandoff() }}>Kiểm tra kết quả phân tích</Button></> : orderId ? <Link className="workflow-detail-link" to={`/manager/orders/${encodeURIComponent(orderId)}`}>Mở đơn khảo sát →</Link> : 'Kết quả được xử lý không đồng bộ; kiểm tra lại đơn khảo sát sau ít phút.'} /> : <>
       <Form form={form} layout="vertical" initialValues={{ confidenceThreshold: 0.25, matchingToleranceMeters: 2.5, zoneRadiusMeters: 5, minDiseasedTrees: 3 }} disabled={busy} onFinish={values => { if (busy || detecting.current) return; detecting.current = true; detect.mutate(values) }}>
         <FormSubmit disabled={busy} />

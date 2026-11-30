@@ -195,6 +195,13 @@ test('survey screens render real BE response shapes for public, Admin, Owner and
     assert.doesNotMatch(renderOrder({ ...mapping, surveyServiceCode: 'MAP' }, mappingScope, mapData), /Tạo chuyến bay bệnh/)
     const pendingMapData = [mapData[0], [mapData[1][0], [{ ...approvedMap, status: 'DRAFT' }]]]
     assert.doesNotMatch(renderOrder(mapping, mappingScope, pendingMapData), /Tạo chuyến bay bệnh/)
+    const followUp = { ...mapping, requiresBaselineMapping: false }
+    const followUpScope = { ...mappingScope, requiresBaselineMapping: false }
+    const publishedBaseline = { ...approvedMap, sourceSurveyOrderId: 'previous-order', sourceMissionId: 'previous-mission', status: 'PUBLISHED' }
+    const baselineOnly = [mapData[0], [mapData[1][0], [publishedBaseline]]]
+    assert.doesNotMatch(renderOrder(followUp, followUpScope, baselineOnly), /Tạo chuyến bay bệnh/)
+    const approvedFollowUp = [mapData[0], [mapData[1][0], [publishedBaseline, approvedMap]]]
+    assert.match(renderOrder(followUp, followUpScope, approvedFollowUp), /<span>Tạo chuyến bay bệnh<\/span>/)
     const scheduledDisease = { ...firstCapture, currentAppointmentPurpose: 'DISEASE_CAPTURE' }
     const diseaseData = [[['capture-attempts', 'order'], [
       { ...mapAttempt, status: 'ACCEPTED' },
@@ -204,6 +211,9 @@ test('survey screens render real BE response shapes for public, Admin, Owner and
     assert.match(diseasePage, /<span>Đổi lịch bay bệnh<\/span>/)
     assert.match(diseasePage, /Bay bệnh · Dùng bản đồ lần 1/)
     assert.doesNotMatch(diseasePage, /Báo khách vắng mặt|Tạo chuyến bay bệnh|Chuẩn bị lần bay/)
+    const followUpDiseasePage = renderOrder({ ...scheduledDisease, requiresBaselineMapping: false }, { ...readyScope, requiresBaselineMapping: false }, diseaseData)
+    assert.match(followUpDiseasePage, /<span>Đổi lịch bay bệnh<\/span>/)
+    assert.doesNotMatch(followUpDiseasePage, /Báo khách vắng mặt|Tạo chuyến bay bệnh|Chuẩn bị lần bay/)
     assert.match(renderOrder(firstCapture, readyScope, noAttempts), /<span>Chuẩn bị lần bay<\/span>/)
     const missingCaptureWindow = renderOrder({ ...firstCapture, currentAppointmentEndAt: null }, readyScope, noAttempts)
     assert.doesNotMatch(missingCaptureWindow, /<span>Chuẩn bị lần bay<\/span>/)
