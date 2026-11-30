@@ -97,6 +97,21 @@ export async function apiRequest<T>(path: string, options: ApiRequestOptions = {
   return (await response.json()) as T
 }
 
+export async function openApiEventStream(path: string, token: string, signal: AbortSignal): Promise<ReadableStream<Uint8Array> | null> {
+  const response = await fetchWithAuthRetry(token, false, currentToken => fetch(`${API_BASE_URL}${path}`, {
+    headers: { Accept: 'text/event-stream', Authorization: `Bearer ${currentToken}` },
+    signal,
+    cache: 'no-store',
+  }))
+  if (!response.ok && ![404, 405, 501].includes(response.status)) return throwIfError(response)
+
+  const contentType = response.headers.get('Content-Type')?.split(';', 1)[0]?.trim().toLowerCase()
+  if (response.status === 200 && contentType === 'text/event-stream') return response.body
+
+  await response.body?.cancel()
+  return null
+}
+
 // For endpoints that return a raw file stream (e.g. Results.File(...)) instead of JSON.
 export async function apiRequestFile(path: string, options: { token?: string; fallbackFileName: string; signal?: AbortSignal }): Promise<{ blob: Blob; fileName: string }> {
   const response = await fetchWithAuthRetry(options.token, false, currentToken => fetch(`${API_BASE_URL}${path}`, {

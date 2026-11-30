@@ -1,13 +1,15 @@
 import { BellOutlined } from '@ant-design/icons'
 import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { Alert, Badge, Button, Drawer, Empty, Segmented, Spin } from 'antd'
-import { useState, useSyncExternalStore } from 'react'
+import { useEffect, useState, useSyncExternalStore } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { ApiError } from '../../api/client'
 import { useAuth } from '../auth/AuthContext'
 import type { AuthSession } from '../auth/types'
+import { matchesSurveyQuery, surveyQueryPrefixes, type SurveyChange } from '../surveys/surveyRealtime'
 import { getNotifications, getUnreadNotificationCount, markAllNotificationsRead, markNotificationRead, type WebNotification } from './notificationApi'
 import { notificationDestination } from './notificationNavigation'
+import { watchWebChanges } from './notificationRealtime'
 import './notifications.css'
 
 const mobileQuery = '(max-width: 900px)'
@@ -31,12 +33,13 @@ export function NotificationBell({ mobile = false }: { mobile?: boolean }) {
 
 type ReadAction = { all: true } | { notificationId: string; destination: string | null }
 
-function NotificationCenter({ session, scope }: { session: AuthSession; scope: readonly [string, string, string | null] }) {
+function NotificationCenter({ session, scope }: { session: AuthSession; scope: readonly [AuthSession['role'], string, string | null] }) {
   const [open, setOpen] = useState(false)
   const [unreadOnly, setUnreadOnly] = useState(false)
   const client = useQueryClient()
   const navigate = useNavigate()
   const token = session.accessToken
+  const [role, email, tenantId] = scope
   const key = ['web-notifications', ...scope] as const
   const count = useQuery({
     queryKey: [...key, 'unread-count'],
@@ -55,6 +58,21 @@ function NotificationCenter({ session, scope }: { session: AuthSession; scope: r
     refetchOnWindowFocus: query => open && !unavailable(query.state.error) ? 'always' : false,
     retry: false,
   })
+  useEffect(() => {
+    function refreshNotifications() {
+      void client.invalidateQueries({ queryKey: ['web-notifications', role, email, tenantId] })
+    }
+    function refreshSurveys(change?: SurveyChange) {
+      const prefixes = surveyQueryPrefixes(role, email, tenantId, change)
+      if (prefixes.length) void client.invalidateQueries({ predicate: query => matchesSurveyQuery(query.queryKey, prefixes) })
+    }
+    return watchWebChanges(token, {
+      connected: () => { refreshNotifications(); refreshSurveys() },
+      notificationsChanged: refreshNotifications,
+      surveyChanged: refreshSurveys,
+    })
+  }, [client, token, role, email, tenantId])
+
   const read = useMutation({
     mutationFn: (action: ReadAction) => 'all' in action ? markAllNotificationsRead(token) : markNotificationRead(token, action.notificationId),
     onSuccess: (_response, action) => {
