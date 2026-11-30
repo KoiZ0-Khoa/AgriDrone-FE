@@ -248,11 +248,17 @@ export type FreezeResultBody = {
   expectedComboBatchId: string | null; expectedComboSourceRevision: number | null; expectedComboBatchFingerprint: string | null
   expectedComboReviewRevisionId: string | null; expectedComboReviewFingerprint: string | null
 }
+export type ComboInvoicePricing = {
+  mappingPoleCount: number; mappingPricePerPole: number; mappingSubtotal: number
+  plantHealthPoleCount: number; plantHealthPricePerPole: number; plantHealthSubtotal: number
+}
+
 export type ManagerSurveyInvoice = {
   orderId: string; orderVersion: number; orderStatus: string; invoiceRevisionNumber: number
   verifiedBillablePoleCount: number; pricePerPole: number; currency: string; totalAmount: number
   validAllocatedDepositNet: number; confirmedNetReceipts: number; dueAmount: number; overpaymentAmount: number
   finalizedAt: string; hasOpenReconciliation: boolean; reconciliationReasons: string[] | null
+  comboPricing?: ComboInvoicePricing | null
 }
 export type FinalizeManagerInvoiceBody = {
   operationId: string; expectedOrderVersion: number; expectedApprovedResultRevisionId: string

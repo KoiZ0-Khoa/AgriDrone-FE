@@ -31,7 +31,7 @@ export async function getSurveyIntakeCatalogue(signal?: AbortSignal): Promise<Su
       .map(service => ({ ...service, name: service.code === 'MAP' ? 'Chỉ bay bản đồ' : 'Combo bản đồ + khảo sát sức khỏe cây' })),
   }
 }
-export const getPriceHistory = (token: string, serviceId: string, signal?: AbortSignal) => apiRequest<PriceHistory[]>(`${adminServices}/${id(serviceId)}/prices`, { token, signal })
+export const getPriceHistory = (token: string, serviceId: string, signal?: AbortSignal) => apiRequest<PriceHistory[]>(`${adminServices}/${id(serviceId)}/prices`, { token, signal, cache: 'no-store' })
 export const updateService = (token: string, serviceId: string, body: { name: string; description: string; expectedVersion: number }) => apiRequest(`${adminServices}/${id(serviceId)}`, { method: 'PUT', token, body })
 export const changeServiceState = (token: string, serviceId: string, state: 'activate' | 'experimental' | 'retire', body: { reason: string; expectedVersion: number }) => apiRequest(`${adminServices}/${id(serviceId)}/${state}`, { method: 'POST', token, body })
 export function componentServicePriceBody(mapping: string, health: string, expectedServiceVersion: number) {

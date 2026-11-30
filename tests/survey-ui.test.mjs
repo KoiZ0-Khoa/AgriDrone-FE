@@ -70,6 +70,22 @@ test('survey screens render real BE response shapes for public, Admin, Owner and
     assert.match(configured, /7 ngày lịch/)
     assert.match(configured, /Đăng ký công khai đang mở/)
     assert.match(configured, /Cập nhật trạng thái hoạt động/)
+    const comboPolicy = {
+      ...commercial,
+      services: [...commercial.services, { id: 'v3-combo', code: 'COMBO', name: 'COMBO', status: 'ACTIVE' }],
+      prices: [...commercial.prices, { ...version, id: 'combo-price', surveyServiceId: 'v3-combo', pricePerPole: 1100, currency: 'VND' }],
+    }
+    const comboPrices = render(ServicesPage, 'SYSTEM_ADMIN', [
+      [policyKey, comboPolicy],
+      [['combo-price-history', 'v3-combo'], [
+        { priceVersionId: 'old-combo-price', mappingPricePerPole: 100, plantHealthPricePerPole: 500 },
+        { priceVersionId: 'combo-price', mappingPricePerPole: 800, plantHealthPricePerPole: 300 },
+      ]],
+    ])
+    assert.match(comboPrices, /Tổng 1\.100/)
+    assert.match(comboPrices, /Bản đồ · 800/)
+    assert.match(comboPrices, /Sàng lọc bệnh · 300/)
+    assert.doesNotMatch(comboPrices, /Sàng lọc bệnh · 500/)
     const expiredBundle = { ...commercial, bundles: [{ ...commercial.bundles[0], effectiveTo: '2020-10-17T00:00:00Z' }] }
     assert.match(render(ServicesPage, 'SYSTEM_ADMIN', [[policyKey, expiredBundle]]), /Đăng ký công khai đang đóng/)
     const policyError = render(ServicesPage, 'SYSTEM_ADMIN', [[policyKey, new ApiError(405, 'Method Not Allowed')]])
