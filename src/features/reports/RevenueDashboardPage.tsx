@@ -1,23 +1,33 @@
-import { DownloadOutlined, ReloadOutlined, SearchOutlined } from '@ant-design/icons'
-import { useMutation, useQuery } from '@tanstack/react-query'
-import { Alert, App, Button, Checkbox, Input, Select, Table, Tag, Typography } from 'antd'
+import {
+  ArrowDownOutlined, ArrowUpOutlined, CalendarOutlined, DownloadOutlined, InfoCircleOutlined, LeftOutlined, ReloadOutlined, RightOutlined, SearchOutlined, WarningFilled,
+} from '@ant-design/icons'
+import { useMutation, useQueries, useQuery } from '@tanstack/react-query'
+import { Alert, App, Button, Input, Popover, Segmented, Skeleton, Table, Tag, Tooltip, Typography } from 'antd'
 import type { TableColumnsType as ColumnsType } from 'antd'
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useMemo, useRef, useState } from 'react'
+import type { ReactNode } from 'react'
 import { useSearchParams } from 'react-router-dom'
 import { ApiError } from '../../api/client'
 import { CommonState } from '../../components/CommonState'
 import { useAuth } from '../auth/AuthContext'
+import { orderStatusLabels } from '../surveys/orderWorkflow'
 import * as api from './revenueApi'
-import type { FinancialReportLine, MonthlyFinancialReport, RevenueFilters, RevenueServiceFilter } from './revenueTypes'
+import { RevenueTrendChart } from './RevenueTrendChart'
+import type { TrendPoint } from './RevenueTrendChart'
+import type { FinancialReportLine, MonthlyFinancialReport, RevenueFilters, RevenueOrderInfo, RevenueServiceFilter } from './revenueTypes'
 import {
-  REVENUE_MIN_YEAR, currentVnPeriod, incompleteReasons, isFuturePeriod, isUnauthorized, lineMatchesSearch, parseRevenueFilters,
-  periodBeforeHistory, periodLabel, revenueCount, revenueError, revenueMoney, revenueSearchParams, revenueServiceLabels, vnDateTime,
+  REVENUE_MIN_YEAR, currentVnPeriod, incompleteReasons, isFuturePeriod, isUnauthorized, lineMatchesQuery, lineNetRevenue, percentChange, periodBeforeHistory,
+  periodInProgress, parseRevenueFilters, recentPeriods, reportNetRevenue, revenueCount, revenueError, revenueMoney, revenueSearchParams, shiftPeriod, shortOrderRef,
+  vnDate, vnDateTime,
 } from './revenueWorkflow'
+import type { RevenuePeriod } from './revenueWorkflow'
 import './revenue.css'
 
-const INCOMPLETE_BANNER = 'Số liệu tạm tính hoặc thiếu lịch sử để chốt kỳ. Vui lòng kiểm tra các đơn cần đối soát.'
-const sameFilters = (a: RevenueFilters, b: RevenueFilters) => a.year === b.year && a.month === b.month && a.service === b.service
-const serviceFilterLabel = (service: RevenueServiceFilter | null) => service ? revenueServiceLabels[service] : 'Tất cả dịch vụ'
+const TREND_MONTHS = 6
+const HISTORY_STALE_MS = 5 * 60_000
+const serviceOptions = [{ value: '', label: 'Tất cả dịch vụ' }, { value: 'MAP', label: 'Bản đồ' }, { value: 'COMBO', label: 'Combo' }]
+const serviceShort: Record<string, string> = { MAP: 'Bản đồ', COMBO: 'Combo', UNKNOWN: 'Chưa phân loại' }
+const noRetry = (count: number, error: unknown) => !(error instanceof ApiError && [400, 401, 403, 404].includes(error.status)) && count < 2
 
 function downloadBlob(blob: Blob, fileName: string) {
   const url = URL.createObjectURL(blob)
@@ -39,17 +49,25 @@ export function RevenueDashboardPage() {
   const { message } = App.useApp()
   const [params, setParams] = useSearchParams()
   const applied = useMemo(() => parseRevenueFilters(params), [params])
-  const [draft, setDraft] = useState(applied)
-  // Đồng bộ lại bộ lọc đang sửa khi URL đổi (back/forward).
-  useEffect(() => { setDraft(applied) }, [applied])
+  const reportKey = (filters: RevenueFilters) => ['revenue-report', session!.email, filters.year, filters.month, filters.service ?? 'ALL']
 
-  const report = useQuery({
-    queryKey: ['revenue-report', session!.email, applied.year, applied.month, applied.service ?? 'ALL'],
-    queryFn: ({ signal }) => api.getRevenueReport(token, applied, signal),
-    retry: (count, error) => !(error instanceof ApiError && [400, 401, 403, 404].includes(error.status)) && count < 2,
+  const report = useQuery({ queryKey: reportKey(applied), queryFn: ({ signal }) => api.getRevenueReport(token, applied, signal), retry: noRetry })
+
+  // Các tháng trước dùng chung cache với báo cáo chính (cùng queryKey) cho biểu đồ và so sánh kỳ trước.
+  const trendPeriods = useMemo(() => recentPeriods(applied, TREND_MONTHS), [applied])
+  const history = useQueries({
+    queries: trendPeriods.slice(0, -1).map(period => {
+      const filters = { ...period, service: applied.service }
+      return { queryKey: reportKey(filters), queryFn: ({ signal }: { signal: AbortSignal }) => api.getRevenueReport(token, filters, signal), retry: noRetry, staleTime: HISTORY_STALE_MS }
+    }),
   })
+  const orders = useQuery({
+    queryKey: ['revenue-order-directory', session!.email],
+    queryFn: ({ signal }) => api.getRevenueOrderDirectory(token, signal),
+    staleTime: HISTORY_STALE_MS, retry: false,
+  })
+  const orderInfo = useMemo(() => new Map((orders.data ?? []).map(order => [order.surveyOrderId, order])), [orders.data])
 
-  // Khóa đồng bộ: hai cú bấm liên tiếp xảy ra trước khi React kịp render nút ở trạng thái disabled.
   const exportLock = useRef(false)
   const exporting = useMutation({
     onSettled: () => { exportLock.current = false },
@@ -62,33 +80,26 @@ export function RevenueDashboardPage() {
     onError: error => { void message.error(revenueError(error, 'export')) },
   })
 
-  const current = currentVnPeriod()
-  const years = Array.from({ length: current.year - REVENUE_MIN_YEAR + 1 }, (_, index) => current.year - index)
-  const dirty = !sameFilters(draft, applied)
+  const apply = (next: RevenueFilters) => setParams(revenueSearchParams(next))
+  const previous = history.at(-1)?.data
+  const trend: TrendPoint[] = trendPeriods.map((period, index) => {
+    const data = index === trendPeriods.length - 1 ? report.data : history[index]?.data
+    return {
+      key: `${period.year}-${period.month}`, label: `T${period.month}`, fullLabel: `Tháng ${period.month}/${period.year}`,
+      value: data ? reportNetRevenue(data) : null, current: index === trendPeriods.length - 1,
+      onSelect: () => apply({ ...applied, ...period }),
+    }
+  })
 
-  function changeYear(year: number) {
-    setDraft(prev => ({ ...prev, year, month: isFuturePeriod({ year, month: prev.month }) ? current.month : prev.month }))
-  }
-  function apply() {
-    if (dirty) setParams(revenueSearchParams(draft))
-    else void report.refetch()
-  }
-
-  return <div className="revenue-page">
-    <section className="resource-page-heading">
-      <div><span className="page-kicker">Báo cáo tài chính</span><h1>Doanh thu</h1><p>Báo cáo doanh thu, dòng tiền và số dư theo tháng (giờ Việt Nam, UTC+7).</p></div>
-      <Button icon={<ReloadOutlined />} loading={report.isFetching} onClick={() => { void report.refetch() }}>Tải lại</Button>
-    </section>
-
-    <section className="resource-panel revenue-filters" aria-label="Bộ lọc báo cáo">
-      <div className="workflow-toolbar">
-        <Select aria-label="Tháng" value={draft.month} onChange={month => setDraft(prev => ({ ...prev, month }))}
-          options={Array.from({ length: 12 }, (_, index) => ({ value: index + 1, label: `Tháng ${index + 1}`, disabled: isFuturePeriod({ year: draft.year, month: index + 1 }) }))} />
-        <Select aria-label="Năm" value={draft.year} onChange={changeYear} showSearch options={years.map(year => ({ value: year, label: String(year) }))} />
-        <Select aria-label="Dịch vụ" value={draft.service ?? ''} onChange={(value: string) => setDraft(prev => ({ ...prev, service: (value || null) as RevenueServiceFilter | null }))}
-          options={[{ value: '', label: 'Tất cả dịch vụ' }, { value: 'MAP', label: revenueServiceLabels.MAP }, { value: 'COMBO', label: revenueServiceLabels.COMBO }]} />
-        <Button type="primary" icon={<SearchOutlined />} onClick={apply} loading={report.isFetching && !dirty}>Xem báo cáo</Button>
-        <Button icon={<DownloadOutlined />} loading={exporting.isPending} disabled={exporting.isPending || report.isFetching || !report.data}
+  return <div className="rv-page">
+    <header className="rv-header">
+      <div>
+        <span className="page-kicker">Báo cáo tài chính</span>
+        <h1>Doanh thu</h1>
+      </div>
+      <div className="rv-header-actions">
+        <Tooltip title="Lập lại báo cáo"><Button icon={<ReloadOutlined />} aria-label="Tải lại" loading={report.isFetching} onClick={() => { void report.refetch() }} /></Tooltip>
+        <Button type="primary" icon={<DownloadOutlined />} loading={exporting.isPending} disabled={exporting.isPending || report.isFetching || !report.data}
           onClick={() => {
             if (exportLock.current || !report.data || report.isFetching) return
             exportLock.current = true
@@ -97,24 +108,72 @@ export function RevenueDashboardPage() {
           {exporting.isPending ? 'Đang xuất…' : 'Xuất Excel'}
         </Button>
       </div>
-      <p className="revenue-applied">
-        Đang xem: <strong>{periodLabel(applied)} · {serviceFilterLabel(applied.service)}</strong>
-      </p>
-      {dirty ? <Alert className="revenue-alert revenue-dirty-alert" type="warning" showIcon
-        title="Bộ lọc mới chưa được áp dụng. Nhấn “Xem báo cáo”; Xuất Excel dùng bộ lọc đang xem." /> : null}
-    </section>
+    </header>
 
-    {report.isPending ? <section className="resource-panel"><CommonState type="loading" title="Đang lập báo cáo doanh thu" /></section>
+    <div className="rv-toolbar" role="toolbar" aria-label="Bộ lọc báo cáo">
+      <PeriodPicker value={applied} onChange={period => apply({ ...applied, ...period })} />
+      <Segmented aria-label="Dịch vụ" value={applied.service ?? ''} options={serviceOptions}
+        onChange={value => apply({ ...applied, service: (value || null) as RevenueServiceFilter | null })} />
+      <div className="rv-toolbar-meta">
+        {report.data ? <>
+          {periodInProgress(report.data) ? <Tooltip title="Tháng chưa kết thúc, số liệu tính đến thời điểm lập báo cáo."><span className="rv-pill is-live"><i />Tạm tính</span></Tooltip>
+            : <span className="rv-pill">Đã kết thúc kỳ</span>}
+          <span>Cập nhật {vnDateTime(report.data.generatedAt)}</span>
+        </> : null}
+      </div>
+    </div>
+
+    {report.isPending ? <ReportSkeleton />
       : report.data ? <>
-        {/* Tải lại thất bại nhưng vẫn còn báo cáo cùng bộ lọc trong cache: báo rõ đây là số liệu lần lập trước. */}
-        {report.isError ? <Alert className="revenue-alert" type="error" showIcon
+        {report.isError ? <Alert type="error" showIcon
           title={`Không tải lại được báo cáo. Đang hiển thị số liệu lập lúc ${vnDateTime(report.data.generatedAt)}.`}
           description={revenueError(report.error)}
           action={isUnauthorized(report.error) ? <Button size="small" onClick={logout}>Đăng nhập lại</Button> : <Button size="small" onClick={() => { void report.refetch() }}>Thử lại</Button>} /> : null}
-        <ReportBody report={report.data} />
+        <ReportBody report={report.data} previous={previous} trend={trend} trendLoading={history.some(item => item.isPending)}
+          orderInfo={orderInfo} ordersUnavailable={orders.isError} />
       </>
-        : <section className="resource-panel"><ReportError error={report.error} retry={() => { void report.refetch() }} relogin={logout} /></section>}
+        : <section className="rv-card"><ReportError error={report.error} retry={() => { void report.refetch() }} relogin={logout} /></section>}
   </div>
+}
+
+function PeriodPicker({ value, onChange }: { value: RevenuePeriod; onChange: (period: RevenuePeriod) => void }) {
+  const [open, setOpen] = useState(false)
+  const [year, setYear] = useState(value.year)
+  const current = currentVnPeriod()
+  const prev = shiftPeriod(value, -1)
+  const next = shiftPeriod(value, 1)
+  const pick = (period: RevenuePeriod) => { setOpen(false); onChange(period) }
+  const panel = <div className="rv-months">
+    <div className="rv-months-head">
+      <Button type="text" size="small" icon={<LeftOutlined />} aria-label="Năm trước" disabled={year <= REVENUE_MIN_YEAR} onClick={() => setYear(year - 1)} />
+      <strong>{year}</strong>
+      <Button type="text" size="small" icon={<RightOutlined />} aria-label="Năm sau" disabled={year >= current.year} onClick={() => setYear(year + 1)} />
+    </div>
+    <div className="rv-months-grid">
+      {Array.from({ length: 12 }, (_, index) => {
+        const month = index + 1
+        const selected = value.year === year && value.month === month
+        return <button type="button" key={month} disabled={isFuturePeriod({ year, month })} aria-pressed={selected}
+          className={(selected ? 'is-selected' : '') + (current.year === year && current.month === month ? ' is-today' : '')}
+          onClick={() => pick({ year, month })}>Th {month}</button>
+      })}
+    </div>
+  </div>
+  return <div className="rv-period">
+    <Button icon={<LeftOutlined />} aria-label="Tháng trước" disabled={prev.year < REVENUE_MIN_YEAR} onClick={() => onChange(prev)} />
+    <Popover trigger="click" placement="bottomLeft" open={open} content={panel} arrow={false}
+      onOpenChange={nextOpen => { setOpen(nextOpen); if (nextOpen) setYear(value.year) }}>
+      <Button className="rv-period-label" icon={<CalendarOutlined />}>Tháng {value.month}/{value.year}</Button>
+    </Popover>
+    <Button icon={<RightOutlined />} aria-label="Tháng sau" disabled={isFuturePeriod(next)} onClick={() => onChange(next)} />
+  </div>
+}
+
+function ReportSkeleton() {
+  return <>
+    <div className="rv-kpis">{Array.from({ length: 4 }, (_, index) => <div key={index} className="rv-card rv-kpi"><Skeleton active paragraph={{ rows: 2 }} title={false} /></div>)}</div>
+    <div className="rv-grid"><section className="rv-card rv-span-2"><Skeleton active paragraph={{ rows: 6 }} /></section><section className="rv-card"><Skeleton active paragraph={{ rows: 6 }} /></section></div>
+  </>
 }
 
 function ReportError({ error, retry, relogin }: { error: unknown; retry: () => void; relogin: () => void }) {
@@ -123,160 +182,228 @@ function ReportError({ error, retry, relogin }: { error: unknown; retry: () => v
   return <CommonState type="error" title="Không thể tải báo cáo doanh thu" description={revenueError(error)} retry={error instanceof ApiError && error.status === 400 ? undefined : retry} />
 }
 
-type Metric = { label: string; value: number; hint: string; money?: boolean }
+const Money = ({ value, muteZero = false }: { value: number; muteZero?: boolean }) =>
+  <span className={'rv-num' + (value < 0 ? ' is-negative' : '') + (muteZero && value === 0 ? ' is-zero' : '')}>{muteZero && value === 0 ? '—' : revenueMoney(value)}</span>
 
-function MetricCard({ metric, kind }: { metric: Metric; kind: 'flow' | 'balance' | 'count' }) {
-  const money = metric.money ?? true
-  return <div className={`revenue-metric is-${kind}`}>
-    <span className="revenue-metric-label">{metric.label}</span>
-    <strong className={metric.value < 0 ? 'is-negative' : undefined}>{money ? revenueMoney(metric.value) : revenueCount(metric.value)}</strong>
-    <small title={metric.hint}>{metric.hint}</small>
-  </div>
+function Delta({ current, previous, previousLabel }: { current: number; previous: number | undefined; previousLabel: string }) {
+  const change = percentChange(current, previous)
+  if (change == null) return <span className="rv-delta is-flat">Chưa có số liệu {previousLabel} để so sánh</span>
+  const up = change >= 0
+  return <span className={'rv-delta ' + (Math.abs(change) < 0.05 ? 'is-flat' : up ? 'is-up' : 'is-down')}>
+    {up ? <ArrowUpOutlined /> : <ArrowDownOutlined />}{Math.abs(change).toLocaleString('vi-VN', { maximumFractionDigits: 1 })}%
+    <small>so với {previousLabel}</small>
+  </span>
 }
 
-function HeroMetric({ metric, kind }: { metric: Metric; kind: 'revenue' | 'cash' | 'balance' }) {
-  return <div className={`revenue-hero-card is-${kind}`}>
-    <span className="revenue-metric-label">{metric.label}</span>
-    <strong className={metric.value < 0 ? 'is-negative' : undefined}>{revenueMoney(metric.value)}</strong>
-    <small title={metric.hint}>{metric.hint}</small>
-  </div>
+function Kpi({ label, value, hint, footer, count = false, tone }: { label: string; value: number; hint: string; footer: ReactNode; count?: boolean; tone?: 'primary' }) {
+  return <section className={'rv-card rv-kpi' + (tone ? ` is-${tone}` : '')}>
+    <span className="rv-kpi-label">{label}<Tooltip title={hint}><InfoCircleOutlined aria-label={hint} /></Tooltip></span>
+    <strong className={value < 0 ? 'is-negative' : undefined}>{count ? revenueCount(value) : revenueMoney(value)}</strong>
+    <div className="rv-kpi-foot">{footer}</div>
+  </section>
 }
 
-function ReportBody({ report }: { report: MonthlyFinancialReport }) {
-  const reasons = incompleteReasons(report)
-  const empty = report.lines.length === 0
-  const hero: { metric: Metric; kind: 'revenue' | 'cash' | 'balance' }[] = [
-    { kind: 'revenue', metric: { label: 'Doanh thu thuần', value: report.netRevenue ?? report.netServiceRevenue, hint: report.netRevenue == null ? 'Giá trị công bố trừ hoàn giá trị dịch vụ' : 'Giá trị công bố trừ các khoản hoàn đã hoàn tất' } },
-    { kind: 'cash', metric: { label: 'Dòng tiền thuần', value: report.netCash, hint: 'Tiền thực thu trừ tiền đã hoàn' } },
-    { kind: 'balance', metric: { label: 'Dư nợ', value: report.outstandingBalances, hint: 'Còn phải thu tại mốc báo cáo' } },
-  ]
-  const flows: Metric[] = [
-    { label: 'Giá trị dịch vụ công bố', value: report.publishedServiceValue, hint: 'Sale gốc ghi nhận một lần mỗi đơn' },
-    { label: 'Hoàn giá trị dịch vụ', value: report.serviceRefunds, hint: 'Khoản hoàn thuộc doanh thu dịch vụ' },
-    { label: 'Tiền thực thu', value: report.cashReceipts, hint: 'Khoản nhận thực tế trong kỳ' },
-    { label: 'Tiền đã hoàn', value: report.cashRefunds, hint: 'Hoàn tất hoặc đảo tiền trong kỳ' },
-    { label: 'Cọc giữ lại do hủy', value: report.cancellationRetention, hint: 'Phân loại riêng, không phải doanh thu dịch vụ' },
-  ]
-  const balances: Metric[] = [
-    { label: 'Cọc đang giữ', value: report.depositsHeld, hint: 'Đơn đang hoạt động, chưa công bố' },
-    { label: 'Tiền thừa cần hoàn', value: report.refundableExcess, hint: 'Phần vượt giá trị hóa đơn' },
-    { label: 'Nghĩa vụ hoàn tiền', value: report.refundPayable, hint: 'Đang chờ hoàn, chưa tính vào tiền đã hoàn' },
-    { label: 'Thanh toán đang chờ', value: report.pendingPayments, hint: 'Chưa tính vào tiền thực thu' },
-  ]
-  const counts: Metric[] = [
-    { label: 'Đơn công bố trong kỳ', value: report.publishedOrders, hint: 'Có sale trong kỳ đang chọn', money: false },
-    { label: 'Đơn chưa chốt giá', value: report.unpricedOrders, hint: 'Không ước tính thành dư nợ', money: false },
-    { label: 'Đơn cần đối soát', value: report.reconciliationOrders, hint: 'Lịch sử hoặc phân loại chưa đầy đủ', money: false },
-  ]
-  const refunds: Metric[] = [
-    { label: 'Tổng hoàn đã hoàn tất', value: report.completedRefunds ?? 0, hint: 'Tổng các khoản đã hoàn theo nhóm bên dưới' },
-    { label: 'Hoàn tiền thừa', value: report.overpaymentRefunds ?? 0, hint: 'Hoàn phần khách đã trả vượt số tiền phải thu' },
-    { label: 'Hoàn do hủy đơn', value: report.cancellationRefunds ?? 0, hint: 'Hoàn phát sinh khi hủy đơn' },
-    { label: 'Hoàn do không thể bàn giao', value: report.serviceFailureRefunds ?? 0, hint: 'Hoàn do dịch vụ không hoàn thành' },
-    { label: 'Hoàn do khiếu nại', value: report.complaintRefunds ?? 0, hint: 'Hoàn theo hồ sơ khiếu nại đã xử lý' },
-    { label: 'Hoàn chưa phân loại', value: report.unclassifiedRefunds ?? 0, hint: 'Khoản hoàn chưa xác định được nhóm' },
-    { label: 'Đảo giao dịch', value: report.fundingReversals ?? 0, hint: 'Khoản tiền bị đảo trong kỳ' },
-  ]
+function ReportBody({ report, previous, trend, trendLoading, orderInfo, ordersUnavailable }: {
+  report: MonthlyFinancialReport; previous: MonthlyFinancialReport | undefined; trend: TrendPoint[]; trendLoading: boolean
+  orderInfo: Map<string, RevenueOrderInfo>; ordersUnavailable: boolean
+}) {
+  const reasons = incompleteReasons(report).filter(reason => !reason.startsWith('Tháng chưa kết thúc'))
+  const previousLabel = `T${shiftPeriod(report, -1).month}`
+  const netRevenue = reportNetRevenue(report)
+  const hasBreakdown = report.completedRefunds != null
+  const revenueRefunds = hasBreakdown ? report.completedRefunds! : report.serviceRefunds
 
-  return <>
-    {!report.historicalBalancesComplete ? <Alert className="revenue-alert" type="warning" showIcon title={INCOMPLETE_BANNER}
-      description={reasons.length ? <ul className="revenue-reasons">{reasons.map(reason => <li key={reason}>{reason}</li>)}</ul> : undefined} /> : null}
-    {report.service ? <Alert className="revenue-alert" type="info" showIcon title={`Đang lọc ${revenueServiceLabels[report.service]}. Đơn chưa phân loại không thuộc bộ lọc này, nên tổng MAP + COMBO có thể nhỏ hơn “Tất cả dịch vụ”.`} /> : null}
-
-    <section className="revenue-hero" aria-label="Chỉ số chính">
-      {hero.map(({ metric, kind }) => <HeroMetric key={metric.label} metric={metric} kind={kind} />)}
-    </section>
-
-    <section className="resource-panel revenue-info" aria-label="Thông tin báo cáo">
-      <dl>
-        <div><dt>Kỳ báo cáo</dt><dd>{vnDateTime(report.startUtc)} – {vnDateTime(report.endUtc)} (không gồm mốc cuối)</dd></div>
-        <div><dt>Lập lúc</dt><dd>{vnDateTime(report.generatedAt)}</dd></div>
-        {report.asOfUtc ? <div><dt>Số liệu tính đến</dt><dd>{vnDateTime(report.asOfUtc)}</dd></div> : null}
-        <div><dt>Phiên bản công thức</dt><dd>{report.formulaVersion}</dd></div>
-        <div><dt>Lưu lịch sử từ</dt><dd>{vnDateTime(report.historyAvailableFrom)}</dd></div>
-        <div className="revenue-fingerprint"><dt>Fingerprint</dt><dd><Typography.Text copyable={{ text: report.reportFingerprint }} code ellipsis>{report.reportFingerprint}</Typography.Text></dd></div>
-      </dl>
-    </section>
-
-    {empty ? <section className="resource-panel"><CommonState type="empty" title={`Không có số liệu ${periodLabel(report).toLowerCase()}`}
+  if (report.lines.length === 0) return <>
+    <section className="rv-card"><CommonState type="empty" title={`Không có số liệu tháng ${report.month}/${report.year}`}
       description={periodBeforeHistory(report)
         ? `Hệ thống chỉ có lịch sử báo cáo từ ${vnDateTime(report.historyAvailableFrom)}. Chọn kỳ từ thời điểm này trở đi.`
-        : 'Không có đơn nào phát sinh biến động hoặc còn số dư trong kỳ và bộ lọc đã chọn.'} /></section> : <>
-      <section className="revenue-section" aria-label="Biến động trong kỳ">
-        <h2>Biến động trong kỳ</h2>
-        <div className="revenue-metrics">{flows.map(metric => <MetricCard key={metric.label} metric={metric} kind="flow" />)}</div>
+        : 'Không có đơn nào phát sinh biến động hoặc còn số dư trong kỳ và bộ lọc đã chọn.'} /></section>
+    <TechnicalInfo report={report} />
+  </>
+
+  return <>
+    {reasons.length ? <div className="rv-notice" role="status">
+      <WarningFilled aria-hidden="true" />
+      <div><strong>Số liệu chưa thể chốt kỳ</strong><ul>{reasons.map(reason => <li key={reason}>{reason}</li>)}</ul></div>
+    </div> : null}
+
+    <div className="rv-kpis">
+      <Kpi tone="primary" label="Doanh thu thuần" value={netRevenue}
+        hint={hasBreakdown ? 'Giá trị dịch vụ công bố trừ các khoản hoàn đã hoàn tất.' : 'Giá trị dịch vụ công bố trừ hoàn giá trị dịch vụ.'}
+        footer={<Delta current={netRevenue} previous={previous ? reportNetRevenue(previous) : undefined} previousLabel={previousLabel} />} />
+      <Kpi label="Dòng tiền thuần" value={report.netCash} hint="Tiền thực thu trong kỳ trừ tiền đã hoàn trong kỳ."
+        footer={<Delta current={report.netCash} previous={previous?.netCash} previousLabel={previousLabel} />} />
+      <Kpi label="Dư nợ phải thu" value={report.outstandingBalances} hint="Số tiền khách còn phải thanh toán tại thời điểm lập báo cáo. Đơn chưa chốt giá không được ước tính."
+        footer={<span className="rv-kpi-note">Tính đến {vnDate(report.asOfUtc ?? report.generatedAt)}</span>} />
+      <Kpi count label="Đơn công bố trong kỳ" value={report.publishedOrders} hint="Số đơn có giá trị dịch vụ được ghi nhận trong kỳ."
+        footer={<span className="rv-kpi-note">
+          {report.reconciliationOrders > 0 ? <b className="is-warn">{revenueCount(report.reconciliationOrders)} cần đối soát</b> : 'Không có đơn cần đối soát'}
+          {report.unpricedOrders > 0 ? <> · {revenueCount(report.unpricedOrders)} chưa chốt giá</> : null}
+        </span>} />
+    </div>
+
+    <div className="rv-grid">
+      <section className="rv-card rv-span-2">
+        <CardHead title="Doanh thu thuần theo tháng" subtitle={`${TREND_MONTHS} tháng gần nhất · bấm vào cột để xem tháng đó`} />
+        <RevenueTrendChart points={trend} loading={trendLoading} />
       </section>
-      {report.completedRefunds != null ? <section className="revenue-section" aria-label="Chi tiết hoàn tiền">
-        <h2>Chi tiết hoàn tiền</h2>
-        <div className="revenue-metrics">{refunds.map(metric => <MetricCard key={metric.label} metric={metric} kind="flow" />)}</div>
-      </section> : null}
-      <section className="revenue-section" aria-label="Số dư tại mốc báo cáo">
-        <h2>Số dư tại mốc báo cáo</h2>
-        <div className="revenue-metrics">{balances.map(metric => <MetricCard key={metric.label} metric={metric} kind="balance" />)}</div>
+      <section className="rv-card">
+        <CardHead title="Diễn giải" subtitle={`Tháng ${report.month}/${report.year}`} />
+        <dl className="rv-statement">
+          <dt>Giá trị dịch vụ công bố</dt><dd><Money value={report.publishedServiceValue} /></dd>
+          <dt>{hasBreakdown ? 'Hoàn tiền đã hoàn tất' : 'Hoàn giá trị dịch vụ'}</dt><dd><Money value={-revenueRefunds} /></dd>
+          <dt className="is-total">Doanh thu thuần</dt><dd className="is-total"><Money value={netRevenue} /></dd>
+        </dl>
+        <dl className="rv-statement">
+          <dt>Tiền thực thu</dt><dd><Money value={report.cashReceipts} /></dd>
+          <dt>Tiền đã hoàn</dt><dd><Money value={-report.cashRefunds} /></dd>
+          <dt className="is-total">Dòng tiền thuần</dt><dd className="is-total"><Money value={report.netCash} /></dd>
+        </dl>
+        {report.cancellationRetention !== 0 ? <p className="rv-footnote">Cọc giữ lại do hủy <Money value={report.cancellationRetention} /> được ghi nhận riêng, không thuộc doanh thu dịch vụ.</p> : null}
       </section>
-      <section className="revenue-section" aria-label="Số lượng đơn">
-        <h2>Số lượng đơn</h2>
-        <div className="revenue-metrics">{counts.map(metric => <MetricCard key={metric.label} metric={metric} kind="count" />)}</div>
+    </div>
+
+    <div className="rv-grid rv-grid-2">
+      {hasBreakdown ? <RefundBreakdown report={report} /> : null}
+      <section className="rv-card">
+        <CardHead title="Số dư tại thời điểm lập báo cáo" subtitle="Không cộng dồn với nhau — mỗi dòng là một nghĩa vụ riêng" />
+        <ul className="rv-balances">
+          <BalanceRow label="Cọc đang giữ" hint="Tiền cọc của đơn đang hoạt động, chưa công bố." value={report.depositsHeld} />
+          <BalanceRow label="Thanh toán đang chờ" hint="Đã khởi tạo nhưng chưa ghi nhận vào tiền thực thu." value={report.pendingPayments} />
+          <BalanceRow label="Tiền thừa cần hoàn" hint="Phần khách đã trả vượt giá trị hóa đơn." value={report.refundableExcess} />
+          <BalanceRow label="Nghĩa vụ hoàn tiền" hint="Đã chấp thuận hoàn nhưng chưa chuyển tiền." value={report.refundPayable} />
+        </ul>
       </section>
-      <p className="revenue-note">Các thẻ có quan hệ hoặc giao nhau, không cộng dồn thành một tổng tiền. Số liệu lấy trực tiếp từ máy chủ.</p>
-      <ReportLines lines={report.lines} />
-    </>}
+    </div>
+
+    <OrderLines report={report} orderInfo={orderInfo} ordersUnavailable={ordersUnavailable} />
+    <TechnicalInfo report={report} />
   </>
 }
 
-const moneyColumn = (title: string, key: keyof FinancialReportLine): ColumnsType<FinancialReportLine>[number] => ({
-  title, key, align: 'right', width: 150,
-  sorter: (a, b) => Number(a[key] ?? 0) - Number(b[key] ?? 0),
-  render: (_, line) => {
-    const value = line[key]
-    return typeof value === 'number' ? <span className={value < 0 ? 'is-negative' : value === 0 ? 'is-zero' : undefined}>{revenueMoney(value)}</span> : '—'
-  },
-})
+const CardHead = ({ title, subtitle, extra }: { title: string; subtitle?: string; extra?: ReactNode }) =>
+  <div className="rv-card-head"><div><h2>{title}</h2>{subtitle ? <p>{subtitle}</p> : null}</div>{extra}</div>
 
-function ReportLines({ lines }: { lines: FinancialReportLine[] }) {
+const BalanceRow = ({ label, hint, value }: { label: string; hint: string; value: number }) =>
+  <li><span>{label}<small>{hint}</small></span><Money value={value} muteZero /></li>
+
+function RefundBreakdown({ report }: { report: MonthlyFinancialReport }) {
+  const rows = [
+    { label: 'Hoàn tiền thừa', value: report.overpaymentRefunds ?? 0 },
+    { label: 'Hủy đơn', value: report.cancellationRefunds ?? 0 },
+    { label: 'Không thể bàn giao', value: report.serviceFailureRefunds ?? 0 },
+    { label: 'Khiếu nại', value: report.complaintRefunds ?? 0 },
+    { label: 'Chưa phân loại', value: report.unclassifiedRefunds ?? 0 },
+  ]
+  const max = Math.max(...rows.map(row => Math.abs(row.value)), 1)
+  return <section className="rv-card">
+    <CardHead title="Hoàn tiền theo lý do" subtitle={`Tổng đã hoàn tất ${revenueMoney(report.completedRefunds ?? 0)}`} />
+    <ul className="rv-bars">
+      {rows.map(row => <li key={row.label} className={row.value === 0 ? 'is-empty' : undefined}>
+        <span>{row.label}</span>
+        <span className="rv-bar-track"><span style={{ width: `${Math.abs(row.value) / max * 100}%` }} /></span>
+        <Money value={row.value} muteZero />
+      </li>)}
+    </ul>
+    {(report.fundingReversals ?? 0) !== 0 ? <p className="rv-footnote">Đảo giao dịch trong kỳ: <Money value={report.fundingReversals ?? 0} /></p> : null}
+  </section>
+}
+
+type LineView = 'all' | 'reconcile' | 'outstanding' | 'unpriced'
+const viewMatches: Record<LineView, (line: FinancialReportLine) => boolean> = {
+  all: () => true,
+  reconcile: line => line.needsReconciliation,
+  outstanding: line => line.outstandingBalance > 0,
+  unpriced: line => line.unpriced,
+}
+
+function OrderLines({ report, orderInfo, ordersUnavailable }: { report: MonthlyFinancialReport; orderInfo: Map<string, RevenueOrderInfo>; ordersUnavailable: boolean }) {
   const [search, setSearch] = useState('')
-  const [onlyReconcile, setOnlyReconcile] = useState(false)
-  const visible = lines.filter(line => lineMatchesSearch(line, search) && (!onlyReconcile || line.needsReconciliation))
-  const hasRefundBreakdown = lines.some(line => line.completedRefunds != null)
+  const [view, setView] = useState<LineView>('all')
+  const lines = report.lines
+  const count = (key: LineView) => lines.filter(viewMatches[key]).length
+  const visible = lines.filter(line => viewMatches[view](line) && lineMatchesQuery(line, orderInfo.get(line.orderId)?.farmName, search))
+  const views = ([['all', 'Tất cả'], ['reconcile', 'Cần đối soát'], ['outstanding', 'Còn dư nợ'], ['unpriced', 'Chưa chốt giá']] as const)
+    .filter(([key]) => key === 'all' || count(key) > 0)
+    .map(([key, label]) => ({ value: key, label: <span className="rv-view">{label}<b>{revenueCount(count(key))}</b></span> }))
+
+  const money = (title: string, value: (line: FinancialReportLine) => number, width = 140): ColumnsType<FinancialReportLine>[number] => ({
+    title, key: title, align: 'right', width, sorter: (a, b) => value(a) - value(b), render: (_, line) => <Money value={value(line)} muteZero />,
+  })
   const columns: ColumnsType<FinancialReportLine> = [
-    { title: 'Đơn hàng', key: 'order', fixed: 'left', width: 200, sorter: (a, b) => a.orderNumber.localeCompare(b.orderNumber),
-      render: (_, line) => <div className="revenue-order"><strong>{line.orderNumber}</strong>{line.needsReconciliation ? <Tag color="orange">Cần đối soát</Tag> : null}</div> },
-    { title: 'Dịch vụ', key: 'service', width: 150, filters: (['MAP', 'COMBO', 'UNKNOWN'] as const).map(value => ({ value, text: revenueServiceLabels[value] })),
+    { title: 'Đơn hàng', key: 'order', fixed: 'left', width: 240,
+      sorter: (a, b) => (orderInfo.get(a.orderId)?.farmName ?? a.orderNumber).localeCompare(orderInfo.get(b.orderId)?.farmName ?? b.orderNumber, 'vi'),
+      render: (_, line) => <OrderCell line={line} info={orderInfo.get(line.orderId)} /> },
+    { title: 'Dịch vụ', key: 'service', width: 110, filters: (['MAP', 'COMBO', 'UNKNOWN'] as const).map(value => ({ value, text: serviceShort[value] })),
       onFilter: (value, line) => line.service === value,
-      render: (_, line) => <Tag color={line.service === 'UNKNOWN' ? 'default' : 'green'}>{revenueServiceLabels[line.service] ?? line.service}</Tag> },
-    moneyColumn('Giá trị dịch vụ công bố', 'publishedServiceValue'),
-    moneyColumn('Hoàn giá trị dịch vụ', 'serviceRefunds'),
-    moneyColumn('Tiền thực thu', 'cashReceipts'),
-    moneyColumn('Tiền đã hoàn', 'cashRefunds'),
-    ...(hasRefundBreakdown ? [{
-      title: 'Chi tiết hoàn tiền',
-      children: [
-        moneyColumn('Hoàn đã hoàn tất', 'completedRefunds'),
-        moneyColumn('Đảo giao dịch', 'fundingReversals'),
-        moneyColumn('Doanh thu thuần', 'netRevenue'),
-      ],
-    }] : []),
-    moneyColumn('Cọc giữ lại do hủy', 'cancellationRetention'),
-    moneyColumn('Dư nợ', 'outstandingBalance'),
-    moneyColumn('Cọc đang giữ', 'depositsHeld'),
-    moneyColumn('Tiền thừa cần hoàn', 'refundableExcess'),
-    moneyColumn('Nghĩa vụ hoàn', 'refundPayable'),
-    moneyColumn('Thanh toán đang chờ', 'pendingPayments'),
-    { title: 'Ghi chú', key: 'flags', width: 190, render: (_, line) => <div className="revenue-flags">
-      {line.publishedInPeriod ? <Tag color="blue">Công bố trong kỳ</Tag> : null}
+      render: (_, line) => <span className={`rv-service is-${line.service.toLowerCase()}`}>{serviceShort[line.service] ?? line.service}</span> },
+    money('Doanh thu thuần', lineNetRevenue, 130),
+    money('Thực thu', line => line.cashReceipts, 110),
+    money('Đã hoàn', line => line.cashRefunds, 110),
+    money('Dư nợ', line => line.outstandingBalance, 110),
+    { title: 'Tình trạng', key: 'flags', width: 150, render: (_, line) => <div className="rv-flags">
+      {line.needsReconciliation ? <Tag color="orange">Cần đối soát</Tag> : null}
       {line.unpriced ? <Tag color="gold">Chưa chốt giá</Tag> : null}
+      {line.publishedInPeriod ? <Tag color="green">Công bố trong kỳ</Tag> : null}
+      {!line.needsReconciliation && !line.unpriced && !line.publishedInPeriod ? <span className="rv-muted">Số dư kỳ trước</span> : null}
     </div> },
   ]
-  return <section className="resource-panel revenue-lines" aria-label="Chi tiết theo đơn">
-    <div className="resource-panel-heading"><div><strong>Chi tiết theo đơn</strong><span>Có thể gồm đơn cũ không phát sinh trong tháng nhưng còn số dư hoặc cần đối soát.</span></div></div>
-    <div className="workflow-toolbar">
-      <Input allowClear prefix={<SearchOutlined />} placeholder="Tìm mã đơn" aria-label="Tìm mã đơn" value={search} onChange={event => setSearch(event.target.value)} className="revenue-search" />
-      <Checkbox checked={onlyReconcile} onChange={event => setOnlyReconcile(event.target.checked)}>Chỉ đơn cần đối soát</Checkbox>
-      <span className="revenue-count">{revenueCount(visible.length)}/{revenueCount(lines.length)} dòng</span>
+
+  return <section className="rv-card rv-lines" aria-label="Chi tiết theo đơn">
+    <CardHead title="Chi tiết theo đơn" subtitle="Gồm cả đơn cũ không phát sinh trong tháng nhưng còn số dư hoặc cần đối soát. Bấm vào dòng để xem đủ các khoản."
+      extra={ordersUnavailable ? <Tooltip title="Không tải được danh sách đơn nên chưa hiển thị tên nông trại."><Tag icon={<InfoCircleOutlined />}>Thiếu tên nông trại</Tag></Tooltip> : null} />
+    <div className="rv-lines-toolbar">
+      <Segmented<LineView> value={view} onChange={setView} options={views} />
+      <Input allowClear prefix={<SearchOutlined />} placeholder="Tìm nông trại hoặc mã đơn" aria-label="Tìm nông trại hoặc mã đơn"
+        value={search} onChange={event => setSearch(event.target.value)} className="rv-search" />
     </div>
-    <Table<FinancialReportLine> rowKey="orderId" dataSource={visible} columns={columns} size="middle" scroll={{ x: hasRefundBreakdown ? 2500 : 2050 }}
-      rowClassName={line => line.needsReconciliation ? 'revenue-row-reconcile' : ''}
-      pagination={{ pageSize: 20, showSizeChanger: false, hideOnSinglePage: true }}
-      locale={{ emptyText: 'Không có dòng phù hợp với điều kiện tìm kiếm.' }} />
+    <Table<FinancialReportLine> rowKey="orderId" dataSource={visible} columns={columns} size="middle" scroll={{ x: 990 }}
+      rowClassName={line => line.needsReconciliation ? 'rv-row-reconcile' : ''}
+      expandable={{ expandedRowRender: line => <LineDetail line={line} />, expandRowByClick: true }}
+      pagination={{ pageSize: 10, showSizeChanger: true, pageSizeOptions: [10, 20, 50], hideOnSinglePage: true, showTotal: total => `${revenueCount(total)} đơn` }}
+      locale={{ emptyText: 'Không có đơn phù hợp với điều kiện tìm kiếm.' }} />
   </section>
+}
+
+function OrderCell({ line, info }: { line: FinancialReportLine; info: RevenueOrderInfo | undefined }) {
+  const ref = shortOrderRef(line.orderNumber)
+  const meta = [info ? `Tạo ${vnDate(info.createdAt)}` : null, info ? orderStatusLabels[info.status] ?? info.status : null].filter(Boolean).join(' · ')
+  return <div className="rv-order">
+    <strong>{info?.farmName ?? `Đơn ${ref}`}</strong>
+    <span>
+      <Tooltip title={`Mã đơn đầy đủ: ${line.orderNumber}`}>
+        <Typography.Text className="rv-ref" copyable={{ text: line.orderNumber, tooltips: ['Sao chép mã đơn', 'Đã sao chép'] }} onClick={event => event.stopPropagation()}>{ref}</Typography.Text>
+      </Tooltip>
+      {meta ? <span className="rv-muted"> · {meta}</span> : null}
+    </span>
+  </div>
+}
+
+function LineDetail({ line }: { line: FinancialReportLine }) {
+  const groups: { title: string; rows: [string, number | undefined][] }[] = [
+    { title: 'Doanh thu', rows: [['Giá trị dịch vụ công bố', line.publishedServiceValue], ['Hoàn giá trị dịch vụ', line.serviceRefunds], ['Hoàn đã hoàn tất', line.completedRefunds], ['Doanh thu thuần', lineNetRevenue(line)], ['Cọc giữ lại do hủy', line.cancellationRetention]] },
+    { title: 'Dòng tiền', rows: [['Tiền thực thu', line.cashReceipts], ['Tiền đã hoàn', line.cashRefunds], ['Đảo giao dịch', line.fundingReversals], ['Thanh toán đang chờ', line.pendingPayments]] },
+    { title: 'Số dư', rows: [['Dư nợ', line.outstandingBalance], ['Cọc đang giữ', line.depositsHeld], ['Tiền thừa cần hoàn', line.refundableExcess], ['Nghĩa vụ hoàn', line.refundPayable]] },
+  ]
+  return <div className="rv-detail">
+    {groups.map(group => <dl key={group.title}>
+      <dt className="rv-detail-title">{group.title}</dt>
+      {group.rows.filter(([, value]) => value != null).map(([label, value]) => <div key={label}><dt>{label}</dt><dd><Money value={value!} muteZero /></dd></div>)}
+    </dl>)}
+  </div>
+}
+
+function TechnicalInfo({ report }: { report: MonthlyFinancialReport }) {
+  return <details className="rv-tech">
+    <summary>Thông tin kỹ thuật của báo cáo</summary>
+    <dl>
+      <div><dt>Kỳ báo cáo</dt><dd>{vnDateTime(report.startUtc)} – {vnDateTime(report.endUtc)} (không gồm mốc cuối)</dd></div>
+      <div><dt>Lập lúc</dt><dd>{vnDateTime(report.generatedAt)}</dd></div>
+      {report.asOfUtc ? <div><dt>Số liệu tính đến</dt><dd>{vnDateTime(report.asOfUtc)}</dd></div> : null}
+      <div><dt>Phiên bản công thức</dt><dd>{report.formulaVersion}</dd></div>
+      <div><dt>Lưu lịch sử từ</dt><dd>{vnDateTime(report.historyAvailableFrom)}</dd></div>
+      {report.service ? <div><dt>Bộ lọc dịch vụ</dt><dd>Đơn chưa phân loại không thuộc bộ lọc này, nên Bản đồ + Combo có thể nhỏ hơn “Tất cả dịch vụ”.</dd></div> : null}
+      <div className="rv-tech-wide"><dt>Fingerprint</dt><dd><Typography.Text copyable={{ text: report.reportFingerprint }} code ellipsis>{report.reportFingerprint}</Typography.Text></dd></div>
+    </dl>
+  </details>
 }

@@ -66,6 +66,7 @@ const ManagerFarmDetailPage = lazy(() => import('../features/surveys/ManagerFarm
 const ManagerOrdersPage = lazy(() => import('../features/surveys/ManagerOrdersPage').then(m => ({ default: m.ManagerOrdersPage })))
 const ManagerOrderDetailPage = lazy(() => import('../features/surveys/ManagerOrdersPage').then(m => ({ default: m.ManagerOrderDetailPage })))
 const PlantHealthPage = lazy(() => import('../features/surveys/PlantHealthPage').then(m => ({ default: m.PlantHealthPage })))
+const ComboInferencePolicyPage = lazy(() => import('../features/surveys/ComboInferencePolicyPage').then(m => ({ default: m.ComboInferencePolicyPage })))
 const ManagerHealthReviewPage = lazy(() => import('../features/surveys/ManagerHealthReviewPage').then(m => ({ default: m.ManagerHealthReviewPage })))
 const ManagerResultReviewPage = lazy(() => import('../features/surveys/ManagerResultReviewPage').then(m => ({ default: m.ManagerResultReviewPage })))
 const ManagerPlantHealthMapPage = lazy(() => import('../features/surveys/ManagerPlantHealthMapPage').then(m => ({ default: m.ManagerPlantHealthMapPage })))
@@ -149,6 +150,7 @@ export function App() {
                         <Route path="/system/users" element={<SystemPage section="users" />} />
                         <Route path="/system/plant-conditions" element={<SystemPage section="plant-conditions" />} />
                         <Route path="/system/plant-health" element={<PlantHealthPage />} />
+                        <Route path="/system/combo-inference-policy" element={<ComboInferencePolicyPage />} />
                         <Route path="/system/harvest-quality-grades" element={<SystemPage section="harvest-quality-grades" />} />
                         <Route path="/system/account" element={<AccountPage />} />
                         <Route path="/system/managers" element={<ManagersPage />} />

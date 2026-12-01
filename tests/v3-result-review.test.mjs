@@ -95,7 +95,8 @@ test('grouped acceptance applies to linked near-boundary points while outside po
 })
 
 test('SNAP saves the selected verified profile and the original finding evidence, and resolves the identity blocker', () => {
-  const target = { plantProfileId: 'target-profile', mappingCandidateId: 'target-candidate', sourceCandidateId: 'source-candidate', latitude: 10.4002, longitude: 106.1002, row: 1, column: 2 }
+  // Trụ cách ~3,3 m: ngoài ngưỡng tự gắn 2,5 m nhưng trong giới hạn gắn thủ công 5 m (maxSnapDistanceMeters mặc định).
+  const target = { plantProfileId: 'target-profile', mappingCandidateId: 'target-candidate', sourceCandidateId: 'source-candidate', latitude: 10.40003, longitude: 106.1, row: 1, column: 2 }
   const review = { ...comboReview, comboSnapTargets: [target], comboPendingBatch: {
     ...batch, findings: [finding('f1')], diseaseZones: [], boundaryExceptions: [],
     blockingReasons: ['FINDING_IDENTITY:f1:UnresolvedIdentity'],
@@ -104,6 +105,7 @@ test('SNAP saves the selected verified profile and the original finding evidence
   draft.findings.f1.reviewedPlantProfileId = target.plantProfileId
   assert.throws(() => flow.comboReviewBody(review, draft), /lý do gắn lại trụ/)
   draft.findings.f1.reason = 'Ảnh khớp với trụ đã chọn'
+  assert.throws(() => flow.comboReviewBody({ ...review, maxSnapDistanceMeters: 3 }, draft), /vượt giới hạn 3 m/)
   const body = flow.comboReviewBody(review, draft)
   assert.deepEqual(body.findingDecisions, [{ findingId: 'f1', decision: 'Accept', reviewedPlantProfileId: target.plantProfileId,
     reason: draft.findings.f1.reason, evidenceMediaIds: ['img-f1'] }])

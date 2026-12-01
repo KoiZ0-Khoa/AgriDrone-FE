@@ -91,3 +91,61 @@ export function revenueError(error: unknown, action: 'view' | 'export' = 'view')
 }
 
 export const isUnauthorized = (error: unknown) => error instanceof ApiError && error.status === 401
+
+export type RevenuePeriod = { year: number; month: number }
+
+export function shiftPeriod(period: RevenuePeriod, delta: number): RevenuePeriod {
+  const index = period.year * 12 + period.month - 1 + delta
+  return { year: Math.floor(index / 12), month: (index % 12) + 1 }
+}
+
+// n kỳ liên tiếp kết thúc ở kỳ đang xem, cũ → mới; bỏ kỳ trước năm tối thiểu.
+export const recentPeriods = (period: RevenuePeriod, count: number) =>
+  Array.from({ length: count }, (_, index) => shiftPeriod(period, index - count + 1)).filter(item => item.year >= REVENUE_MIN_YEAR)
+
+// % thay đổi so với kỳ trước; null khi kỳ trước bằng 0 (không chia được, không bịa số).
+export function percentChange(current: number, previous: number | null | undefined) {
+  if (previous == null || previous === 0) return null
+  return ((current - previous) / Math.abs(previous)) * 100
+}
+
+export const reportNetRevenue = (report: Pick<MonthlyFinancialReport, 'netRevenue' | 'netServiceRevenue'>) => report.netRevenue ?? report.netServiceRevenue
+export const lineNetRevenue = (line: FinancialReportLine) => line.netRevenue ?? line.publishedServiceValue - line.serviceRefunds
+
+// Mã đơn sinh tự động (SO-<hex>) vô nghĩa với người đọc: giữ mã do người đặt, còn lại rút còn 6 ký tự cuối.
+export function shortOrderRef(orderNumber: string) {
+  const text = orderNumber.trim()
+  if (!/[0-9a-f]{16,}/i.test(text)) return text
+  return `#${text.replace(/[^0-9a-z]/gi, '').slice(-6).toUpperCase()}`
+}
+
+const compactNumber = new Intl.NumberFormat('vi-VN', { maximumFractionDigits: 1 })
+// Nhãn trục gọn kiểu kế toán Việt: 300k, 1,2 tr, 2 tỷ.
+export function compactMoney(value: number) {
+  const abs = Math.abs(value)
+  if (abs >= 1e9) return `${compactNumber.format(value / 1e9)} tỷ`
+  if (abs >= 1e6) return `${compactNumber.format(value / 1e6)} tr`
+  if (abs >= 1e3) return `${compactNumber.format(value / 1e3)}k`
+  return compactNumber.format(value)
+}
+
+export function vnDate(value: string) {
+  const time = Date.parse(value)
+  return Number.isFinite(time) ? new Date(time).toLocaleDateString('vi-VN', { timeZone: 'Asia/Ho_Chi_Minh', day: '2-digit', month: '2-digit', year: 'numeric' }) : ''
+}
+
+// Trục y "đẹp" (bội số 1/2/5 × 10^n) bao cả giá trị âm.
+export function niceScale(values: number[], ticks = 4) {
+  const min = Math.min(0, ...values)
+  const max = Math.max(0, ...values)
+  if (min === max) return { min: 0, max: 1, step: 1, empty: true }
+  const raw = (max - min) / ticks
+  const magnitude = 10 ** Math.floor(Math.log10(raw))
+  const step = ([1, 2, 5, 10].find(factor => factor * magnitude >= raw) ?? 10) * magnitude
+  return { min: Math.floor(min / step) * step, max: Math.ceil(max / step) * step, step, empty: false }
+}
+
+export const lineMatchesQuery = (line: FinancialReportLine, farmName: string | undefined, search: string) => {
+  const query = search.trim().toLowerCase()
+  return !query || line.orderNumber.toLowerCase().includes(query) || (farmName?.toLowerCase().includes(query) ?? false)
+}

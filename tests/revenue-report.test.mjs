@@ -93,3 +93,20 @@ test('Revenue errors map HTTP status to actionable Vietnamese messages', () => {
   assert.match(workflow.revenueError(new ApiError(503, 'Service Unavailable')), /Chưa kết nối được máy chủ/)
   assert.equal(workflow.isUnauthorized(new ApiError(401, 'x')), true)
 })
+
+test('Order column hides generated hex ids, trend periods cross years and deltas never divide by zero', () => {
+  assert.equal(workflow.shortOrderRef('SO-01a2185e7a4e7cde884eb01628e40c54'), '#E40C54')
+  assert.equal(workflow.shortOrderRef('DH-2026-0012'), 'DH-2026-0012')
+  assert.deepEqual(workflow.recentPeriods({ year: 2026, month: 2 }, 4), [{ year: 2025, month: 11 }, { year: 2025, month: 12 }, { year: 2026, month: 1 }, { year: 2026, month: 2 }])
+  assert.deepEqual(workflow.shiftPeriod({ year: 2026, month: 12 }, 1), { year: 2027, month: 1 })
+  assert.equal(workflow.percentChange(150, 100), 50)
+  assert.equal(workflow.percentChange(-50, -100), 50)
+  assert.equal(workflow.percentChange(10, 0), null)
+  const scale = workflow.niceScale([60500, -5000, 0])
+  assert.ok(scale.min <= -5000 && scale.max >= 60500 && (scale.max - scale.min) / scale.step <= 8)
+  assert.equal(workflow.niceScale([0, 0]).empty, true)
+  const line = { orderNumber: 'SO-01a2185e7a4e7cde884eb01628e40c54' }
+  assert.equal(workflow.lineMatchesQuery(line, 'Vườn Sầu Riêng Bà Tư', 'sầu riêng'), true)
+  assert.equal(workflow.lineMatchesQuery(line, undefined, 'e40c54'), true)
+  assert.equal(workflow.lineMatchesQuery(line, 'Vườn A', 'vườn b'), false)
+})
