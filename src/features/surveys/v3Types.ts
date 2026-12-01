@@ -228,6 +228,8 @@ export type ResultReview = {
   currentApprovedResultRevisionId: string | null; currentApprovedResultFingerprint: string | null
   comboPendingBatch: ComboPendingBatch | null; currentComboReview: ComboReviewSummary | null; expectedFreezeTokens: ExpectedFreezeTokens
   comboSnapTargets?: ComboSnapTarget[] | null
+  // Cấu hình Admin (combo-inference-policy) BE trả kèm: giới hạn gắn trụ thủ công và ngưỡng gần ranh cần rà soát.
+  maxSnapDistanceMeters?: number | null; boundaryReviewThresholdMeters?: number | null
 }
 export type ComboReviewOutcome = 'Approved' | 'Rejected'
 export type RecordComboReviewBody = {

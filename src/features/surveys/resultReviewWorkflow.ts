@@ -170,8 +170,15 @@ export function enforceOutsideComboExclusions(batch: ComboPendingBatch, draft: C
 
 // Match the standard COMBO GPS tolerance. Old analyzed batches may have no pole identity yet.
 const comboAutoSnapToleranceM = 2.5
+// Giới hạn gắn trụ (SNAP) thủ công do Admin cấu hình, BE trả trong result-review; thiếu thì dùng mặc định 5 m của BE.
+export const comboDefaultMaxSnapDistanceM = 5
+export const comboMaxSnapDistanceM = (review: Pick<ResultReview, 'maxSnapDistanceMeters'>) =>
+  typeof review.maxSnapDistanceMeters === 'number' && Number.isFinite(review.maxSnapDistanceMeters) && review.maxSnapDistanceMeters > 0
+    ? review.maxSnapDistanceMeters : comboDefaultMaxSnapDistanceM
+export const comboSnapDistanceM = (finding: Pick<ComboPendingFinding, 'latitude' | 'longitude'>, target: Pick<ComboSnapTarget, 'latitude' | 'longitude'>) =>
+  distanceMeters(finding.latitude, finding.longitude, target.latitude, target.longitude)
 
-function autoSnapFinding(batch: ComboPendingBatch, finding: ComboPendingFinding, targets: ComboSnapTarget[]): Partial<FindingDraft> {
+function autoSnapFinding(batch: ComboPendingBatch, finding: ComboPendingFinding, targets: ComboSnapTarget[], maxSnapM: number): Partial<FindingDraft> {
   if (!targets.length || !canSnapComboFinding(batch, finding)) return {}
   const profileId = finding.plantProfileId?.toLowerCase()
   const candidateId = finding.mappingCandidateId?.toLowerCase()
@@ -187,7 +194,7 @@ function autoSnapFinding(batch: ComboPendingBatch, finding: ComboPendingFinding,
       nearest = target
     } else if (meters < secondDistance) secondDistance = meters
   }
-  if (!nearest || distance > comboAutoSnapToleranceM || distance.toFixed(2) === secondDistance.toFixed(2)) return {}
+  if (!nearest || distance > Math.min(comboAutoSnapToleranceM, maxSnapM) || distance.toFixed(2) === secondDistance.toFixed(2)) return {}
   const target = nearest
   if (batch.diseaseZones.some(zone => zone.memberships.some(member => member.findingId === finding.findingId) &&
     !zoneCoversPoint(zone.geometry, target.longitude, target.latitude))) return {}
@@ -344,7 +351,7 @@ export function initialComboReviewDraft(review: ResultReview): ComboReviewDraft 
     if (isComboFindingOutside(batch, finding.findingId)) continue
     if (old?.reviewedPlantProfileId) findings[finding.findingId].reviewedPlantProfileId = old.reviewedPlantProfileId
     if (!old && (!finding.plantProfileId || !finding.mappingCandidateId || nearBoundaryIds.has(finding.findingId))) {
-      Object.assign(findings[finding.findingId], autoSnapFinding(batch, finding, targets))
+      Object.assign(findings[finding.findingId], autoSnapFinding(batch, finding, targets, comboMaxSnapDistanceM(review)))
     }
   }
   for (const zone of batch.diseaseZones) {
@@ -419,6 +426,9 @@ export function comboReviewProblems(review: ResultReview, draft: ComboReviewDraf
       if (item.decision !== 'Accept' || (!canKeepSavedSnap && !canSnapComboFinding(batch, finding, farmBoundary)) ||
         !review.comboSnapTargets?.some(target => target.plantProfileId === item.reviewedPlantProfileId)) {
         block(key('snap-target'), 'Trụ được gắn phải thuộc bản đồ đã xác minh của đơn và phát hiện cần có ảnh, GPS trong ranh giới.')
+      } else if (comboSnapDistanceM(finding, review.comboSnapTargets.find(target => target.plantProfileId === item.reviewedPlantProfileId)!) > comboMaxSnapDistanceM(review)) {
+        const distance = comboSnapDistanceM(finding, review.comboSnapTargets.find(target => target.plantProfileId === item.reviewedPlantProfileId)!)
+        block(key('snap-distance'), `Trụ được gắn cách điểm phát hiện ${distance.toFixed(2)} m, vượt giới hạn ${comboMaxSnapDistanceM(review)} m.`)
       } else if (!item.reason.trim()) block(key('snap-reason'), `Nhập lý do gắn lại trụ cho phát hiện ${finding.suspectedClassCode}.`)
     }
   }

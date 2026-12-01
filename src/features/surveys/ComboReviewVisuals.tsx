@@ -10,7 +10,7 @@ import { polygonWithin, shrinkZoneToPoints, type ZoneVertex } from './zoneGeomet
 import {
   blockerResolutionLabels, canSnapComboFinding, comboBlockerDecision, comboBlockerLabel, comboFindingHandling, comboFindingHandlingOptions, comboFindingLabel, comboFindingPosition,
   comboReviewPlantLinks, comboZoneDecisionOptions, comboZoneMemberIssue, comboZoneMemberIssueLabels, comboZoneShape, findingDecisionLabels, isDerivedComboBlocker,
-  outsideComboFindingIds, outsideComboFindingLabel,
+  outsideComboFindingIds, outsideComboFindingLabel, comboMaxSnapDistanceM,
   type BlockerDraft, type BlockerItem, type ComboReviewDraft, type ComboReviewProblem, type FindingDraft, type ZoneDraft,
 } from './resultReviewWorkflow'
 import type { ComboPendingBatch, ResultReview } from './v3Types'
@@ -66,8 +66,11 @@ export function ComboReviewVisuals({ token, review, batch, draft, blockers, disa
   const outsideFinding = !!finding && outsideIds.has(finding.findingId.toLowerCase())
   const canSnap = !!finding && !!captureBoundary && findingDraft?.decision === 'Accept' && canSnapComboFinding(batch, finding, captureBoundary)
   const snappedTarget = canSnap ? snapTargets.find(target => target.plantProfileId === findingDraft?.reviewedPlantProfileId) : undefined
+  // Chỉ cho gắn vào trụ trong giới hạn Admin cấu hình (maxSnapDistanceMeters); trụ đã chọn trước đó vẫn hiện để bỏ chọn.
+  const maxSnapM = comboMaxSnapDistanceM(review)
   const snapOptions = finding && canSnap
     ? plantsByDistance(snapTargets.map(target => ({ ...target, lat: target.latitude, lon: target.longitude })), finding.latitude, finding.longitude)
+      .filter(({ plant, distance }) => (distance != null && distance <= maxSnapM) || plant.plantProfileId === findingDraft?.reviewedPlantProfileId)
       .map(({ plant, distance }) => ({ value: plant.plantProfileId, label: `Hàng ${plant.row ?? '—'}, cột ${plant.column ?? '—'} · ${distance?.toFixed(1) ?? '—'} m` }))
     : []
   const boundary = selection.kind === 'boundary' ? batch.boundaryExceptions.find(item => item.sourceReferenceId === selection.id) : undefined
@@ -189,8 +192,10 @@ export function ComboReviewVisuals({ token, review, batch, draft, blockers, disa
             {outsideFinding ? <Tag color="error">{outsideComboFindingLabel}</Tag> : <Select aria-label="Quyết định phát hiện đang chọn" disabled={disabled || handling?.locked} value={findingDraft?.decision}
               options={Object.entries(findingDecisionLabels).map(([value, label]) => ({ value, label }))}
               onChange={decision => onFindingChange(finding.findingId, { decision })} />}
+            {canSnap && !snapOptions.length ? <p className="form-hint">Không có trụ đã xác minh nào trong bán kính {maxSnapM} m để gắn điểm này.</p> : null}
             {snapOptions.length ? <>
               <strong>Gắn vào trụ (SNAP)</strong>
+              <span className="form-hint">Chỉ hiện trụ cách điểm phát hiện tối đa {maxSnapM} m (cấu hình của Admin).</span>
               <Select aria-label="Gắn vào trụ (SNAP)" placeholder="Chọn trụ đã xác minh" allowClear showSearch={{ optionFilterProp: 'label' }}
                 disabled={disabled} value={findingDraft?.reviewedPlantProfileId ?? undefined} options={snapOptions}
                 onChange={reviewedPlantProfileId => onFindingChange(finding.findingId, { reviewedPlantProfileId: reviewedPlantProfileId ?? null })} />
