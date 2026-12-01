@@ -8,7 +8,9 @@ import { getMissionMediaDownloadUrl } from '../missions/missionApi'
 import { plantsByDistance } from './healthReviewWorkflow'
 import { polygonWithin, shrinkZoneToPoints, type ZoneVertex } from './zoneGeometry'
 import {
-  blockerResolutionLabels, canSnapComboFinding, comboBlockerDecision, comboBlockerLabel, comboFindingHandling, isDerivedComboBlocker, comboFindingHandlingOptions, comboFindingLabel, comboFindingPosition, comboReviewPlantLinks, comboZoneMemberIssue, comboZoneMemberIssueLabels, comboZoneShape, findingDecisionLabels, zoneDecisionLabels,
+  blockerResolutionLabels, canSnapComboFinding, comboBlockerDecision, comboBlockerLabel, comboFindingHandling, comboFindingHandlingOptions, comboFindingLabel, comboFindingPosition,
+  comboReviewPlantLinks, comboZoneDecisionOptions, comboZoneMemberIssue, comboZoneMemberIssueLabels, comboZoneShape, findingDecisionLabels, isDerivedComboBlocker,
+  outsideComboFindingIds, outsideComboFindingLabel,
   type BlockerDraft, type BlockerItem, type ComboReviewDraft, type ComboReviewProblem, type FindingDraft, type ZoneDraft,
 } from './resultReviewWorkflow'
 import type { ComboPendingBatch, ResultReview } from './v3Types'
@@ -58,8 +60,13 @@ export function ComboReviewVisuals({ token, review, batch, draft, blockers, disa
   ] as const
   const finding = selection.kind !== 'zone' ? batch.findings.find(item => item.findingId === selection.id) : undefined
   const findingDraft = finding ? draft.findings[finding.findingId] : undefined
-  const snappedTarget = snapTargets.find(target => target.plantProfileId === findingDraft?.reviewedPlantProfileId)
-  const snapOptions = finding && findingDraft?.decision === 'Accept' && canSnapComboFinding(batch, finding)
+  const captureBoundaryId = (batch.farmBoundaryVersionId ?? review.farmBoundaryVersionId)?.toLowerCase()
+  const captureBoundary = captureBoundaryId && shownMap?.farmBoundaryVersionId?.toLowerCase() === captureBoundaryId ? mapBoundary(shownMap.boundaryGeoJson) : null
+  const outsideIds = outsideComboFindingIds(batch, blockers)
+  const outsideFinding = !!finding && outsideIds.has(finding.findingId.toLowerCase())
+  const canSnap = !!finding && !!captureBoundary && findingDraft?.decision === 'Accept' && canSnapComboFinding(batch, finding, captureBoundary)
+  const snappedTarget = canSnap ? snapTargets.find(target => target.plantProfileId === findingDraft?.reviewedPlantProfileId) : undefined
+  const snapOptions = finding && canSnap
     ? plantsByDistance(snapTargets.map(target => ({ ...target, lat: target.latitude, lon: target.longitude })), finding.latitude, finding.longitude)
       .map(({ plant, distance }) => ({ value: plant.plantProfileId, label: `Hàng ${plant.row ?? '—'}, cột ${plant.column ?? '—'} · ${distance?.toFixed(1) ?? '—'} m` }))
     : []
@@ -71,6 +78,7 @@ export function ComboReviewVisuals({ token, review, batch, draft, blockers, disa
     boundary?.latitude ?? finding?.latitude ?? null, boundary?.longitude ?? finding?.longitude ?? null,
   )[0] : undefined
   const zoneDraft = zone ? draft.zones[zone.sourceProposalId] : undefined
+  const zoneOptions = zone ? comboZoneDecisionOptions(zone, draft, captureBoundary) : []
   // Cùng viền BE kiểm tra: Duyệt dùng viền đề xuất, Chỉnh dùng viền đã vẽ nếu có.
   const zoneGeometry = zone ? comboZoneShape(zone, zoneDraft) : undefined
   const zoneMembers = (zoneDraft?.decision === 'Adjust' ? zoneDraft.findingIds : null) ?? zone?.memberships.map(member => member.findingId) ?? []
@@ -81,11 +89,8 @@ export function ComboReviewVisuals({ token, review, batch, draft, blockers, disa
     const index = memberFindings.findIndex(entry => entry.findingId === item.findingId)
     return comboZoneMemberIssue(zone, item, index >= 0 ? memberFindings.slice(0, index) : memberFindings, draft, zoneGeometry)
   }
-  const captureBoundaryId = (batch.farmBoundaryVersionId ?? review.farmBoundaryVersionId)?.toLowerCase()
-  const captureBoundary = captureBoundaryId && shownMap?.farmBoundaryVersionId?.toLowerCase() === captureBoundaryId ? mapBoundary(shownMap.boundaryGeoJson) : null
-  // Kiểm tra cục bộ chỉ để tham khảo; chỉ chạy khi ranh của bản đồ đúng phiên bản ranh của lô, BE xác nhận bằng ST_Covers khi gửi.
   const zoneOutsideBoundary = !!zone && zoneDraft?.decision !== 'Reject' && !!captureBoundary && !!zoneGeometry && !polygonWithin(zoneGeometry, captureBoundary)
-  const selectedZoneProblems = zone ? problems.filter(problem => problem.sourceProposalId === zone.sourceProposalId && problem.severity === 'blocking') : []
+  const selectedZoneProblems = zone ? problems.filter(problem => problem.sourceProposalId === zone.sourceProposalId) : []
   const canKeepMember = (item: ComboPendingBatch['findings'][number]) => memberIssue(item) === null
   const validMembers = () => memberFindings.reduce<ComboPendingBatch['findings']>((kept, item) =>
     zone && comboZoneMemberIssue(zone, item, kept, draft, zoneGeometry) === null ? [...kept, item] : kept, []).map(item => item.findingId)
@@ -139,7 +144,7 @@ export function ComboReviewVisuals({ token, review, batch, draft, blockers, disa
   // Mục chặn của phát hiện đang chọn gộp thành một ô (xem comboFindingHandling); mục chặn không gắn phát hiện vẫn hiện riêng.
   const findingBlockers = finding ? blockers.filter(item => item.sourceId === finding.findingId) : []
   const handling = finding && findingBlockers.length ? comboFindingHandling(batch, draft, finding.findingId, findingBlockers) : undefined
-  const matchingBlockers = blockers.filter(item => item.sourceId === selection.id && !findingBlockers.includes(item))
+  const matchingBlockers = outsideFinding ? [] : blockers.filter(item => item.sourceId === selection.id && !findingBlockers.includes(item))
   const mediaIds = [...new Set([...(boundary?.evidenceMediaIds ?? []), ...(finding?.evidenceMediaIds ?? []), ...(zone?.evidenceMediaIds ?? [])])]
 
   return <section className="combo-review-visuals" aria-label="Bản đồ và ảnh minh chứng">
@@ -176,14 +181,14 @@ export function ComboReviewVisuals({ token, review, batch, draft, blockers, disa
           </Space>
           {snappedTarget ? <p className="form-hint">{findingDraft?.autoSnapped ? 'Đã tự gắn trong bản nháp vào' : 'Trụ đã chọn ở'} hàng {snappedTarget.row ?? '—'}, cột {snappedTarget.column ?? '—'}.</p>
             : nearest?.distance != null ? <p className="form-hint">Trụ gần GPS nhất trên bản đồ là hàng {nearest.plant.row}, cột {nearest.plant.col}, cách {nearest.distance.toFixed(2)} m.</p> : null}
-          {!disabled && selection.kind === 'boundary' && finding && canSnapComboFinding(batch, finding) && review.comboSnapTargets == null
+          {!disabled && selection.kind === 'boundary' && canSnap && review.comboSnapTargets == null
             ? <p className="form-hint">Máy chủ chưa trả danh sách trụ đã xác minh để gắn điểm này.</p> : null}
           <ComboEvidenceImage key={`${selection.kind}:${selection.id}`} token={token} farmId={review.farmId} missionId={review.missionId} mediaIds={mediaIds} />
           {finding ? <div className="combo-review-fields">
             <strong>Quyết định phát hiện</strong>
-            <Select aria-label="Quyết định phát hiện đang chọn" disabled={disabled || handling?.locked} value={draft.findings[finding.findingId]?.decision}
+            {outsideFinding ? <Tag color="error">{outsideComboFindingLabel}</Tag> : <Select aria-label="Quyết định phát hiện đang chọn" disabled={disabled || handling?.locked} value={findingDraft?.decision}
               options={Object.entries(findingDecisionLabels).map(([value, label]) => ({ value, label }))}
-              onChange={decision => onFindingChange(finding.findingId, { decision })} />
+              onChange={decision => onFindingChange(finding.findingId, { decision })} />}
             {snapOptions.length ? <>
               <strong>Gắn vào trụ (SNAP)</strong>
               <Select aria-label="Gắn vào trụ (SNAP)" placeholder="Chọn trụ đã xác minh" allowClear showSearch={{ optionFilterProp: 'label' }}
@@ -198,11 +203,12 @@ export function ComboReviewVisuals({ token, review, batch, draft, blockers, disa
           </div> : null}
           {zone && zoneDraft ? <div className="combo-review-fields">
             <strong>Quyết định vùng</strong>
-            <Select aria-label="Quyết định vùng đang chọn" disabled={disabled} value={draft.zones[zone.sourceProposalId]?.decision}
-              options={Object.entries(zoneDecisionLabels).map(([value, label]) => ({ value, label }))}
+            <Select aria-label="Quyết định vùng đang chọn" disabled={disabled}
+              value={zoneOptions.some(option => option.value === zoneDraft.decision) ? zoneDraft.decision : undefined}
+              placeholder="Chỉnh hoặc từ chối" options={zoneOptions}
               onChange={decision => onZoneChange(zone.sourceProposalId, { decision })} />
-            {zoneOutsideBoundary ? <Alert type="warning" showIcon title="Viền có thể vượt ranh vườn. Máy chủ sẽ kiểm tra khi gửi."
-              description={'Nếu máy chủ báo lỗi ranh: chọn Chỉnh vùng rồi thu gọn hoặc chỉnh viền bằng tay, hoặc từ chối vùng.'} /> : null}
+            {zoneOutsideBoundary ? <Alert type="warning" showIcon title="Viền vùng vượt ranh vườn"
+              description="Thu gọn hoặc chỉnh viền vào trong ranh, hoặc từ chối vùng." /> : null}
             {selectedZoneProblems.length ? <Alert type="error" showIcon title="Cần hoàn tất cho vùng này"
               description={<ul>{selectedZoneProblems.map(problem => <li key={problem.key}>{problem.message}</li>)}</ul>} /> : null}
             {zoneDraft.decision !== 'Approve' ? <Input.TextArea aria-label="Lý do chỉnh hoặc từ chối vùng" placeholder="Nhập lý do" autoSize maxLength={500} disabled={disabled}

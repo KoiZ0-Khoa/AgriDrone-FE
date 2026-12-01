@@ -81,9 +81,9 @@ export function polygonWithin(polygon: GeoJsonPolygon, boundary: GeoJsonPolygon)
   const edges = (vertices: ZoneVertex[]) => vertices.map((point, index): [ZoneVertex, ZoneVertex] => [point, vertices[(index + 1) % vertices.length]])
   const zoneEdges = edges(ring)
   if (boundaryRings.some(boundaryRing => edges(boundaryRing).some(([c, d]) => zoneEdges.some(([a, b]) => segmentsCross(a, b, c, d))))) return false
-  const inside = { type: 'Polygon' as const, coordinates: [[...ring, ring[0]]] }
-  return !boundaryRings.flat().some(([lon, lat]) => zoneCoversPoint(inside, lon, lat) && !ring.some(([x, y]) => x === lon && y === lat)
-    && !zoneEdges.some(([a, b]) => Math.abs((b[0] - a[0]) * (lat - a[1]) - (b[1] - a[1]) * (lon - a[0])) <= 1e-13))
+  const [shell, ...holes] = polygon.coordinates
+  return !boundaryRings.flat().some(([lon, lat]) => ringLocation(shell, lon, lat) === 'inside'
+    && holes.every(hole => ringLocation(hole, lon, lat) === 'outside'))
 }
 
 // Thu gọn viền vùng theo các cây còn lại: thử nới 1,5 m như lúc BE tạo vùng (combo-v2), nhỏ dần nếu tràn ra ngoài ranh vườn.

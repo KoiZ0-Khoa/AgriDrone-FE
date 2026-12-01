@@ -25,6 +25,8 @@ test('V3 result review page renders MAP count and freeze, COMBO decisions, and t
   try {
     const { AuthProvider } = await server.ssrLoadModule('/src/features/auth/AuthContext.tsx')
     const { ManagerResultReviewPage } = await server.ssrLoadModule('/src/features/surveys/ManagerResultReviewPage.tsx')
+    const { ComboReviewVisuals } = await server.ssrLoadModule('/src/features/surveys/ComboReviewVisuals.tsx')
+    const { blockerItems, initialComboReviewDraft } = await server.ssrLoadModule('/src/features/surveys/resultReviewWorkflow.ts')
     const render = (review, invoice, context, attempts, diseaseJob) => {
       Object.defineProperty(globalThis, 'sessionStorage', { configurable: true, value: { getItem: () => JSON.stringify({ role: 'SYSTEM_MANAGER', fullName: 'M', email: 'm@example.test', phone: null, accessToken: 'test-token', expiresAt: '2099-01-01T00:00:00Z', tenant: null }) } })
       const client = new QueryClient({ defaultOptions: { queries: { retry: false, retryOnMount: false, gcTime: Infinity, staleTime: Infinity } } })
@@ -117,21 +119,46 @@ test('V3 result review page renders MAP count and freeze, COMBO decisions, and t
     assert.match(combo, /Thán thư/)
     assert.match(combo, /82%/)
     assert.match(combo, /SPRAY-A/) // chỉ một hướng dẫn: chọn sẵn
-    assert.match(combo, /Ngoài ranh giới/)
+    assert.match(combo, /Ngoài ranh giới — Bắt buộc loại khi duyệt/)
     // Điểm ngoài ranh tự loại ngay trong bản nháp: một ô duy nhất cho cả hai mục chặn của phát hiện, không còn nhóm chờ xử lý.
     assert.match(combo, /Mục cần xử lý \(0\/1 nhóm\)/)
     assert.match(combo, /Ngoài ranh giới · Phát hiện cần xem lại/)
-    assert.match(combo, /Tự động loại \(ngoài ranh giới\)/)
-    assert.doesNotMatch(combo, /Xử lý mục chặn/)
+    assert.doesNotMatch(combo, /aria-label="Quyết định phát hiện f1"|aria-label="Xử lý mục chặn /)
+    assert.doesNotMatch(combo, /Chọn tất cả|Loại phát hiện đã chọn/)
     assert.equal((combo.match(/Mở trên bản đồ/g) ?? []).length, 3) // phát hiện, vùng và mục chặn
     assert.ok(combo.indexOf('Bản đồ và ảnh minh chứng') < combo.indexOf('Danh sách phát hiện'))
     assert.doesNotMatch(combo, /Còn mục chặn chưa xử lý/)
+    assert.match(combo, /Không ghi nhận nghi bệnh trong phạm vi khảo sát/)
+    assert.match(combo, /Bằng chứng kết luận không ghi nhận nghi bệnh/)
+    assert.match(combo, /có phát hiện đã bị loại/)
     assert.match(combo, /Kết quả sơ bộ, không thay thế chẩn đoán/)
     assert.match(combo, /Phân tích lại ảnh chuyến bay bệnh/)
     assert.match(combo, /<span>Nhận diện lại<\/span>/)
     assert.doesNotMatch(combo, /Gửi kết quả sơ bộ sang đơn khảo sát/)
     assert.match(combo, /Cần duyệt phát hiện, vùng bệnh và mục chặn trước khi chốt/)
     assert.match(combo, /<button[^>]*disabled[^>]*><span>Gửi kết quả duyệt<\/span><\/button>/)
+    const inspectorClient = new QueryClient()
+    clients.push(inspectorClient)
+    const boundary = { type: 'Polygon', coordinates: [[[106, 10.3], [106.2, 10.3], [106.2, 10.5], [106, 10.5], [106, 10.3]]] }
+    inspectorClient.setQueryData(['combo-review-map-version', pendingReview.tenantId, pendingReview.farmId, pendingReview.farmBaseMapVersionId], {
+      farmBoundaryVersionId: pendingReview.farmBoundaryVersionId, boundaryGeoJson: JSON.stringify(boundary), plants: [], previewUrl: null,
+    })
+    const renderInspector = review => renderToStaticMarkup(h(QueryClientProvider, { client: inspectorClient },
+      h(ComboReviewVisuals, {
+        token: 'test-token', review, batch: review.comboPendingBatch, draft: initialComboReviewDraft(review),
+        blockers: blockerItems(review.comboPendingBatch), disabled: false, selection: { kind: 'boundary', id: 'f1' },
+        onSelect() {}, onFindingChange() {}, onZoneChange() {}, onBlockerChange() {},
+      })))
+    const snapTarget = { plantProfileId: 'p1', mappingCandidateId: 'c1', sourceCandidateId: 's1', longitude: 106.1, latitude: 10.4, row: 1, column: 2 }
+    const outsideInspector = renderInspector({ ...pendingReview, comboSnapTargets: [snapTarget] })
+    assert.match(outsideInspector, /Ngoài ranh giới — Bắt buộc loại khi duyệt/)
+    assert.match(outsideInspector, /aria-label="Lý do loại phát hiện"/)
+    assert.doesNotMatch(outsideInspector, /aria-label="Quyết định phát hiện đang chọn"|aria-label="Xử lý |Gắn vào trụ \(SNAP\)/)
+    const nearReview = { ...pendingReview, comboSnapTargets: [snapTarget], comboPendingBatch: { ...batch, diseaseZones: [],
+      blockingReasons: ['BOUNDARY_EXCEPTION:f1:NEEDS_REVIEW'], boundaryExceptions: [{ ...batch.boundaryExceptions[0], boundaryClassification: 'NEEDS_REVIEW' }] } }
+    assert.match(renderInspector(nearReview), /aria-label="Gắn vào trụ \(SNAP\)"/)
+    const beyondBoundary = { ...nearReview, comboPendingBatch: { ...nearReview.comboPendingBatch, findings: [{ ...batch.findings[0], longitude: 106.3 }] } }
+    assert.doesNotMatch(renderInspector(beyondBoundary), /aria-label="Gắn vào trụ \(SNAP\)"/)
     const newer = render(pendingReview, undefined, undefined, undefined, completedJob(batch.sourceRevision + 1))
     assert.match(newer, /<button(?:(?!disabled)[^>])*><span>Gửi kết quả sơ bộ sang đơn khảo sát<\/span><\/button>/)
     const closed = render({ ...pendingReview, captureAttemptStatus: 'ACCEPTED' })
