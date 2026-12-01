@@ -1,0 +1,15 @@
+.notification-bell { display: flex; flex: 0 0 auto; }
+.mobile-header .notification-bell { margin-inline-start: auto; }
+.notification-toolbar { display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 8px; margin-bottom: 16px; }
+.notification-list { display: grid; gap: 8px; list-style: none; padding: 0; margin: 12px 0; }
+.notification-item { display: grid; width: 100%; gap: 6px; padding: 12px; text-align: left; border: 1px solid var(--cloud, #dce3dd); border-radius: 8px; background: #fff; color: var(--ink, #182b22); cursor: pointer; overflow-wrap: anywhere; }
+.notification-item.is-unread { background: #eef6f1; }
+.notification-item:hover:not(:disabled) { border-color: #08764e; }
+.notification-item:focus-visible { outline: 2px solid #08764e; outline-offset: 2px; }
+.notification-item:disabled { cursor: default; }
+.notification-item__title { display: flex; align-items: baseline; flex-wrap: wrap; gap: 6px 12px; font-weight: 600; }
+.notification-item__unread, .notification-item__meta { color: #52645b; font-size: 12px; }
+.notification-item__unread { color: #096343; font-weight: 500; }
+.notification-state { display: flex; align-items: center; justify-content: center; gap: 8px; padding: 16px 0; }
+.notification-refund-target { scroll-margin-top: 88px; }
+.notification-refund-target.is-targeted { outline: 2px solid #08764e; }

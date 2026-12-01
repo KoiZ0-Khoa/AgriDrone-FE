@@ -14,6 +14,7 @@ import { Avatar, Dropdown, type MenuProps } from 'antd'
 import { Link, NavLink, Outlet, useLocation } from 'react-router-dom'
 import { BrandMark } from '../components/BrandMark'
 import { useAuth } from '../features/auth/AuthContext'
+import { NotificationBell } from '../features/notifications/NotificationBell'
 import { WorkspaceTheme } from '../components/WorkspaceTheme'
 import { SidebarToggle, useMobileDrawer, useSidebarCollapsed } from './SidebarToggle'
 
@@ -115,6 +116,7 @@ export function AppLayout() {
           <div className="topbar-scope">
             <span>Phạm vi hiện tại</span>
             <strong>{session.tenant?.name ?? 'Toàn hệ thống'}</strong>
+            <NotificationBell />
           </div>
         </header>
         <header className="mobile-header" inert={menuOpen || undefined}>
@@ -129,6 +131,7 @@ export function AppLayout() {
             <MenuOutlined aria-hidden="true" />
           </button>
           <Link to="/" aria-label="AgriDrone - Trang chủ" onClick={closeMenu}><BrandMark /></Link>
+          <NotificationBell mobile />
         </header>
 
         <main className="app-content" id="main-content" inert={menuOpen || undefined}>

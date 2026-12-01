@@ -65,6 +65,7 @@ export type V3CaptureAttempt = {
   missionId: string | null
   parentAttemptId: string | null
   parentMissionId: string | null
+  mappingSourceAttemptId?: string | null
   startedAt: string | null
   endedAt: string | null
   history: V3CaptureAttemptHistory[]
@@ -84,6 +85,8 @@ export type V3StartFlightBody = V3AttemptOperation & { missionId: string }
 export type V3CompleteFlightBody = V3AttemptOperation & { endedAt: string; flightCompletedReceipt: string }
 export type V3FailFlightBody = V3AttemptOperation & { failedAt: string; failureReason: string; failureIncidentEvidence: string }
 export type V3FlightResult = { success: boolean; attemptId: string; status: string; version: number }
+export type RejectCaptureQualityBody = V3AttemptOperation & { reason: string; technicalQualityEvidence: string }
+export type RejectCaptureQualityResult = V3FlightResult & { orderVersion: number }
 export type FreezeCaptureInputBody = V3AttemptOperation & { missionId: string }
 export type FrozenCaptureInput = V3FlightResult & {
   manifestId: string
@@ -94,7 +97,7 @@ export type FrozenCaptureInput = V3FlightResult & {
   orderVersion?: number | null
 }
 
-export type ReopenCaptureInputBody = V3AttemptOperation & { manifestId: string; reason: string }
+export type ReopenCaptureInputBody = V3AttemptOperation & { manifestId: string; reason: string; replaceApprovedInput?: boolean; discardPreviousMedia?: boolean }
 export type ReopenCaptureInputResult = V3FlightResult & {
   missionId: string
   supersededManifestId: string
@@ -142,6 +145,9 @@ export type PrepareCaptureAttemptResult = {
   success: boolean; attemptId: string; attemptIndex: number; missionId: string; status: string; version: number
 }
 
+// BE tự tính khung giờ từ ngày bay (giờ Việt Nam); FE gửi ngày nguyên dạng YYYY-MM-DD.
+export type DiseaseCaptureSchedule = { droneId: string; expectedOrderVersion: number; scheduledDate: string }
+
 export type QualityReflightBody = {
   droneId: string
   scheduledDate: string
@@ -181,14 +187,22 @@ export type ComboPendingZone = {
 }
 export type ComboPendingBatch = {
   batchId: string; jobId: string; sourceRevision: number; canonicalFingerprint: string; producedAt: string; importedAt: string
+  farmBaseMapVersionId?: string; farmBoundaryVersionId?: string
   // blockingReasons: mỗi mục dạng "SourceType:SourceId:ReasonCode" (SurveyComboPendingReadPort).
   blockingCount: number; blockingReasons: string[]; status: string; resultNature: string; limitationNotice: string
   findings: ComboPendingFinding[]; boundaryExceptions: ComboPendingBoundaryException[]; diseaseZones: ComboPendingZone[]
 }
 export type ComboFindingDecisionValue = 'Accept' | 'Exclude'
+export type ComboSnapTarget = {
+  plantProfileId: string; mappingCandidateId: string; sourceCandidateId: string
+  latitude: number; longitude: number; row: number | null; column: number | null
+}
 export type ComboZoneDecisionValue = 'Approve' | 'Reject' | 'Adjust'
 export type ComboBlockerResolutionValue = 'Resolved' | 'AcceptedWithJustification' | 'Excluded' | 'Corrected' | 'Unresolved'
-export type ComboFindingDecision = { findingId: string; decision: ComboFindingDecisionValue; reason: string | null; evidenceMediaIds: string[] }
+export type ComboFindingDecision = {
+  findingId: string; decision: ComboFindingDecisionValue; reason: string | null; evidenceMediaIds: string[]
+  reviewedPlantProfileId?: string | null
+}
 export type ComboZoneDecision = {
   sourceProposalId: string; decision: ComboZoneDecisionValue; reviewedGeometry: GeoJsonPolygonV3 | null; reviewedFindingIds: string[] | null
   selectedGuidanceId: string | null; selectedGuidanceVersionNumber: number | null; reason: string | null; evidenceMediaIds: string[]
@@ -213,6 +227,7 @@ export type ResultReview = {
   verifiedPoleCountSnapshotId: string; verifiedBillablePoleCount: number; countSnapshotFingerprint: string; countSnapshotRevision: number
   currentApprovedResultRevisionId: string | null; currentApprovedResultFingerprint: string | null
   comboPendingBatch: ComboPendingBatch | null; currentComboReview: ComboReviewSummary | null; expectedFreezeTokens: ExpectedFreezeTokens
+  comboSnapTargets?: ComboSnapTarget[] | null
 }
 export type ComboReviewOutcome = 'Approved' | 'Rejected'
 export type RecordComboReviewBody = {
@@ -233,11 +248,17 @@ export type FreezeResultBody = {
   expectedComboBatchId: string | null; expectedComboSourceRevision: number | null; expectedComboBatchFingerprint: string | null
   expectedComboReviewRevisionId: string | null; expectedComboReviewFingerprint: string | null
 }
+export type ComboInvoicePricing = {
+  mappingPoleCount: number; mappingPricePerPole: number; mappingSubtotal: number
+  plantHealthPoleCount: number; plantHealthPricePerPole: number; plantHealthSubtotal: number
+}
+
 export type ManagerSurveyInvoice = {
   orderId: string; orderVersion: number; orderStatus: string; invoiceRevisionNumber: number
   verifiedBillablePoleCount: number; pricePerPole: number; currency: string; totalAmount: number
   validAllocatedDepositNet: number; confirmedNetReceipts: number; dueAmount: number; overpaymentAmount: number
   finalizedAt: string; hasOpenReconciliation: boolean; reconciliationReasons: string[] | null
+  comboPricing?: ComboInvoicePricing | null
 }
 export type FinalizeManagerInvoiceBody = {
   operationId: string; expectedOrderVersion: number; expectedApprovedResultRevisionId: string

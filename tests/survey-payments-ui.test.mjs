@@ -67,6 +67,15 @@ test('Owner screens render paginated orders, appointment actions, payment eligib
     assert.match(render('OWNER', []), /Chưa có giao dịch/)
     const finalInvoice = render('OWNER', [], { order: settlementOrder, invoice: ownerInvoice })
     for (const value of ['Số trụ tính phí', '1.500.000', '940.000']) assert.match(finalInvoice, new RegExp(value))
+    const comboInvoice = render('OWNER', [], { order: { ...settlementOrder, serviceCode: 'COMBO' }, invoice: {
+      ...ownerInvoice,
+      verifiedBillablePoleCount: 55, pricePerPole: 1100, totalAmount: 56000, dueAmount: 51000,
+      comboPricing: { mappingPoleCount: 55, mappingPricePerPole: 800, mappingSubtotal: 44000, plantHealthPoleCount: 40, plantHealthPricePerPole: 300, plantHealthSubtotal: 12000 },
+    } })
+    assert.match(comboInvoice, /Bản đồ nền<\/dt><dd>55 trụ × 800/)
+    assert.match(comboInvoice, /Sàng lọc bệnh<\/dt><dd>40 trụ × 300/)
+    assert.match(comboInvoice, /56\.000/)
+    assert.doesNotMatch(comboInvoice, /60\.500/)
     assert.match(render('OWNER', [], { order: settlementOrder }), /Hóa đơn được hiển thị sau khi chốt kết quả khảo sát/)
     assert.equal(button(finalInvoice, 'Trả cọc'), undefined)
     assert.equal(button(finalInvoice, 'Thanh toán'), undefined)
@@ -86,6 +95,13 @@ test('Owner screens render paginated orders, appointment actions, payment eligib
     const readyToFly = render('OWNER', [], { order: { ...confirmedOrder, status: 'READY_FOR_CAPTURE' } })
     assert.match(readyToFly, /Đơn đã đủ điều kiện tiền cọc/)
     assert.equal(button(readyToFly, 'Trả cọc'), undefined)
+    const diseaseFlight = render('OWNER', [], { order: { ...confirmedOrder, status: 'READY_FOR_CAPTURE',
+      currentAppointment: { ...confirmedOrder.currentAppointment, purpose: 'DISEASE_CAPTURE', status: 'CONFIRMED' } } })
+    assert.match(diseaseFlight, /Lịch bay bệnh/)
+    assert.match(diseaseFlight, /Manager đã xác nhận lịch bay bệnh/)
+    for (const action of ['Xác nhận lịch', 'Yêu cầu đổi lịch', 'Trả cọc', 'Hủy đơn khảo sát']) {
+      assert.equal(button(diseaseFlight, action), undefined)
+    }
     const refunded = render('OWNER', [{ ...paymentItem, status: 'REFUNDED' }])
     assert.doesNotMatch(button(refunded, 'Trả cọc'), /disabled=""/)
     const invalidated = render('OWNER', [{ ...paymentItem, status: 'INVALIDATED' }])

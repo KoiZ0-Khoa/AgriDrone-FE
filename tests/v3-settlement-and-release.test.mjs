@@ -67,6 +67,11 @@ test('Owner reads only the selected published order and matches the compared far
     return Response.json({ from: { orderId: 'previous', farmId: 'farm' }, to: { orderId: 'current', farmId: 'another' } })
   }
   await assert.rejects(results.comparePublishedSurveys('owner', 'farm', 'previous', 'current'), /không khớp/)
+  // BE xếp theo thời điểm phát hành nên có thể đảo from/to: vẫn hợp lệ nếu đúng hai đơn đã chọn.
+  globalThis.fetch = async () => Response.json({ from: { orderId: 'current', farmId: 'farm' }, to: { orderId: 'previous', farmId: 'farm' }, isCompatible: true, isDiseaseComparisonSupported: false })
+  assert.equal((await results.comparePublishedSurveys('owner', 'farm', 'previous', 'current')).isDiseaseComparisonSupported, false)
+  globalThis.fetch = async () => Response.json({ from: { orderId: 'previous', farmId: 'farm' }, to: { orderId: 'other', farmId: 'farm' } })
+  await assert.rejects(results.comparePublishedSurveys('owner', 'farm', 'previous', 'current'), /không khớp/)
 })
 
 test('V3 claim sends the publication ID with the released pole code', async () => {
@@ -81,4 +86,15 @@ test('V3 claim sends the publication ID with the released pole code', async () =
     return Response.json({ status: 'SUBMITTED' })
   }
   assert.equal((await claims.reportRefund('owner', 'order', body)).status, 'SUBMITTED')
+})
+
+test('Owner loads a finding image through the authenticated published result endpoint', async () => {
+  globalThis.fetch = async (url, options) => {
+    assert.equal(new URL(url).pathname, '/api/v3/tenant-owner/survey-orders/order/published-result/images/finding-crop')
+    assert.equal(options.headers.Authorization, 'Bearer owner')
+    return new Response(new Uint8Array([255, 216, 255]), { headers: { 'Content-Type': 'image/jpeg' } })
+  }
+  const blob = await results.getPublishedSurveyImage('owner', 'order', 'finding-crop')
+  assert.equal(blob.type, 'image/jpeg')
+  assert.equal(blob.size, 3)
 })

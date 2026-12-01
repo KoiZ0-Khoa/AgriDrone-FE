@@ -1,13 +1,16 @@
+import type { MapPlant } from '../baseMaps/types'
+import { distanceMeters } from './healthReviewWorkflow'
+import { polygonWithin, zoneCoversPoint } from './zoneGeometry'
 import type {
-  ComboBlockerResolution, ComboBlockerResolutionValue, ComboFindingDecisionValue, ComboPendingBatch, ComboReviewOutcome,
-  FreezeResultBody, FreezeResultReviewDecision, RecordComboReviewBody, ResultReview,
+  ComboBlockerResolution, ComboBlockerResolutionValue, ComboFindingDecisionValue, ComboPendingBatch, ComboPendingFinding, ComboPendingZone, ComboReviewOutcome,
+  ComboSnapTarget, ComboZoneDecisionValue, FreezeResultBody, FreezeResultReviewDecision, GeoJsonPolygonV3, RecordComboReviewBody, ResultReview,
 } from './v3Types'
 
-// G7 — duyệt kết quả V3. Không có import lúc chạy để test nạp trực tiếp. Quy tắc lấy từ BE
+// G7 — duyệt kết quả V3. Quy tắc lấy từ BE
 // (SurveyResultReviewTransaction.ValidateComboReviewDecisionsAsync, FreezeSurveyInternalResultCommandValidator).
 
 export const findingDecisionLabels: Record<ComboFindingDecisionValue, string> = { Accept: 'Chấp nhận', Exclude: 'Loại' }
-export const zoneDecisionLabels: Record<'Approve' | 'Reject', string> = { Approve: 'Duyệt vùng', Reject: 'Từ chối vùng' }
+export const zoneDecisionLabels: Record<ComboZoneDecisionValue, string> = { Approve: 'Duyệt vùng', Adjust: 'Chỉnh vùng', Reject: 'Từ chối vùng' }
 export const blockerResolutionLabels: Record<ComboBlockerResolutionValue, string> = {
   Resolved: 'Đã xử lý',
   AcceptedWithJustification: 'Chấp nhận có giải trình',
@@ -16,6 +19,15 @@ export const blockerResolutionLabels: Record<ComboBlockerResolutionValue, string
   Unresolved: 'Chưa xử lý',
 }
 export const outcomeLabels: Record<ComboReviewOutcome, string> = { Approved: 'Duyệt kết quả', Rejected: 'Từ chối kết quả' }
+export const comboFindingLabel = (code: string) => ({
+  DISEASE_SOFT_ROT: 'Thối mềm', DISEASE_SUN_BURN: 'Cháy nắng', SUNBURN: 'Cháy nắng',
+  DISEASE_BROWN_SPOT: 'Đốm nâu', ANTHRACNOSE: 'Thán thư',
+  HEALTHY_FRUIT_GREEN: 'Trái xanh khỏe', HEALTHY_FRUIT_RED: 'Trái đỏ khỏe', UNHEALTHY_FRUIT: 'Trái có dấu hiệu bất thường',
+}[code.toUpperCase()] ?? code)
+export const comboBlockerLabel = (code: string) => ({
+  NEEDS_REVIEW: 'Gần ranh giới, cần kiểm tra', OUT_OF_BOUNDARY: 'Ngoài ranh giới', OUTSIDE_BOUNDARY: 'Ngoài ranh giới',
+  REQUIRES_REVIEW: 'Phát hiện cần xem lại', CANDIDATEONLYUNRESOLVED: 'Chưa xác định được trụ', UNRESOLVEDIDENTITY: 'Chưa liên kết với trụ',
+}[code.toUpperCase()] ?? code)
 export const freezeDecisionLabels: Record<FreezeResultReviewDecision, string> = { Approved: 'Duyệt', ApprovedWithObservations: 'Duyệt, có ghi nhận nghi bệnh' }
 const resolvedStatuses: readonly ComboBlockerResolutionValue[] = ['Resolved', 'AcceptedWithJustification', 'Excluded', 'Corrected']
 
@@ -33,6 +45,45 @@ export function parseBlockingReason(value: string): BlockerItem | null {
 }
 export const blockerItems = (batch: ComboPendingBatch) => batch.blockingReasons.map(parseBlockingReason).filter((item): item is BlockerItem => item !== null)
 
+export function comboReviewPlantLinks(batch: ComboPendingBatch, plants: MapPlant[], findings?: ComboReviewDraft['findings'], targets: ComboSnapTarget[] = []) {
+  const boundaryIds = new Set(batch.boundaryExceptions.map(item => item.sourceReferenceId.toLowerCase()))
+  const flaggedIds = new Set(blockerItems(batch)
+    .filter(item => ['BOUNDARY_EXCEPTION', 'FINDING_SPATIAL'].includes(item.sourceType.toUpperCase()))
+    .map(item => item.sourceId.toLowerCase()))
+  const candidates = new Map<string, MapPlant | null>()
+  for (const plant of plants) {
+    const status = plant.lifecycleStatus.toUpperCase()
+    const candidateRow = status === 'CANDIDATE' || status === 'HISTORICAL'
+    if (status !== 'ACTIVE' && !candidateRow) continue
+
+    // Older candidate rows used plantId for the candidate ID. Active rows always use a separate field.
+    const candidateId = (plant.mappingCandidateId ?? (candidateRow ? plant.plantId : null))?.toLowerCase()
+    if (candidateId) candidates.set(candidateId, candidates.has(candidateId) ? null : plant)
+  }
+  const plantByFinding = new Map<string, MapPlant>()
+  const targetByProfile = new Map(targets.map(target => [target.plantProfileId, target]))
+  const findingsByPlant = new Map<string, ComboPendingFinding[]>()
+  const gpsFindings: ComboPendingFinding[] = []
+  for (const finding of batch.findings) {
+    const id = finding.findingId.toLowerCase()
+    const targetProfileId = findings?.[finding.findingId]?.reviewedPlantProfileId
+    const target = targetProfileId ? targetByProfile.get(targetProfileId) : undefined
+    if (boundaryIds.has(id) && !target) continue // The same detection already has its own boundary marker.
+    const plant = target
+      ? candidates.get(target.sourceCandidateId.toLowerCase()) ?? candidates.get(target.mappingCandidateId.toLowerCase())
+      : !flaggedIds.has(id) && finding.mappingCandidateId ? candidates.get(finding.mappingCandidateId.toLowerCase()) : undefined
+    if (!plant || !Number.isFinite(plant.lat) || !Number.isFinite(plant.lon) || Math.abs(plant.lat) > 90 || Math.abs(plant.lon) > 180) {
+      if (!boundaryIds.has(id)) gpsFindings.push(finding)
+      continue
+    }
+    plantByFinding.set(finding.findingId, plant)
+    const linked = findingsByPlant.get(plant.plantId) ?? []
+    linked.push(finding)
+    findingsByPlant.set(plant.plantId, linked)
+  }
+  return { plantByFinding, findingsByPlant, gpsFindings }
+}
+
 // Bằng chứng gửi kèm: ảnh của chính mục đang quyết định; mục chặn tìm theo SourceId (phát hiện / ngoại lệ ranh giới / vùng),
 // không tìm được thì dùng toàn bộ ảnh của lô. BE chỉ nhận ảnh thuộc lô này.
 export const allBatchEvidence = (batch: ComboPendingBatch) => [...new Set([
@@ -45,12 +96,139 @@ export function blockerEvidence(batch: ComboPendingBatch, blocker: BlockerItem) 
   return linked?.length ? linked : allBatchEvidence(batch)
 }
 
-export type FindingDraft = { decision: ComboFindingDecisionValue; reason: string }
-export type ZoneDraft = { decision: 'Approve' | 'Reject'; guidanceId: string | null; reason: string }
+export type FindingDraft = { decision: ComboFindingDecisionValue; reason: string; reviewedPlantProfileId?: string | null; autoSnapped?: boolean }
+export type ZoneDraft = {
+  decision: ComboZoneDecisionValue; guidanceId: string | null; reason: string
+  geometry?: GeoJsonPolygonV3 | null; findingIds?: string[] | null
+}
 export type BlockerDraft = { resolution: ComboBlockerResolutionValue; reason: string }
 export type ComboReviewDraft = {
   findings: Record<string, FindingDraft>; zones: Record<string, ZoneDraft>; blockers: Record<string, BlockerDraft>
   outcome: ComboReviewOutcome; reviewReason: string; confirmNoDiseaseObserved: boolean; negativeEvidence: string
+}
+
+export function canSnapComboFinding(batch: ComboPendingBatch, finding: ComboPendingFinding) {
+  const outside = (code: string) => ['OUTSIDE_BOUNDARY', 'OUT_OF_BOUNDARY'].includes(code.toUpperCase())
+  return finding.evidenceMediaIds.length > 0 &&
+    !batch.boundaryExceptions.some(item => item.sourceReferenceId === finding.findingId && outside(item.boundaryClassification)) &&
+    !blockerItems(batch).some(item => item.sourceId === finding.findingId && outside(item.reasonCode))
+}
+
+// Match the standard COMBO GPS tolerance. Old analyzed batches may have no pole identity yet.
+const comboAutoSnapToleranceM = 2.5
+
+function autoSnapFinding(batch: ComboPendingBatch, finding: ComboPendingFinding, targets: ComboSnapTarget[]): Partial<FindingDraft> {
+  if (!targets.length || !canSnapComboFinding(batch, finding)) return {}
+  const profileId = finding.plantProfileId?.toLowerCase()
+  const candidateId = finding.mappingCandidateId?.toLowerCase()
+  let nearest: ComboSnapTarget | undefined
+  let distance = Infinity, secondDistance = Infinity
+  for (const target of targets) {
+    if (profileId && target.plantProfileId.toLowerCase() !== profileId) continue
+    if (candidateId && target.mappingCandidateId.toLowerCase() !== candidateId && target.sourceCandidateId.toLowerCase() !== candidateId) continue
+    const meters = distanceMeters(finding.latitude, finding.longitude, target.latitude, target.longitude)
+    if (meters < distance) {
+      secondDistance = distance
+      distance = meters
+      nearest = target
+    } else if (meters < secondDistance) secondDistance = meters
+  }
+  if (!nearest || distance > comboAutoSnapToleranceM || distance.toFixed(2) === secondDistance.toFixed(2)) return {}
+  const target = nearest
+  if (batch.diseaseZones.some(zone => zone.memberships.some(member => member.findingId === finding.findingId) &&
+    !zoneCoversPoint(zone.geometry, target.longitude, target.latitude))) return {}
+  return {
+    reviewedPlantProfileId: target.plantProfileId,
+    reason: `Tự đối chiếu GPS với trụ đã xác minh, cách ${distance.toFixed(2)} m.`,
+    autoSnapped: true,
+  }
+}
+
+export function comboFindingPosition(finding: ComboPendingFinding, draft: ComboReviewDraft, targets: ComboSnapTarget[] = []) {
+  const target = targets.find(item => item.plantProfileId === draft.findings[finding.findingId]?.reviewedPlantProfileId)
+  return target ?? finding
+}
+
+// Quy tắc thành viên vùng giống BE (SurveyResultReviewTransaction.ValidateComboZoneMembers): phát hiện đã Chấp nhận,
+// cùng loại bệnh với vùng, mỗi trụ chỉ một phát hiện, và viền phủ vị trí GPS gốc (BE không dùng vị trí trụ SNAP).
+export type ComboZoneMemberIssue = 'NotAccepted' | 'ClassMismatch' | 'DuplicatePole' | 'Outside'
+// Giống BE ComboAnalysisV1Values.NormalizeSuspectedClassCode: vùng có thể mang DISEASE_BROWN_SPOT còn phát hiện mang BROWN_SPOT.
+export function normalizeComboClassCode(label: string | null | undefined) {
+  const normalized = (label ?? '').trim().replaceAll(' ', '_').toUpperCase()
+  if (['SUNBURN', 'SUN_BURN', 'DISEASE_SUN_BURN'].includes(normalized)) return 'SUNBURN'
+  if (['BROWN_SPOT', 'DISEASE_BROWN_SPOT'].includes(normalized)) return 'BROWN_SPOT'
+  if (['ANTHRACNOSE', 'DISEASE_ANTHRACNOSE'].includes(normalized)) return 'ANTHRACNOSE'
+  return normalized.startsWith('DISEASE_') ? normalized.slice('DISEASE_'.length) : normalized
+}
+const sameCode = (a: string, b: string) => normalizeComboClassCode(a) === normalizeComboClassCode(b)
+const poleKeys = (finding: ComboPendingFinding) => [
+  finding.plantProfileId ? `profile:${finding.plantProfileId.toLowerCase()}` : null,
+  finding.mappingCandidateId ? `candidate:${finding.mappingCandidateId.toLowerCase()}` : null,
+].filter((key): key is string => !!key)
+export function comboZoneMemberIssue(zone: Pick<ComboPendingZone, 'suspectedClassCode'>, finding: ComboPendingFinding, otherMembers: ComboPendingFinding[],
+  draft: ComboReviewDraft, geometry: Parameters<typeof zoneCoversPoint>[0] | null | undefined): ComboZoneMemberIssue | null {
+  if (draft.findings[finding.findingId]?.decision !== 'Accept') return 'NotAccepted'
+  if (!sameCode(finding.suspectedClassCode, zone.suspectedClassCode)) return 'ClassMismatch'
+  const taken = new Set(otherMembers.filter(item => item.findingId !== finding.findingId).flatMap(poleKeys))
+  if (poleKeys(finding).some(key => taken.has(key))) return 'DuplicatePole'
+  if (!geometry || !zoneCoversPoint(geometry, finding.longitude, finding.latitude)) return 'Outside'
+  return null
+}
+export const comboZoneMemberIssueLabels: Record<ComboZoneMemberIssue, string> = {
+  NotAccepted: 'phát hiện chưa được chấp nhận', ClassMismatch: 'khác loại bệnh với vùng', DuplicatePole: 'trùng trụ với thành viên khác', Outside: 'nằm ngoài viền',
+}
+
+export function comboBlockerDecision(draft: ComboReviewDraft, blocker: BlockerItem): BlockerDraft | undefined {
+  const finding = draft.findings[blocker.sourceId]
+  return blocker.sourceType === 'FINDING_IDENTITY' && finding?.decision === 'Accept' && finding.reviewedPlantProfileId
+    ? { resolution: 'Corrected', reason: finding.reason }
+    : draft.blockers[blocker.key]
+}
+
+export type ComboBlockerGroup = { key: string; finding?: ComboPendingFinding; items: BlockerItem[] }
+
+export function comboBlockerGroups(batch: ComboPendingBatch, blockers: BlockerItem[]): ComboBlockerGroup[] {
+  const findings = new Map(batch.findings.map(finding => [finding.findingId, finding]))
+  const groups = new Map<string, ComboBlockerGroup>()
+  for (const item of blockers) {
+    const finding = findings.get(item.sourceId)
+    const key = finding ? `finding:${finding.findingId}` : item.key
+    const group = groups.get(key)
+    if (group) group.items.push(item)
+    else groups.set(key, { key, finding, items: [item] })
+  }
+  return [...groups.values()]
+}
+
+export function canExcludeComboGroup(draft: ComboReviewDraft, group: ComboBlockerGroup): group is ComboBlockerGroup & { finding: ComboPendingFinding } {
+  return !!group.finding?.evidenceMediaIds.length && group.items.every(item => comboBlockerDecision(draft, item)?.resolution === 'Unresolved')
+}
+
+export function canAcceptNearBoundaryGroup(draft: ComboReviewDraft, group: ComboBlockerGroup) {
+  return canExcludeComboGroup(draft, group) && !!group.finding.mappingCandidateId && draft.findings[group.finding.findingId]?.decision === 'Accept'
+    && group.items.some(item => ['BOUNDARY_EXCEPTION', 'FINDING_SPATIAL'].includes(item.sourceType) && item.reasonCode === 'NEEDS_REVIEW')
+    && group.items.every(item => ['NEEDS_REVIEW', 'REQUIRES_REVIEW'].includes(item.reasonCode))
+}
+
+export function acceptNearBoundaryGroups(draft: ComboReviewDraft, groups: ComboBlockerGroup[], reason: string): ComboReviewDraft {
+  const note = reason.trim()
+  const eligible = groups.filter(group => canAcceptNearBoundaryGroup(draft, group))
+  if (!note || note.length > 500 || eligible.length === 0) return draft
+  const blockers = { ...draft.blockers }
+  for (const group of eligible) for (const item of group.items) blockers[item.key] = { resolution: 'AcceptedWithJustification', reason: note }
+  return { ...draft, blockers }
+}
+
+export function excludeComboGroups(draft: ComboReviewDraft, groups: ComboBlockerGroup[], reason: string): ComboReviewDraft {
+  const note = reason.trim()
+  const eligible = groups.filter(group => canExcludeComboGroup(draft, group))
+  if (!note || note.length > 500 || eligible.length === 0) return draft
+  const findings = { ...draft.findings }, blockers = { ...draft.blockers }
+  for (const { finding, items } of eligible) {
+    findings[finding.findingId] = { decision: 'Exclude', reason: note }
+    for (const item of items) blockers[item.key] = { resolution: 'Excluded', reason: note }
+  }
+  return { ...draft, findings, blockers }
 }
 
 // Bản nháp mặc định: lấy lại quyết định của lần duyệt trước nếu có; ngược lại chấp nhận mọi phát hiện, duyệt mọi vùng
@@ -59,21 +237,36 @@ export function initialComboReviewDraft(review: ResultReview): ComboReviewDraft 
   const batch = review.comboPendingBatch!
   const previous = review.currentComboReview
   const findings: Record<string, FindingDraft> = {}, zones: Record<string, ZoneDraft> = {}, blockers: Record<string, BlockerDraft> = {}
+  const items = blockerItems(batch)
+  const nearBoundaryIds = new Set([
+    ...batch.boundaryExceptions.filter(item => item.boundaryClassification === 'NEEDS_REVIEW').map(item => item.sourceReferenceId),
+    ...items.filter(item => item.sourceType === 'FINDING_SPATIAL' && item.reasonCode === 'NEEDS_REVIEW').map(item => item.sourceId),
+  ])
+  const targets = !isFrozen(review) && review.orderStatus.toUpperCase() === 'PROCESSING' && review.captureAttemptStatus.toUpperCase() === 'PROCESSING'
+    ? review.comboSnapTargets ?? [] : []
   for (const finding of batch.findings) {
     const old = previous?.findingDecisions.find(item => item.findingId === finding.findingId)
     findings[finding.findingId] = { decision: old?.decision === 'Exclude' ? 'Exclude' : 'Accept', reason: old?.reason ?? '' }
+    if (old?.reviewedPlantProfileId) findings[finding.findingId].reviewedPlantProfileId = old.reviewedPlantProfileId
+    if (!old && (!finding.plantProfileId || !finding.mappingCandidateId || nearBoundaryIds.has(finding.findingId))) {
+      Object.assign(findings[finding.findingId], autoSnapFinding(batch, finding, targets))
+    }
   }
   for (const zone of batch.diseaseZones) {
     const old = previous?.zoneDecisions.find(item => item.sourceProposalId === zone.sourceProposalId)
     zones[zone.sourceProposalId] = {
-      decision: old?.decision === 'Reject' ? 'Reject' : 'Approve',
+      decision: old?.decision === 'Reject' || old?.decision === 'Adjust' ? old.decision : 'Approve',
+      geometry: old?.reviewedGeometry ?? null,
+      findingIds: old?.reviewedFindingIds ?? null,
       guidanceId: old?.selectedGuidanceId ?? (zone.guidanceCandidates.length === 1 ? zone.guidanceCandidates[0].guidanceId : null),
       reason: old?.reason ?? '',
     }
   }
-  for (const blocker of blockerItems(batch)) {
+  for (const blocker of items) {
     const old = previous?.blockerResolutions.find(item => item.sourceType === blocker.sourceType && item.sourceId === blocker.sourceId && item.reasonCode === blocker.reasonCode)
-    blockers[blocker.key] = { resolution: old?.resolution ?? 'Unresolved', reason: old?.reason ?? '' }
+    const snappedIdentity = blocker.sourceType === 'FINDING_IDENTITY' && findings[blocker.sourceId]?.reviewedPlantProfileId
+    blockers[blocker.key] = snappedIdentity ? { resolution: 'Unresolved', reason: '' }
+      : { resolution: old?.resolution ?? 'Unresolved', reason: old?.reason ?? '' }
   }
   return {
     findings, zones, blockers, outcome: 'Approved', reviewReason: '',
@@ -82,51 +275,101 @@ export function initialComboReviewDraft(review: ResultReview): ComboReviewDraft 
 }
 
 const tooLong = (value: string) => value.trim().length > 500
-// Các lỗi người dùng cần sửa trước khi gửi, theo đúng thứ tự BE kiểm tra.
-export function comboReviewProblems(review: ResultReview, draft: ComboReviewDraft): string[] {
+
+// Viền BE sẽ kiểm tra cho một vùng: Duyệt dùng viền đề xuất, Chỉnh dùng viền đã vẽ (nếu có), Từ chối không kiểm tra viền.
+// Bản đồ, phần kiểm tra trước khi gửi và payload dùng chung hàm này để luôn khớp nhau.
+export function comboZoneShape(zone: Pick<ComboPendingZone, 'geometry'>, item: Pick<ZoneDraft, 'decision' | 'geometry'> | undefined): GeoJsonPolygonV3 {
+  return (item?.decision === 'Adjust' ? item.geometry : null) ?? zone.geometry
+}
+// Tên vùng theo thứ tự trong batch, giống danh sách chọn vùng trên bản đồ, để phân biệt các vùng cùng mã bệnh.
+export const comboZoneName = (batch: Pick<ComboPendingBatch, 'diseaseZones'>, zone: Pick<ComboPendingZone, 'sourceProposalId' | 'suspectedClassCode'>) =>
+  `${batch.diseaseZones.findIndex(item => item.sourceProposalId === zone.sourceProposalId) + 1}. ${comboFindingLabel(zone.suspectedClassCode)}`
+
+// blocking: chặn gửi. advisory: chỉ cảnh báo, BE quyết định khi gửi (kiểm tra ranh cục bộ có thể lệch ST_Covers ở sát mép).
+export type ComboReviewProblem = { key: string; message: string; severity: 'blocking' | 'advisory'; sourceProposalId?: string }
+export const blockingComboProblems = (problems: ComboReviewProblem[]) => problems.filter(problem => problem.severity === 'blocking')
+
+// Các mục cần xem trước khi gửi, theo đúng thứ tự BE kiểm tra. Mỗi mục có key ổn định theo ID nguồn và loại lỗi.
+// farmBoundary: ranh vườn của đúng FarmBoundaryVersionId của lô; không có thì bỏ qua kiểm tra tràn ranh (BE vẫn kiểm tra).
+export function comboReviewProblems(review: ResultReview, draft: ComboReviewDraft, farmBoundary?: Parameters<typeof polygonWithin>[1] | null): ComboReviewProblem[] {
   const batch = review.comboPendingBatch
-  if (!batch) return ['Chưa có kết quả phân tích COMBO để duyệt.']
-  const problems: string[] = []
+  if (!batch) return [{ key: 'review:no-batch', message: 'Chưa có kết quả phân tích COMBO để duyệt.', severity: 'blocking' }]
+  const problems: ComboReviewProblem[] = []
+  const block = (key: string, message: string, sourceProposalId?: string) =>
+    problems.push({ key, message, severity: 'blocking', ...(sourceProposalId ? { sourceProposalId } : {}) })
   for (const finding of batch.findings) {
     const item = draft.findings[finding.findingId]
-    if (!item) problems.push(`Chưa quyết định phát hiện ${finding.suspectedClassCode}.`)
-    else if (item.decision === 'Exclude' && !item.reason.trim()) problems.push(`Nhập lý do loại phát hiện ${finding.suspectedClassCode}.`)
-    else if (tooLong(item.reason)) problems.push('Lý do của mỗi phát hiện tối đa 500 ký tự.')
+    const key = (kind: string) => `finding:${finding.findingId}:${kind}`
+    if (!item) block(key('missing'), `Chưa quyết định phát hiện ${finding.suspectedClassCode}.`)
+    else if (item.decision === 'Exclude' && !item.reason.trim()) block(key('exclude-reason'), `Nhập lý do loại phát hiện ${finding.suspectedClassCode}.`)
+    else if (tooLong(item.reason)) block(key('reason-too-long'), 'Lý do của mỗi phát hiện tối đa 500 ký tự.')
+    else if (item.reviewedPlantProfileId) {
+      if (item.decision !== 'Accept' || !canSnapComboFinding(batch, finding) ||
+        !review.comboSnapTargets?.some(target => target.plantProfileId === item.reviewedPlantProfileId)) {
+        block(key('snap-target'), 'Trụ được gắn phải thuộc bản đồ đã xác minh của đơn và phát hiện cần có ảnh, GPS trong ranh giới.')
+      } else if (!item.reason.trim()) block(key('snap-reason'), `Nhập lý do gắn lại trụ cho phát hiện ${finding.suspectedClassCode}.`)
+    }
   }
   for (const zone of batch.diseaseZones) {
-    const item = draft.zones[zone.sourceProposalId]
-    if (!item) { problems.push(`Chưa quyết định vùng ${zone.suspectedClassCode}.`); continue }
-    if (item.decision === 'Reject' && !item.reason.trim()) problems.push(`Nhập lý do từ chối vùng ${zone.suspectedClassCode}.`)
-    if (item.decision === 'Approve' && zone.guidanceCandidates.length > 0 && !zone.guidanceCandidates.some(candidate => candidate.guidanceId === item.guidanceId)) problems.push(`Chọn hướng dẫn xử lý cho vùng ${zone.suspectedClassCode}.`)
-    if (item.decision === 'Approve' && zone.memberships.some(member => draft.findings[member.findingId]?.decision !== 'Accept')) problems.push(`Vùng ${zone.suspectedClassCode} có phát hiện đã bị loại; từ chối vùng hoặc chấp nhận lại các phát hiện trong vùng.`)
-    if (tooLong(item.reason)) problems.push('Lý do của mỗi vùng tối đa 500 ký tự.')
+    const id = zone.sourceProposalId
+    const name = comboZoneName(batch, zone)
+    const key = (kind: string) => `zone:${id}:${kind}`
+    const item = draft.zones[id]
+    if (!item) { block(key('missing'), `Chưa quyết định vùng ${name}.`, id); continue }
+    if (item.decision === 'Reject' && !item.reason.trim()) block(key('reject-reason'), `Nhập lý do từ chối vùng ${name}.`, id)
+    if (item.decision === 'Adjust') {
+      if (!item.reason.trim()) block(key('adjust-reason'), `Nhập lý do chỉnh vùng ${name}.`, id)
+      if (!item.geometry && !item.findingIds && !item.guidanceId) block(key('adjust-changes'), `Chọn viền, thành viên hoặc hướng dẫn khi chỉnh vùng ${name}.`, id)
+    }
+    if (item.decision !== 'Reject') {
+      if (zone.guidanceCandidates.length > 0 && !zone.guidanceCandidates.some(candidate => candidate.guidanceId === item.guidanceId)) block(key('guidance'), `Chọn hướng dẫn xử lý cho vùng ${name}.`, id)
+      const geometry = comboZoneShape(zone, item)
+      if (farmBoundary && !polygonWithin(geometry, farmBoundary)) problems.push({
+        key: key('outside-boundary'), severity: 'advisory', sourceProposalId: id,
+        message: `Viền vùng ${name} có thể vượt ranh vườn. Máy chủ sẽ kiểm tra khi gửi.`,
+      })
+      const members = (item.decision === 'Adjust' ? item.findingIds : null) ?? zone.memberships.map(member => member.findingId)
+      if (members.length === 0 || new Set(members).size !== members.length) block(key('members'), `Chọn ít nhất một phát hiện riêng biệt cho vùng ${name}.`, id)
+      else {
+        const memberFindings = members.map(findingId => batch.findings.find(entry => entry.findingId === findingId))
+        const issues = memberFindings.map((finding, index) => finding
+          ? comboZoneMemberIssue(zone, finding, memberFindings.slice(0, index).filter((entry): entry is ComboPendingFinding => !!entry), draft, geometry) : 'NotAccepted')
+        if (issues.includes('NotAccepted')) block(key('member-not-accepted'), `Vùng ${name} có phát hiện đã bị loại. Chỉnh thành viên vùng hoặc xem lại quyết định của phát hiện.`, id)
+        else if (issues.includes('ClassMismatch')) block(key('member-class'), `Vùng ${name} có phát hiện khác loại bệnh. Bỏ phát hiện đó khỏi vùng.`, id)
+        else if (issues.includes('DuplicatePole')) block(key('member-duplicate-pole'), `Vùng ${name} có hai phát hiện trên cùng một trụ. Chỉ giữ một phát hiện cho mỗi trụ.`, id)
+        // Vùng giữ nguyên viền và thành viên do BE đề xuất thì đã phủ GPS gốc của mọi thành viên.
+        else if (item.decision === 'Adjust' && issues.includes('Outside')) block(key('member-outside'), `Vùng ${name} có thành viên nằm ngoài viền. Chỉnh viền hoặc bỏ thành viên đó.`, id)
+      }
+    }
+    if (tooLong(item.reason)) block(key('reason-too-long'), `Lý do của vùng ${name} tối đa 500 ký tự.`, id)
   }
   const blockers = blockerItems(batch)
   for (const blocker of blockers) {
-    const item = draft.blockers[blocker.key]
-    if (!item) { problems.push(`Chưa xử lý mục chặn ${blocker.reasonCode}.`); continue }
-    if (resolvedStatuses.includes(item.resolution) && !item.reason.trim()) problems.push(`Nhập giải trình cho mục chặn ${blocker.reasonCode}.`)
-    if (item.resolution === 'Excluded' && draft.findings[blocker.sourceId] && draft.findings[blocker.sourceId].decision !== 'Exclude') problems.push(`Mục chặn ${blocker.reasonCode} được loại nên phát hiện liên quan cũng phải bị loại.`)
-    if (tooLong(item.reason)) problems.push('Giải trình mỗi mục chặn tối đa 500 ký tự.')
+    const item = comboBlockerDecision(draft, blocker)
+    const key = (kind: string) => `blocker:${blocker.key}:${kind}`
+    if (!item) { block(key('missing'), `Chưa xử lý mục chặn ${blocker.reasonCode}.`); continue }
+    if (resolvedStatuses.includes(item.resolution) && !item.reason.trim()) block(key('reason'), `Nhập giải trình cho mục chặn ${blocker.reasonCode}.`)
+    if (item.resolution === 'Excluded' && draft.findings[blocker.sourceId] && draft.findings[blocker.sourceId].decision !== 'Exclude') block(key('excluded-finding'), `Mục chặn ${blocker.reasonCode} được loại nên phát hiện liên quan cũng phải bị loại.`)
+    if (tooLong(item.reason)) block(key('reason-too-long'), 'Giải trình mỗi mục chặn tối đa 500 ký tự.')
   }
   if (draft.outcome === 'Approved') {
-    if (blockers.some(blocker => (draft.blockers[blocker.key]?.resolution ?? 'Unresolved') === 'Unresolved')) problems.push('Còn mục chặn chưa xử lý nên chưa duyệt được kết quả.')
+    if (blockers.some(blocker => (comboBlockerDecision(draft, blocker)?.resolution ?? 'Unresolved') === 'Unresolved')) block('review:unresolved-blockers', 'Còn mục chặn chưa xử lý nên chưa duyệt được kết quả.')
     const accepted = batch.findings.filter(finding => draft.findings[finding.findingId]?.decision === 'Accept').length
-    if (accepted === 0 && !draft.confirmNoDiseaseObserved) problems.push('Không còn phát hiện nào được chấp nhận: xác nhận "Không ghi nhận nghi bệnh" trước khi duyệt.')
-    if (accepted === 0 && batch.findings.length > 0 && !draft.negativeEvidence.trim()) problems.push('Nhập bằng chứng cho kết luận không ghi nhận nghi bệnh.')
+    if (accepted === 0 && !draft.confirmNoDiseaseObserved) block('review:confirm-negative', 'Không còn phát hiện nào được chấp nhận: xác nhận "Không ghi nhận nghi bệnh" trước khi duyệt.')
+    if (accepted === 0 && batch.findings.length > 0 && !draft.negativeEvidence.trim()) block('review:negative-evidence', 'Nhập bằng chứng cho kết luận không ghi nhận nghi bệnh.')
   }
-  if (tooLong(draft.negativeEvidence)) problems.push('Bằng chứng kết luận âm tính tối đa 500 ký tự.')
-  if (!draft.reviewReason.trim() || tooLong(draft.reviewReason)) problems.push('Nhập lý do duyệt từ 1 đến 500 ký tự.')
+  if (tooLong(draft.negativeEvidence)) block('review:negative-evidence-too-long', 'Bằng chứng kết luận âm tính tối đa 500 ký tự.')
+  if (!draft.reviewReason.trim() || tooLong(draft.reviewReason)) block('review:reason', 'Nhập lý do duyệt từ 1 đến 500 ký tự.')
   return problems
 }
 
 export function comboReviewBody(review: ResultReview, draft: ComboReviewDraft): Omit<RecordComboReviewBody, 'operationId'> {
-  const problems = comboReviewProblems(review, draft)
-  if (problems.length) throw new Error(problems[0])
+  const problems = blockingComboProblems(comboReviewProblems(review, draft))
+  if (problems.length) throw new Error(problems[0].message)
   const batch = review.comboPendingBatch!
   const text = (value: string) => value.trim() || null
   const blockerResolutions: ComboBlockerResolution[] = blockerItems(batch).map(blocker => {
-    const item = draft.blockers[blocker.key]
+    const item = comboBlockerDecision(draft, blocker)!
     const resolved = resolvedStatuses.includes(item.resolution)
     return { sourceType: blocker.sourceType, sourceId: blocker.sourceId, reasonCode: blocker.reasonCode, resolution: item.resolution, reason: text(item.reason), evidenceMediaIds: resolved ? blockerEvidence(batch, blocker) : [] }
   })
@@ -141,15 +384,21 @@ export function comboReviewBody(review: ResultReview, draft: ComboReviewDraft): 
     reviewReason: draft.reviewReason.trim(),
     findingDecisions: batch.findings.map(finding => {
       const item = draft.findings[finding.findingId]
-      return { findingId: finding.findingId, decision: item.decision, reason: text(item.reason), evidenceMediaIds: item.decision === 'Exclude' ? (finding.evidenceMediaIds.length ? finding.evidenceMediaIds : allBatchEvidence(batch)) : [] }
+      return { findingId: finding.findingId, decision: item.decision, reason: text(item.reason),
+        evidenceMediaIds: item.reviewedPlantProfileId ? finding.evidenceMediaIds
+          : item.decision === 'Exclude' ? (finding.evidenceMediaIds.length ? finding.evidenceMediaIds : allBatchEvidence(batch)) : [],
+        ...(item.reviewedPlantProfileId ? { reviewedPlantProfileId: item.reviewedPlantProfileId } : {}),
+      }
     }),
     zoneDecisions: batch.diseaseZones.map(zone => {
       const item = draft.zones[zone.sourceProposalId]
-      const guidance = item.decision === 'Approve' ? zone.guidanceCandidates.find(candidate => candidate.guidanceId === item.guidanceId) ?? null : null
+      const guidance = item.decision !== 'Reject' ? zone.guidanceCandidates.find(candidate => candidate.guidanceId === item.guidanceId) ?? null : null
       return {
-        sourceProposalId: zone.sourceProposalId, decision: item.decision, reviewedGeometry: null, reviewedFindingIds: null,
+        sourceProposalId: zone.sourceProposalId, decision: item.decision,
+        reviewedGeometry: item.decision === 'Adjust' ? item.geometry ?? null : null,
+        reviewedFindingIds: item.decision === 'Adjust' ? item.findingIds ?? null : null,
         selectedGuidanceId: guidance?.guidanceId ?? null, selectedGuidanceVersionNumber: guidance?.versionNumber ?? null,
-        reason: text(item.reason), evidenceMediaIds: item.decision === 'Reject' ? (zone.evidenceMediaIds.length ? zone.evidenceMediaIds : allBatchEvidence(batch)) : [],
+        reason: text(item.reason), evidenceMediaIds: item.decision !== 'Approve' ? (zone.evidenceMediaIds.length ? zone.evidenceMediaIds : allBatchEvidence(batch)) : [],
       }
     }),
     blockerResolutions,

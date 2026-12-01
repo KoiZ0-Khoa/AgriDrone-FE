@@ -61,8 +61,14 @@ test('Admin V3 uses the commercial-policy API and sends versioned configuration'
     const details = { name: service.name, description: service.description }
     await createServiceAction(token, 'COMBO').run(details)
     await revisionAction(token, service, revision).run({ ...details, ...audit })
-    assert.throws(() => priceAction(token, service, price).run({ ...audit, price: '2.5' }), /số nguyên/)
-    await priceAction(token, service, price).run({ ...audit, price: '2500' })
+    const comboPrice = priceAction(token, service, { ...price, pricePerPole: 1100 })
+    assert.deepEqual(comboPrice.fields.slice(0, 2).map(field => [field.key, field.value]), [['mappingPrice', undefined], ['plantHealthPrice', undefined]])
+    assert.throws(() => comboPrice.run({ ...audit, mappingPrice: '2.5', plantHealthPrice: '800' }), /số nguyên/)
+    assert.throws(() => comboPrice.run({ ...audit, mappingPrice: '1000000000', plantHealthPrice: '1' }), /Tổng đơn giá COMBO/)
+    const configuredCombo = priceAction(token, service, { ...price, mappingPricePerPole: 1700, plantHealthPricePerPole: 800 })
+    assert.deepEqual(configuredCombo.fields.slice(0, 2).map(field => field.value), ['1700', '800'])
+    await comboPrice.run({ ...audit, mappingPrice: '1700', plantHealthPrice: '800' })
+    await priceAction(token, { ...service, id: 'map', code: 'MAP' }).run({ ...audit, price: '1200' })
     const policies = policyActions(token, data)
     await policies.deposit.run({ ...audit, amount: '500000' })
     await policies.claim.run({ ...audit, days: '7', timeZone: 'Asia/Ho_Chi_Minh', excludeNoticeDate: 'true' })
@@ -77,7 +83,8 @@ test('Admin V3 uses the commercial-policy API and sends versioned configuration'
     assert.deepEqual(requests, [
       ['services', { code: 'COMBO', activateImmediately: true, ...details }],
       ['revisions', { surveyServiceId: 'service', mapsPoles: true, screensDisease: true, expectedLatestVersionNumber: 4, ...details, ...notes }],
-      ['prices', { surveyServiceId: 'service', pricePerPole: 2500, currency: 'VND', expectedLatestPriceVersion: 7, ...notes }],
+      ['prices', { surveyServiceId: 'service', pricePerPole: 2500, mappingPricePerPole: 1700, plantHealthPricePerPole: 800, currency: 'VND', expectedLatestPriceVersion: 7, ...notes }],
+      ['prices', { surveyServiceId: 'map', pricePerPole: 1200, currency: 'VND', expectedLatestPriceVersion: 0, ...notes }],
       ['deposit-policies', { amount: 500000, currency: 'VND', expectedLatestVersion: 2, ...notes }],
       ['claim-policies', { calendarWindowDays: 7, timeZoneId: 'Asia/Ho_Chi_Minh', excludeNoticeDate: true, expectedLatestVersion: 3, ...notes }],
       ['cancellation-policies', { refundableBeforeCapture: true, retainDepositAfterCapture: true, allowedFreeNoShowReschedules: 1, operationalPostponementRefundable: false, serviceFailureRefundable: true, expectedLatestVersion: 5, ...notes }],

@@ -16,6 +16,7 @@ import {
 } from '@ant-design/icons'
 import { Avatar, Dropdown, type MenuProps } from 'antd'
 import { Link, NavLink, Outlet, useLocation } from 'react-router-dom'
+import { NotificationBell } from '../features/notifications/NotificationBell'
 import { BrandMark } from '../components/BrandMark'
 import { useAuth } from '../features/auth/AuthContext'
 import { WorkspaceTheme } from '../components/WorkspaceTheme'
@@ -96,10 +97,11 @@ export function SystemAdminLayout() {
     </aside>
     {menuOpen ? <button className="sidebar-backdrop" type="button" aria-label="Đóng menu" onClick={closeMenu} /> : null}
     <div className="app-main-column">
-      <header className="app-topbar"><div className="app-topbar-heading"><SidebarToggle collapsed={collapsed} onToggle={toggleSidebar} controls="system-admin-sidebar" /><strong>{pageTitle(pathname)}</strong></div><div className="topbar-scope"><span>Phạm vi</span><strong>Toàn hệ thống</strong></div></header>
+      <header className="app-topbar"><div className="app-topbar-heading"><SidebarToggle collapsed={collapsed} onToggle={toggleSidebar} controls="system-admin-sidebar" /><strong>{pageTitle(pathname)}</strong></div><div className="topbar-scope"><span>Phạm vi</span><strong>Toàn hệ thống</strong><NotificationBell /></div></header>
       <header className="mobile-header" inert={menuOpen || undefined}>
         <button className="mobile-menu-button" type="button" aria-label="Mở menu" aria-controls="system-admin-sidebar" aria-expanded={menuOpen} onClick={openMenu}><MenuOutlined aria-hidden="true" /></button>
         <Link to="/" aria-label="AgriDrone - Trang chủ" onClick={closeMenu}><BrandMark /></Link>
+        <NotificationBell mobile />
       </header>
       <main className="app-content" id="main-content" inert={menuOpen || undefined}><div className="page-container"><Outlet /></div></main>
     </div>

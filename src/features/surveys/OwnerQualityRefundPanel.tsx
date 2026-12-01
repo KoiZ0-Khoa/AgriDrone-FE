@@ -4,17 +4,19 @@ import { lazy, Suspense, useRef, useState } from 'react'
 import { CommonState } from '../../components/CommonState'
 import { ApiError } from '../../api/client'
 import { mutationNeedsReload, SurveyMutationError } from './SurveyMutationError'
+import { publishedFindingsByProfile } from './PublishedPlantFindings'
 import { getOwnerRefunds, getRefundClaimWindow, getRefundFarmPlants, refundIssueLabels, reportRefund, type ReportRefundBody, type RefundIssue } from './qualityRefundApi'
 import { QualityRefundCaseCard, RefundCaseDetailsView, RefundEvidenceButton } from './QualityRefundCaseCard'
 import type { PublishedSurveyResult } from './ownerSurveyResultApi'
+import type { PublishedMapPreview } from './usePublishedMapPreview'
 import { workflowError } from './workflow'
 
 const RefundPlantMap = lazy(() => import('./RefundPlantMap'))
-type Props = { publishedResult?: PublishedSurveyResult | null; reloadPublication?: () => void; token: string; tenantId: string; order: { surveyOrderId: string; orderNumber: string; farmId: string; farmName: string; currency: string } }
+type Props = { publishedResult?: PublishedSurveyResult | null; preview?: PublishedMapPreview; reloadPublication?: () => void; token: string; tenantId: string; order: { surveyOrderId: string; orderNumber: string; farmId: string; farmName: string; currency: string } }
 type IssueDraft = { issueType?: RefundIssue['issueType']; details?: string }
 type ReportFields = Omit<ReportRefundBody, 'issues'> & { plants: string[]; issues: Record<string, IssueDraft> }
 
-export function OwnerQualityRefundPanel({ token, tenantId, order, publishedResult, reloadPublication }: Props) {
+export function OwnerQualityRefundPanel({ token, tenantId, order, publishedResult, preview, reloadPublication }: Props) {
   const [open, setOpen] = useState(false)
   const queryClient = useQueryClient()
   const orderId = order.surveyOrderId
@@ -47,11 +49,11 @@ export function OwnerQualityRefundPanel({ token, tenantId, order, publishedResul
     {cases.data?.map(item => <QualityRefundCaseCard key={item.id} item={item}
       details={<RefundCaseDetailsView item={item} currency={order.currency} />}
       actions={item.status === 'REFUNDED' && item.transferEvidenceReference ? <RefundEvidenceButton token={token} role="owner" item={item} /> : undefined} />)}
-    {open ? <ReportRefundDialog token={token} tenantId={tenantId} order={order} publishedResult={publishedResult} eligible={eligible} close={() => setOpen(false)} refresh={refresh} /> : null}
+    {open ? <ReportRefundDialog token={token} tenantId={tenantId} order={order} publishedResult={publishedResult} preview={preview} eligible={eligible} close={() => setOpen(false)} refresh={refresh} /> : null}
   </>
 }
 
-function ReportRefundDialog({ token, tenantId, order, publishedResult, eligible, close, refresh }: Props & { eligible: boolean; close: () => void; refresh: () => Promise<void> }) {
+function ReportRefundDialog({ token, tenantId, order, publishedResult, preview, eligible, close, refresh }: Props & { eligible: boolean; close: () => void; refresh: () => Promise<void> }) {
   const { message } = App.useApp()
   const [form] = Form.useForm<ReportFields>()
   const [showMap, setShowMap] = useState(false)
@@ -67,6 +69,7 @@ function ReportRefundDialog({ token, tenantId, order, publishedResult, eligible,
     id: pole.plantProfileId, plantCode: pole.plantCode, zoneId: null, row: pole.row, col: pole.column,
     lat: pole.latitude, lon: pole.longitude, lifecycleStatus: 'ACTIVE',
   })) ?? []
+  const suspectedIds = new Set(publishedFindingsByProfile(publishedResult).keys())
   const mutation = useMutation({
     mutationFn: (values: ReportFields) => {
       const codes = new Map(plantOptions.map(plant => [plant.id, plant.plantCode]))
@@ -110,13 +113,21 @@ function ReportRefundDialog({ token, tenantId, order, publishedResult, eligible,
         extra={publishedResult ? 'Chọn theo mã trụ trong kết quả đã phát hành.' : 'Đối chiếu mã trụ với kết quả đã phát hành của đơn này.'}
         rules={[{ type: 'array', required: true, min: 1, message: 'Chọn ít nhất một trụ.' }]}>
         <Select mode="multiple" loading={plants.isFetching} placeholder="Tìm theo mã trụ hoặc hàng, cột" maxTagCount={4} showSearch={{ optionFilterProp: 'label' }}
-          options={plantOptions.map(plant => ({ value: plant.id, label: plant.row != null && plant.col != null ? `${plant.plantCode} · Hàng ${plant.row}, cột ${plant.col}` : plant.plantCode }))} />
+          options={plantOptions.map(plant => {
+            const grid = plant.row != null && plant.col != null ? ` · Hàng ${plant.row}, cột ${plant.col}` : ''
+            const health = suspectedIds.has(plant.id.toLowerCase()) ? ' · Nghi bệnh' : ''
+            return { value: plant.id, label: `${plant.plantCode}${grid}${health}` }
+          })} />
       </Form.Item>
       {plantOptions.some(plant => plant.lat != null && plant.lon != null) ? <div className="workflow-section">
         <Button onClick={() => setShowMap(value => !value)}>{showMap ? 'Ẩn bản đồ' : 'Chọn trên bản đồ'}</Button>
         {showMap ? <>
           <p className="form-hint">Chọn các trụ có kết quả sai trong đơn {order.orderNumber}.</p>
-          <Suspense fallback={<Spin />}><RefundPlantMap plants={plantOptions} selected={selected} disabled={blocked} toggle={id => form.setFieldValue('plants', selected.includes(id) ? selected.filter(item => item !== id) : [...selected, id])} /></Suspense>
+          <Suspense fallback={<Spin />}>
+            <RefundPlantMap plants={plantOptions} selected={selected} disabled={blocked} suspectedIds={suspectedIds}
+              preview={preview} boundaryGeoJson={publishedResult?.boundaryGeoJson}
+              toggle={id => form.setFieldValue('plants', selected.includes(id) ? selected.filter(item => item !== id) : [...selected, id])} />
+          </Suspense>
         </> : null}
       </div> : null}
       {selected.map(id => <fieldset key={id} className="workflow-section">

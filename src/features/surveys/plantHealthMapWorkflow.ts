@@ -36,15 +36,6 @@ const reviewErrorMessages: Record<string, string> = {
   'ResolveFlagged.NoDetectedLocation': 'Vết lệch không có tọa độ phát hiện nên không thể tạo trụ mới tại đó.',
   'ResolveFlagged.OutsideBoundary': 'Vị trí phát hiện nằm ngoài ranh giới nông trại đã duyệt, không thể tạo trụ mới.',
   'ResolveFlagged.PlantCodeExists': 'Mã trụ này đã tồn tại. Nhập mã khác hoặc để trống cho hệ thống tự sinh.',
-  'MergeZones.MinimumZones': 'Cần chọn ít nhất 2 vùng bệnh để gộp.',
-  'MergeZones.ZoneNotFound': 'Có vùng bệnh không còn tồn tại — hãy tải lại bản đồ.',
-  'MergeZones.InvalidStatus': 'Chỉ gộp được các vùng đang ở trạng thái Đề xuất, chưa duyệt.',
-  'MergeZones.EmptyMembership': 'Các vùng đã chọn không có cây thành viên nào để gộp.',
-  'UpdateZoneBoundary.ZoneNotFound': 'Không tìm thấy vùng bệnh — hãy tải lại bản đồ.',
-  'UpdateZoneBoundary.InvalidStatus': 'Vùng bệnh đã duyệt hoặc đã gộp nên không thể chỉnh viền nữa.',
-  'UpdateZoneMemberships.ZoneNotFound': 'Không tìm thấy vùng bệnh — hãy tải lại bản đồ.',
-  'UpdateZoneMemberships.InvalidStatus': 'Vùng bệnh đã duyệt hoặc đã gộp nên không thể sửa thành viên nữa.',
-  'UpdateZoneMemberships.PlantNotFound': 'Có trụ cây không còn hoạt động trong nông trại này.',
 }
 export function plantHealthReviewError(error: unknown) {
   if (error instanceof ApiError) {
@@ -55,9 +46,9 @@ export function plantHealthReviewError(error: unknown) {
   return plantHealthMapError(error)
 }
 
-// A3 — vết lệch tọa độ (observation PENDING: lệch > 2.5 m, chưa gắn trụ). Chỉ hiển thị; xử lý nằm ở trang kiểm duyệt đơn (B5 "Sửa").
+// A3 — vết lệch tọa độ từ danh sách observation PENDING của nông trại.
 export type FlaggedMarker = {
-  id: string; lat: number | null; lon: number | null; distance: number | null; confidence: number | null
+  id: string; missionId: string; lat: number | null; lon: number | null; distance: number | null; confidence: number | null
   className: string | null; cropImageUrl: string | null; imageName: string | null
   suggested: { id: string; plantCode: string; lat: number; lon: number } | null
 }
@@ -67,7 +58,7 @@ export function flaggedMarkers(items: FlaggedObservation[], plants: { id: string
     const params = parseMatchingParameters(item.matchingParametersJson)
     const plant = item.suggestedPlantId ? byId.get(item.suggestedPlantId.toLowerCase()) ?? null : null
     return {
-      id: item.observationId, lat: item.detectedLat, lon: item.detectedLon, distance: item.gpsDistanceMeters, confidence: item.detectionConfidence,
+      id: item.observationId, missionId: item.missionId, lat: item.detectedLat, lon: item.detectedLon, distance: item.gpsDistanceMeters, confidence: item.detectionConfidence,
       className: params?.className ?? null, cropImageUrl: item.cropImageUrl ?? null, imageName: params?.imageName ?? null,
       suggested: plant ? { id: plant.id, plantCode: plant.plantCode, lat: plant.lat, lon: plant.lon } : null,
     }

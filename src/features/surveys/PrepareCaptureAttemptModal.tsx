@@ -1,11 +1,10 @@
 import { useMutation, useQuery } from '@tanstack/react-query'
 import { Alert, Modal, Select } from 'antd'
 import { useRef, useState } from 'react'
-import { getAvailableDrones } from '../missions/missionApi'
 import { ownerGuid } from './ownerOrderWorkflow'
 import { mutationNeedsReload, SurveyMutationError } from './SurveyMutationError'
-import { prepareCaptureAttempt } from './v3Api'
-import { droneSupportsService, v3OperationFor, v3ServiceKind, type V3Operation } from './v3Workflow'
+import { getV3CaptureDrones, prepareCaptureAttempt } from './v3Api'
+import { v3OperationFor, type V3Operation } from './v3Workflow'
 import type { AssignedOrder } from './orderTypes'
 import type { PrepareCaptureAttemptResult } from './v3Types'
 import { appointmentScheduleLabel, workflowError } from './workflow'
@@ -21,17 +20,19 @@ export function PrepareCaptureAttemptModal({ token, order, captureWindow, close,
   const [droneId, setDroneId] = useState<string>()
   const submitting = useRef(false)
   const operation = useRef<V3Operation | null>(null)
-  const kind = v3ServiceKind(order.surveyServiceCode)
   const window = snapshot.window
   const stale = !captureWindow || snapshot.orderVersion !== order.orderVersion || snapshot.appointmentId !== order.currentAppointmentId ||
     window?.startAt !== captureWindow.startAt || window?.endAt !== captureWindow.endAt
   const drones = useQuery({
-    queryKey: ['capture-preparation-drones', order.surveyOrderId, order.farmId, snapshot.appointmentId, window?.startAt, window?.endAt, kind],
+    queryKey: ['capture-preparation-drones', order.surveyOrderId, order.farmId, snapshot.appointmentId, window?.startAt, window?.endAt],
     enabled: !stale && window !== null,
     refetchOnMount: 'always',
     queryFn: async ({ signal }) => {
-      const items = await getAvailableDrones(token, order.farmId, window!.startAt, window!.endAt, 'BaselineMapping', signal)
-      return items.filter(drone => droneSupportsService(drone.specifications?.capabilities, kind))
+      // API theo đơn: Manager chỉ được giao đơn (không quản lý farm) vẫn đọc được; BE đã lọc drone theo dịch vụ của đơn.
+      const result = await getV3CaptureDrones(token, order.surveyOrderId, undefined, signal)
+      if (result.surveyOrderId.toLowerCase() !== order.surveyOrderId.toLowerCase() || result.farmId.toLowerCase() !== order.farmId.toLowerCase())
+        throw new Error('Danh sách drone không khớp đơn khảo sát.')
+      return result.drones
     },
   })
 

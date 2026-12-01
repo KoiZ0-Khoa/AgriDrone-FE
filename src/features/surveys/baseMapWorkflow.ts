@@ -60,3 +60,33 @@ export function canPublishDraft(draft: BaseMapDraft, validation: MappingValidati
   return editableDraft(draft) && draft.pendingCount === 0 && !!validation && validation.isValid && validation.pendingCount === 0 && validation.confirmedPublishablePoleCount > 0 &&
     validation.totalCandidates === draft.totalCandidates && !validation.issues.some(issue => stateToken(issue.severity) === 'ERROR') && validatedFingerprint === draftFingerprint(draft)
 }
+
+// Bản đồ Version 2+ (follow-up): BE gợi ý cây cũ cho từng điểm. FE chia ba nhóm để người duyệt không phải gõ mã cây.
+export const DEFAULT_MATCH_THRESHOLD_M = 1.5
+export function matchThresholdM(draft: Pick<BaseMapDraft, 'matchingDistanceThresholdM'>) {
+  const value = draft.matchingDistanceThresholdM
+  return typeof value === 'number' && Number.isFinite(value) && value > 0 ? value : DEFAULT_MATCH_THRESHOLD_M
+}
+export const isFollowUpDraft = (draft: Pick<BaseMapDraft, 'versionNumber' | 'candidates'>) =>
+  draft.versionNumber > 1 || draft.candidates.some(candidate => candidate.suggestedPlantCode != null)
+export type SuggestionGroup = 'match' | 'new' | 'check'
+export const suggestionGroupLabels: Record<SuggestionGroup, string> = { match: 'Ghép cây hiện có (khuyến nghị)', new: 'Cây mới phát sinh', check: 'Cần kiểm tra' }
+// match: có cây gợi ý và lệch trong ngưỡng. new: không có cây cũ tương ứng. check: còn lại, kể cả có cây gợi ý nhưng chưa biết độ lệch.
+export function suggestionGroup(candidate: Pick<MappingCandidate, 'proposedMatchedPlantId' | 'suggestedDistanceM'>, thresholdM: number): SuggestionGroup {
+  if (!candidate.proposedMatchedPlantId) return 'new'
+  const distance = candidate.suggestedDistanceM
+  return typeof distance === 'number' && Number.isFinite(distance) && distance <= thresholdM ? 'match' : 'check'
+}
+// Quyết định gợi ý sẵn cho điểm chưa duyệt; nhóm cần kiểm tra để người duyệt tự chọn.
+export function suggestedReview(candidate: MappingCandidate, thresholdM: number): Pick<ReviewValues, 'decision' | 'plantId'> | null {
+  const group = suggestionGroup(candidate, thresholdM)
+  if (group === 'match') return { decision: 'MatchExisting', plantId: candidate.proposedMatchedPlantId }
+  if (group === 'new') return { decision: 'CreateNew', plantId: null }
+  return null
+}
+export const pendingIdsInGroup = (draft: BaseMapDraft, group: SuggestionGroup) => draft.candidates
+  .filter(candidate => stateToken(candidate.reviewDecision) === 'PENDING' && suggestionGroup(candidate, matchThresholdM(draft)) === group)
+  .map(candidate => candidate.candidateId)
+export const suggestionText = (candidate: Pick<MappingCandidate, 'suggestedPlantCode' | 'suggestedDistanceM'>) => candidate.suggestedPlantCode
+  ? `${candidate.suggestedPlantCode}${typeof candidate.suggestedDistanceM === 'number' ? ` · lệch ${candidate.suggestedDistanceM.toLocaleString('vi-VN', { maximumFractionDigits: 2 })} m` : ''}`
+  : null

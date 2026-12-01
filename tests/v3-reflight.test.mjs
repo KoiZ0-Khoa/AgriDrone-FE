@@ -49,6 +49,24 @@ test('reflight body uses the observed Order and parent versions and trims the te
   assert.deepEqual(body, { droneId: 'drone-2', scheduledDate: '2099-03-04', expectedOrderVersion: 31, expectedParentAttemptVersion: 11, reason: 'Ảnh mờ do gió mạnh', technicalQualityEvidence: 'LOG-778' })
 })
 
+test('reflight and drone availability use the same one-minute buffer before midnight in Vietnam', () => {
+  const day = '2099-03-04'
+  const lastValid = Date.parse('2099-03-04T16:58:59Z')
+  const cutoff = Date.parse('2099-03-04T16:59:00Z')
+  const attempts = [attempt(1, 'FLIGHT_FAILED')]
+
+  assert.deepEqual(workflow.captureScheduleWindowForDate(day, lastValid), {
+    startAt: '2099-03-04T16:59:59.000Z', endAt: '2099-03-04T17:00:00.000Z',
+  })
+  assert.equal(workflow.qualityReflightBody(order, scope, attempts, values, lastValid).body.scheduledDate, day)
+  assert.equal(workflow.captureScheduleWindowForDate(day, cutoff), null)
+  assert.throws(() => workflow.qualityReflightBody(order, scope, attempts, values, cutoff), /hôm nay/)
+
+  assert.deepEqual(workflow.captureScheduleWindowForDate('2099-03-05', Date.parse('2099-03-04T16:59:45Z')), {
+    startAt: '2099-03-04T17:00:00.000Z', endAt: '2099-03-05T17:00:00.000Z',
+  })
+})
+
 test('reflight body refuses stale contexts, missing drone, past dates and invalid text', () => {
   const now = Date.parse('2099-03-01T00:00:00Z')
   const failed = [attempt(1, 'FLIGHT_FAILED')]
@@ -59,6 +77,21 @@ test('reflight body refuses stale contexts, missing drone, past dates and invali
   for (const scheduledDate of ['', '2099-02-30', 'tomorrow']) assert.throws(() => workflow.qualityReflightBody(order, scope, failed, { ...values, scheduledDate }, now), /hợp lệ/)
   assert.throws(() => workflow.qualityReflightBody(order, scope, failed, { ...values, scheduledDate: '2099-02-28' }, now), /hôm nay/)
   for (const changes of [{ reason: '  ' }, { reason: 'r'.repeat(501) }, { technicalQualityEvidence: '' }, { technicalQualityEvidence: 'e'.repeat(501) }]) assert.throws(() => workflow.qualityReflightBody(order, scope, failed, { ...values, ...changes }, now))
+})
+
+test('post-flight quality rejection posts reason, evidence and versions to the current attempt', async () => {
+  const body = { expectedOrderVersion: 31, expectedAttemptVersion: 11, reason: 'Ảnh mờ', technicalQualityEvidence: 'Ảnh IMG_001', operationId: 'op', payloadFingerprint: 'f'.repeat(64) }
+  const result = { success: true, attemptId: 'a/1', status: 'ReflightRequired', version: 12, orderVersion: 32 }
+  globalThis.fetch = async (url, options) => {
+    assert.equal(url, 'http://test.local/api/v3/system-manager/survey-orders/o%2F1/capture-attempts/a%2F1/reject-quality')
+    assert.equal(options.method, 'POST')
+    assert.equal(options.headers.Authorization, 'Bearer manager')
+    assert.deepEqual(JSON.parse(options.body), body)
+    return Response.json(result)
+  }
+  assert.deepEqual(await v3Api.rejectCaptureQuality('manager', 'o/1', 'a/1', body), result)
+  globalThis.fetch = async () => Response.json({ title: 'REJECT_QUALITY_VERSION_CONFLICT', status: 409 }, { status: 409 })
+  await assert.rejects(v3Api.rejectCaptureQuality('manager', 'o/1', 'a/1', body), error => error.status === 409 && error.code === 'REJECT_QUALITY_VERSION_CONFLICT')
 })
 
 test('reflight API posts to the parent attempt route and reads coordinator errors from the title', async () => {
@@ -77,6 +110,38 @@ test('reflight API posts to the parent attempt route and reads coordinator error
     globalThis.fetch = async () => Response.json({ title: code, detail: 'English detail', status: 409 }, { status: 409 })
     await assert.rejects(v3Api.createQualityReflight('manager', 'o/1', 'a/1', body), error => error.code === code && pattern.test(surveyWorkflow.workflowError(error)))
   }
+})
+
+test('disease capture sends one Vietnam-time scheduledDate and the new BE routes', async () => {
+  // 2099-03-01 18:00 giờ Việt Nam.
+  const now = Date.parse('2099-03-01T11:00:00Z')
+  assert.equal(workflow.diseaseCaptureDateError('2099-03-01', now), undefined)
+  assert.equal(workflow.diseaseCaptureDateError('2099-03-05', now), undefined)
+  assert.equal(workflow.diseaseCaptureDateError(undefined, now), undefined)
+  assert.match(workflow.diseaseCaptureDateError('2099-02-28', now), /từ hôm nay \(2099-03-01\)/)
+  assert.match(workflow.diseaseCaptureDateError('2099-02-30', now), /không hợp lệ/)
+  assert.match(workflow.diseaseCaptureDateError('01/03/2099', now), /không hợp lệ/)
+  // 23:59:30 giờ Việt Nam: không còn đủ thời gian trong ngày.
+  assert.match(workflow.diseaseCaptureDateError('2099-03-01', Date.parse('2099-03-01T16:59:30Z')), /từ hôm nay/)
+
+  const root = '/api/v3/system-manager/survey-orders/o%2F1'
+  const schedule = { droneId: 'drone-2', expectedOrderVersion: 31, scheduledDate: '2099-03-01' }
+  const result = { success: true, attemptId: 'a2', attemptIndex: 2, missionId: 'm2', status: 'Planned', version: 1 }
+  const calls = []
+  globalThis.fetch = async (input, options) => {
+    const url = new URL(input)
+    assert.equal(options.headers.Authorization, 'Bearer manager')
+    calls.push([options.method ?? 'GET', url.pathname, options.body ? JSON.parse(options.body) : Object.fromEntries(url.searchParams)])
+    return Response.json(options.method ? result : { drones: [] }, { status: options.method === 'POST' ? 201 : 200 })
+  }
+  await v3Api.getV3DiseaseCaptureDrones('manager', 'o/1', '2099-03-01')
+  assert.deepEqual(await v3Api.scheduleDiseaseCapture('manager', 'o/1', { ...schedule, operationId: 'op' }), result)
+  assert.deepEqual(await v3Api.rescheduleDiseaseCapture('manager', 'o/1', 'a/2', schedule), result)
+  assert.deepEqual(calls, [
+    ['GET', root + '/drones/available', { scheduledDate: '2099-03-01' }],
+    ['POST', root + '/disease-capture-attempts', { ...schedule, operationId: 'op' }],
+    ['PUT', root + '/disease-capture-attempts/a%2F2/appointment', schedule],
+  ])
 })
 
 test('every BE capture attempt action has a Vietnamese history label', () => {

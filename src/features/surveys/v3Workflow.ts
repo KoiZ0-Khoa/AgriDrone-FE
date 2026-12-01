@@ -66,6 +66,12 @@ export function v3ServiceKind(serviceCode: string | null | undefined): V3Service
 }
 export const v3ServiceLabels: Record<V3ServiceKind, string> = { MAP: 'Bản đồ và đếm trụ', COMBO: 'Bản đồ và sàng lọc bệnh' }
 export const screensDisease = (kind: V3ServiceKind | null) => kind === 'COMBO'
+// Chọn Manager khi Admin duyệt yêu cầu: farm mới bắt buộc (thành Manager chính); đơn V3 trên farm đã có được chọn riêng cho đơn
+// (bỏ trống = Manager chính hiện tại); đơn cũ trên farm đã có không cho chọn (BE từ chối Manager khác Manager chính).
+export function approvalManagerMode(requestKind: string, serviceCode: string | null | undefined): 'required' | 'optional' | 'none' {
+  if (requestKind !== 'EXISTING_FARM_SURVEY') return 'required'
+  return v3ServiceKind(serviceCode) ? 'optional' : 'none'
+}
 
 // G6 — lịch sử chuyến bay. Tên thao tác là hằng số CaptureAttemptAction của BE (PascalCase).
 export const captureAttemptActionLabels: Record<string, string> = {
@@ -78,6 +84,7 @@ export const captureAttemptActionLabels: Record<string, string> = {
   RecordFlightFailed: 'Báo lỗi chuyến bay',
   MarkUploaded: 'Chốt bộ dữ liệu',
   ReopenUpload: 'Mở lại bộ dữ liệu đầu vào',
+  ReopenApprovedUpload: 'Mở lại upload để thay bộ dữ liệu đã duyệt',
   StartProcessing: 'Bắt đầu xử lý',
   AcceptProcessing: 'Chấp nhận kết quả',
   RequireReflight: 'Yêu cầu bay lại',
@@ -93,6 +100,11 @@ export function reflightParentAttempt(attempts: readonly V3CaptureAttempt[]): V3
 }
 export const canCreateQualityReflight = (orderStatus: string, attempts: readonly V3CaptureAttempt[]) =>
   orderStatus === 'AWAITING_REFLIGHT_DECISION' && reflightParentAttempt(attempts) !== null
+
+export function canRejectCaptureQuality(orderStatus: string, attemptStatus: CaptureAttemptStatus) {
+  return ['AWAITING_CAPTURE_UPLOAD', 'AWAITING_INPUT_REVIEW', 'AWAITING_PROCESSING', 'PROCESSING'].includes(orderStatus) &&
+    ['AWAITING_UPLOAD', 'UPLOADED', 'PROCESSING'].includes(attemptStatus)
+}
 
 // Drone cho lần bay lại phải có đủ khả năng của dịch vụ đã chốt (coordinator kiểm MapsPoles → BASELINE_MAPPING,
 // ScreensDisease → PLANT_HEALTH). MAP cần bản đồ; COMBO cần cả bản đồ lẫn sàng lọc bệnh.
@@ -120,6 +132,10 @@ export const v3ErrorMessages: Record<string, string> = {
   COMMERCIAL_SNAPSHOT_MISSING: 'Đơn thiếu thông tin giá và chính sách đã chốt lúc duyệt. Liên hệ quản trị hệ thống.',
   ACTIVE_ATTEMPT_EXISTS: 'Đơn đang có một lần bay chưa kết thúc. Tải lại để tiếp tục lần bay đó.',
   ORDER_NOT_READY: 'Đơn chưa ở bước cho phép thao tác này. Tải lại để kiểm tra trạng thái.',
+  DISEASE_CAPTURE_NOT_SUPPORTED: 'Chỉ đơn COMBO có thể tạo chuyến bay bệnh riêng.',
+  DISEASE_CAPTURE_MAP_REQUIRED: 'Cần duyệt nội bộ bản đồ và xác minh số trụ của chuyến bay map trước.',
+  DISEASE_CAPTURE_SOURCE_INVALID: 'Máy chủ chưa xác nhận được chuyến bay map của đơn. Tải lại đơn để kiểm tra.',
+  DISEASE_RESULT_ALREADY_EXISTS: 'Đơn đã có kết quả nhận diện bệnh. Mở bước duyệt kết quả để tiếp tục.',
   DRONE_REQUIRED: 'Chọn drone cho lần bay.',
   DRONE_NOT_READY: 'Drone đã chọn không hoạt động được trong khung giờ hẹn (đang bảo trì, hết hạn đăng ký hoặc trùng lịch). Chọn drone khác.',
   DRONE_CAPABILITY_MISMATCH: 'Drone đã chọn không đủ khả năng cho dịch vụ của đơn (bản đồ hoặc sàng lọc bệnh). Chọn drone khác.',
@@ -145,6 +161,7 @@ export const v3ErrorMessages: Record<string, string> = {
   CAPTURE_TELEMETRY_NOT_FROZEN: 'Bộ dữ liệu đang chờ duyệt chưa có telemetry hợp lệ. Mở lại, nhập telemetry và chốt lại.',
   CAPTURE_PROCESSING_JOB_MISMATCH: 'Mã xử lý không khớp với bộ dữ liệu đã chốt. Tải lại để kiểm tra.',
   CAPTURE_MANIFEST_REOPEN_CONFLICT: 'Không thể mở lại bộ dữ liệu. Tải lại để kiểm tra trạng thái.',
+  CAPTURE_DISEASE_RESULT_ALREADY_SENT: 'Kết quả nhận diện đã được gửi kiểm duyệt. Chuyến bay này không thể mở lại để thay bộ dữ liệu.',
   CAPTURE_MISSION_STATE_CONFLICT: 'Trạng thái nhiệm vụ không cho phép thao tác này. Tải lại để kiểm tra.',
   'CaptureBoundary.OrthophotoUnavailable': 'Chưa xác nhận được ảnh trực giao hiện hành hoặc lần bay đã có bản đồ nháp. Tải lại nhiệm vụ để kiểm tra.',
   CAPTURE_APPROVAL_NOT_CURRENT: 'Máy chủ chưa xác nhận bản duyệt đầu vào hiện hành của lần bay này.',
@@ -191,6 +208,9 @@ export const v3ErrorMessages: Record<string, string> = {
   'CountSnapshot.FingerprintMismatch': 'Số trụ đã được cập nhật. Tải lại dữ liệu duyệt trước khi chốt.',
   'ComboBatch.Stale': 'Kết quả phân tích COMBO đã có bản mới. Tải lại để duyệt bản mới.',
   'ComboBatch.FingerprintMismatch': 'Kết quả phân tích COMBO đã thay đổi. Tải lại để duyệt bản mới.',
+  'DetectDiseases.FrozenFilesMissing': 'Bộ dữ liệu đã duyệt của chuyến bay bệnh chưa có ảnh gốc để phân tích.',
+  'DetectDiseases.ComboPolicyRequired': 'Máy chủ chưa có cấu hình model nhận diện bệnh cho COMBO.',
+  'DetectDiseases.IncompleteImageCoverage': 'Chưa phân tích đủ ảnh gốc của chuyến bay. Kiểm tra kết quả xử lý ảnh trên máy chủ.',
   'ComboBatch.NotFound': 'Chưa có kết quả phân tích COMBO để duyệt.',
   'ComboReview.Stale': 'Lần duyệt trước đã thay đổi. Tải lại dữ liệu duyệt.',
   'ComboReview.ExpectedPreviousMismatch': 'Đã có lần duyệt mới hơn. Tải lại dữ liệu duyệt.',
@@ -199,6 +219,9 @@ export const v3ErrorMessages: Record<string, string> = {
   'ComboReview.IncompleteBlockers': 'Cần xử lý tất cả mục chặn.',
   'ComboReview.UnresolvedBlockers': 'Còn mục chặn chưa xử lý nên chưa duyệt được kết quả.',
   'ComboReview.ExclusionReasonRequired': 'Nhập lý do cho mỗi phát hiện bị loại.',
+  'ComboReview.SnapTargetInvalid': 'Chọn trụ đã xác minh thuộc bản đồ của đơn này.',
+  'ComboReview.SnapEvidenceRequired': 'Nhập lý do và dùng ảnh minh chứng của chính phát hiện cần gắn trụ.',
+  'ComboReview.SnapCountSnapshotMismatch': 'Danh sách trụ đã xác minh vừa thay đổi. Tải lại để chọn trụ.',
   'ComboReview.ZoneReasonRequired': 'Nhập lý do cho mỗi vùng bị từ chối.',
   'ComboReview.BlockerReasonRequired': 'Nhập giải trình cho mỗi mục chặn đã xử lý.',
   'ComboReview.EvidenceRequired': 'Thiếu ảnh bằng chứng cho quyết định loại / từ chối / xử lý mục chặn.',

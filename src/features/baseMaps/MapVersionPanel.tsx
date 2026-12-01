@@ -1,17 +1,21 @@
 import { ArrowLeftOutlined, ReloadOutlined } from '@ant-design/icons'
 import { useQuery } from '@tanstack/react-query'
-import { Button, Space, Table, Tag } from 'antd'
+import { Alert, Button, Space, Table, Tag } from 'antd'
 import { useState } from 'react'
 import { Link } from 'react-router-dom'
 import { CommonState } from '../../components/CommonState'
 import { readableCode } from '../../components/RecordReference'
-import { getOrthophotoStatus } from '../missions/missionApi'
+import { useAuth } from '../auth/AuthContext'
+import { getPublishedSurveyHistory, getPublishedSurveyResult } from '../surveys/ownerSurveyResultApi'
+import { OwnerPlantMapLayout, PublishedFindingEvidenceDialog, publishedFindingsByProfile, type PublishedPlantEvidence } from '../surveys/PublishedPlantFindings'
 import { dateTime } from '../surveys/workflow'
 import { getMapVersion } from './api'
+import { BaseMapViewer } from './BaseMapViewer'
 import { EditableBaseMapViewer } from './EditableBaseMapViewer'
 import { MapReadError } from './MapReadError'
 import { PlantLifecycleDialog } from './PlantLifecycleDialog'
 import type { ManualMapChange, MapPlant, MapVersionDetail } from './types'
+import { useBaseMapOrthophoto } from './useBaseMapOrthophoto'
 import { changeLabel, formatGridMeters, isReleasedMap, lifecycleLabel, mapState, mapStatusLabel } from './workflow'
 
 export function MapVersionPanel({ token, scopeKey, farmId, farmName, versionId, path, manager }: { token: string; scopeKey: string; farmId: string; farmName: string; versionId: string; path: string; manager: boolean }) {
@@ -24,15 +28,62 @@ export function MapVersionPanel({ token, scopeKey, farmId, farmName, versionId, 
 }
 
 function MapDetail({ token, scopeKey, map, farmName, manager, refresh, refreshing }: { token: string; scopeKey: string; map: MapVersionDetail; farmName: string; manager: boolean; refresh: () => void; refreshing: boolean }) {
+  const { session } = useAuth()
   const [plant, setPlant] = useState<MapPlant | null>(null)
+  const [selectedPlantId, setSelectedPlantId] = useState<string>()
+  const [evidence, setEvidence] = useState<PublishedPlantEvidence>()
   // This read endpoint signs existing media. It does not start map reconstruction.
-  const image = useQuery({ queryKey: ['base-map-orthophoto', scopeKey, map.farmId, map.sourceMissionId], queryFn: ({ signal }) => getOrthophotoStatus(token, map.farmId, map.sourceMissionId!, signal), enabled: manager && !!map.sourceMissionId, retry: false })
-  const shownMap = image.data?.status === 'COMPLETED' && image.data.previewUrl ? { ...map, previewUrl: image.data.previewUrl, bounds: image.data.bounds ?? map.bounds } : map
+  const { shownMap, image } = useBaseMapOrthophoto(token, scopeKey, map, manager)
+  const tenantId = session?.role === 'OWNER' ? session.tenant?.id : undefined
+  const canReadPublication = !!tenantId && !!map.sourceSurveyOrderId
+  const history = useQuery({
+    queryKey: ['owner-published-history', tenantId, map.farmId],
+    queryFn: ({ signal }) => getPublishedSurveyHistory(token, map.farmId, signal),
+    enabled: canReadPublication,
+    retry: false,
+  })
+  const combo = history.isError ? undefined : history.data?.find(item =>
+    item.serviceCode === 'COMBO' && item.orderId === map.sourceSurveyOrderId && item.mapVersionId === map.versionId)
+  const publication = useQuery({
+    queryKey: ['owner-published-result', tenantId, combo?.orderId],
+    queryFn: ({ signal }) => getPublishedSurveyResult(token, combo!.orderId, signal),
+    enabled: canReadPublication && !!combo,
+    retry: false,
+  })
+  const result = publication.isError ? null : publication.data
+  const matchesMap = result?.summary.mapVersionId === map.versionId && result.summary.farmId === map.farmId
+  const findingsByProfile = publishedFindingsByProfile(matchesMap ? result : null)
+  const findingsForPlant = (item: MapPlant) => findingsByProfile.get(item.plantProfileId?.toLowerCase() ?? '') ?? []
+  const selectedPlant = map.plants.find(item => item.plantId === selectedPlantId)
+  const plantOptions = tenantId ? map.plants.map(item => {
+    const grid = `Hàng ${item.row}, cột ${item.col}`
+    const code = readableCode(item.plantCode)
+    return { id: item.plantId, label: code ? `${code} · ${grid}` : grid, suspected: findingsForPlant(item).length > 0 }
+  }) : []
+  const displayedMap = shownMap ?? map
+
+  function reload() {
+    refresh()
+    if (manager && map.sourceMissionId) void image.refetch()
+    if (canReadPublication) void history.refetch()
+    if (canReadPublication && combo) void publication.refetch()
+  }
+
   return <>
-    <section className="resource-page-heading"><div><span className="page-kicker">{farmName}</span><h1>Bản đồ phiên bản {map.versionNumber}</h1><p>{mapStatusLabel(map.status)}{map.publishedAt ? ` · ${dateTime(map.publishedAt)}` : ''}</p></div><Space wrap>{manager && mapState(map.status) === 'DRAFT' ? <Link className="workflow-detail-link" to={`/manager/farms/${encodeURIComponent(map.farmId)}/base-map-drafts/${encodeURIComponent(map.versionId)}`}>Duyệt bản đồ nháp →</Link> : null}<Button icon={<ReloadOutlined />} loading={refreshing || image.isFetching} onClick={() => { refresh(); if (manager && map.sourceMissionId) void image.refetch() }}>Tải lại</Button></Space></section>
+    <section className="resource-page-heading"><div><span className="page-kicker">{farmName}</span><h1>Bản đồ phiên bản {map.versionNumber}</h1><p>{mapStatusLabel(map.status)}{map.publishedAt ? ` · ${dateTime(map.publishedAt)}` : ''}</p></div><Space wrap>{manager && mapState(map.status) === 'DRAFT' ? <Link className="workflow-detail-link" to={`/manager/farms/${encodeURIComponent(map.farmId)}/base-map-drafts/${encodeURIComponent(map.versionId)}`}>Duyệt bản đồ nháp →</Link> : null}<Button icon={<ReloadOutlined />} loading={refreshing || image.isFetching || history.isFetching || publication.isFetching} onClick={reload}>Tải lại</Button></Space></section>
     <div className="mapping-summary"><div><span>Số trụ</span><strong>{map.totalPoles}</strong></div><div><span>Khoảng cách hàng</span><strong>{formatGridMeters(map.rowSpacingM)}</strong></div><div><span>Khoảng cách trụ</span><strong>{formatGridMeters(map.plantSpacingM)}</strong></div><div><span>Chỉnh sửa thực địa</span><strong>{map.manualChanges?.length ?? 0}</strong></div></div>
-    <section className="resource-panel"><EditableBaseMapViewer token={token} scopeKey={scopeKey} map={shownMap} canEdit={manager && ['PUBLISHED', 'DRAFT'].includes(mapState(map.status))} disabled={refreshing} selectPlant={setPlant} /></section>
-    <section className="resource-panel workflow-section"><div className="resource-panel-heading"><div><strong>Trụ trên bản đồ</strong><span>Bấm vào trụ để xem lịch sử vòng đời.</span></div></div><Table<MapPlant> rowKey="plantId" dataSource={map.plants} pagination={{ pageSize: 20, showSizeChanger: false }} scroll={{ x: 700 }} locale={{ emptyText: 'Phiên bản này chưa có trụ.' }} columns={[
+    <section className="resource-panel">
+      {canReadPublication && (history.isError || publication.isError) ? <Alert className="workflow-notice" showIcon type="warning" title="Chưa tải được kết quả sàng lọc. Bấm Tải lại để thử lại." /> : null}
+      {manager ? <EditableBaseMapViewer token={token} scopeKey={scopeKey} map={displayedMap} canEdit={['PUBLISHED', 'DRAFT'].includes(mapState(map.status))} disabled={refreshing} selectPlant={setPlant} />
+        : tenantId ? <OwnerPlantMapLayout plants={plantOptions} selectedId={selectedPlantId} onSelect={setSelectedPlantId}
+          findings={selectedPlant ? findingsForPlant(selectedPlant) : []} onViewEvidence={setEvidence}
+          onViewHistory={selectedPlant ? () => setPlant(selectedPlant) : undefined}>
+          <BaseMapViewer key={`${map.versionId}:${map.previewUrl}`} map={map}
+            ownerSelection={{ selectedId: selectedPlantId, onSelect: setSelectedPlantId, isSuspected: item => findingsForPlant(item).length > 0 }} />
+        </OwnerPlantMapLayout>
+          : <BaseMapViewer key={`${map.versionId}:${map.previewUrl}`} map={map} selectPlant={setPlant} />}
+    </section>
+    <section className="resource-panel workflow-section"><div className="resource-panel-heading"><strong>Trụ trên bản đồ</strong></div><Table<MapPlant> rowKey="plantId" dataSource={map.plants} pagination={{ pageSize: 20, showSizeChanger: false }} scroll={{ x: 700 }} locale={{ emptyText: 'Phiên bản này chưa có trụ.' }} columns={[
       { title: 'Trụ', render: (_, item) => readableCode(item.plantCode) ?? `Hàng ${item.row} · Cột ${item.col}` },
       { title: 'Hàng · Cột', render: (_, item) => `${item.row} · ${item.col}` },
       { title: 'Tọa độ', render: (_, item) => `${item.lat.toFixed(7)}, ${item.lon.toFixed(7)}` },
@@ -46,5 +97,7 @@ function MapDetail({ token, scopeKey, map, farmName, manager, refresh, refreshin
       { title: 'Thời điểm', render: (_, item) => dateTime(item.createdAt) },
     ]} /></section>
     {plant ? <PlantLifecycleDialog key={plant.plantId} token={token} scopeKey={scopeKey} farmId={map.farmId} plantId={plant.plantId} owner={!manager} close={() => setPlant(null)} /> : null}
+    {tenantId && result && matchesMap && evidence ? <PublishedFindingEvidenceDialog token={token} tenantId={tenantId}
+      summary={result.summary} evidence={evidence} close={() => setEvidence(undefined)} /> : null}
   </>
 }

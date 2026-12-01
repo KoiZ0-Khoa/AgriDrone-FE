@@ -12,6 +12,7 @@ import * as api from './api'
 import type { Approval, RequestDetail, ReviewChecklist, SurveyRequest } from './types'
 import { checklistVersion, dateTime, isEligibleManager, operationFor, requestKindLabels, requestStatusLabels, reviewChecklist, reviewLabels, workflowError } from './workflow'
 import { orderStatusLabels } from './orderWorkflow'
+import { approvalManagerMode } from './v3Workflow'
 
 export function RequestsPage() {
   const token = useAuth().session!.accessToken
@@ -85,14 +86,18 @@ function ReviewModal({ token, type, request, close, done }: { token: string; typ
   const [form] = Form.useForm<ReviewValues>()
   const [managerPage, setManagerPage] = useState(1)
   const operation = useRef<ReturnType<typeof operationFor> | null>(null)
-  const needsManager = type === 'approve' && request.kind !== 'EXISTING_FARM_SURVEY'
-  const managers = useQuery({ queryKey: ['eligible-system-managers', managerPage], queryFn: ({ signal }) => api.getManagers(token, managerPage, { status: 'ACTIVE', availability: 'AVAILABLE' }, signal), enabled: needsManager })
+  // Farm mới: bắt buộc chọn Manager chính. Đơn V3 trên farm đã có: được chọn Manager phụ trách riêng đơn, bỏ trống = Manager chính hiện tại.
+  const managerMode = type === 'approve' ? approvalManagerMode(request.kind, request.surveyServiceCode) : 'none'
+  const needsManager = managerMode === 'required'
+  const optionalManager = managerMode === 'optional'
+  const showManagerPicker = needsManager || optionalManager
+  const managers = useQuery({ queryKey: ['eligible-system-managers', managerPage], queryFn: ({ signal }) => api.getManagers(token, managerPage, { status: 'ACTIVE', availability: 'AVAILABLE' }, signal), enabled: showManagerPicker })
   const mutation = useMutation({ mutationFn: async (values: ReviewValues) => {
     const checklist = reviewChecklist(request.checklistVersion, values, type === 'approve')
     const body = { expectedVersion: request.version, reason: values.reason.trim(), checklist }
     if (type === 'reject') { await api.rejectRequest(token, request.id, body); return undefined }
     if (needsManager && !values.managerId) throw new Error('Hãy chọn Manager phụ trách.')
-    const approvalBody = { ...body, selectedSystemManagerProfileId: needsManager ? values.managerId! : null }
+    const approvalBody = { ...body, selectedSystemManagerProfileId: showManagerPicker ? values.managerId ?? null : null }
     operation.current = operationFor(operation.current, approvalBody)
     return api.approveRequest(token, request.id, approvalBody, operation.current.key)
   }, onSuccess: done })
@@ -107,7 +112,11 @@ function ReviewModal({ token, type, request, close, done }: { token: string; typ
         {Object.entries(reviewLabels).map(([code, label]) => <Form.Item key={code} name={code} valuePropName="checked"><Checkbox>{label}</Checkbox></Form.Item>)}
       </fieldset>
       {unsupportedChecklist ? <Alert showIcon type="error" title="Phiên bản checklist không được hỗ trợ. Đóng và tải lại yêu cầu trước khi xét duyệt." /> : null}
-      {needsManager ? <><Form.Item name="managerId" label="Manager phụ trách" rules={[{ required: true, message: 'Chọn Manager phụ trách' }]}><Select showSearch optionFilterProp="label" loading={managers.isPending} options={eligible.map(manager => ({ value: manager.id, label: `${manager.fullName} · ${manager.email}` }))} placeholder="Chọn Manager đủ điều kiện" /></Form.Item>
+      {showManagerPicker ? <><Form.Item name="managerId" label={needsManager ? 'Manager chính của nông trại mới' : 'Manager phụ trách đơn (không bắt buộc)'}
+        extra={needsManager
+          ? 'Người được chọn sẽ là Manager chính của nông trại mới, không lấy theo Manager của nông trại khác của Owner.'
+          : 'Để trống để giao cho Manager chính hiện tại của nông trại. Nếu chọn Manager khác, người đó chỉ phụ trách đơn này; Manager chính vẫn quản lý nông trại và các đơn cũ.'}
+        rules={needsManager ? [{ required: true, message: 'Chọn Manager phụ trách' }] : []}><Select showSearch allowClear={optionalManager} optionFilterProp="label" loading={managers.isPending} options={eligible.map(manager => ({ value: manager.id, label: `${manager.fullName} · ${manager.email}` }))} placeholder={needsManager ? 'Chọn Manager đủ điều kiện' : 'Giữ Manager chính hiện tại'} /></Form.Item>
         <Pagination size="small" current={managerPage} pageSize={20} total={managers.data?.totalCount ?? 0} showSizeChanger={false} onChange={page => { form.setFieldValue('managerId', undefined); setManagerPage(page) }} />
         {managers.isError ? <Alert type="error" title={workflowError(managers.error)} action={<Button onClick={() => { void managers.refetch() }}>Thử lại</Button>} /> : managers.isSuccess && !eligible.length ? <Alert type="info" title="Trang này chưa có Manager đủ điều kiện. Kiểm tra hồ sơ và khả năng nhận việc hoặc chuyển trang." /> : null}
       </> : type === 'approve' ? <p className="form-hint">Giữ Manager hiện đang phụ trách nông trại này.</p> : null}

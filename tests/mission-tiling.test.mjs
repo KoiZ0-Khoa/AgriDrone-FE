@@ -78,3 +78,25 @@ test('failed jobs and completed jobs missing a manifest cannot run YOLO', () => 
   assert.equal(workflow.completedMissionTiling({ ...queuedJob, status: 'FAILED', error: 'Download failed' }), null)
   assert.equal(workflow.completedMissionTiling({ ...queuedJob, status: 'COMPLETED', result: { ...sliceResult, manifestStorageKey: null } }), null)
 })
+
+test('boundaryRingPoints opens the approved GeoJSON ring for editing and rejects rings under 3 points', () => {
+  const ring = [[106.1, 10.1], [106.2, 10.1], [106.2, 10.2], [106.1, 10.2], [106.1, 10.1]]
+  assert.deepEqual(workflow.boundaryRingPoints([ring]), ring.slice(0, -1))
+  assert.deepEqual(workflow.boundaryRingPoints([[[106.1, 10.1], [106.2, 10.1], [106.1, 10.1]]]), [])
+  assert.deepEqual(workflow.boundaryRingPoints(null), [])
+  assert.deepEqual(workflow.closedBoundaryPolygon(workflow.boundaryRingPoints([ring])).coordinates[0], ring)
+})
+
+test('countPointsOutsideBounds flags prefilled boundary points that fall outside the new orthophoto', () => {
+  const bounds = { minLat: 10, maxLat: 10.15, minLon: 106, maxLon: 106.25 }
+  assert.equal(workflow.countPointsOutsideBounds([[106.1, 10.1], [106.2, 10.1], [106.2, 10.2]], bounds), 1)
+  assert.equal(workflow.countPointsOutsideBounds([[106.1, 10.1], [106.2, 10.1]], bounds), 0)
+})
+
+test('tilingMatchesBoundary only accepts a tiling polygon cut exactly on the approved boundary', () => {
+  const approved = [[[106.1, 10.1], [106.2, 10.1], [106.2, 10.2], [106.1, 10.1]]]
+  assert.equal(workflow.tilingMatchesBoundary({ type: 'Polygon', coordinates: approved }, approved), true)
+  assert.equal(workflow.tilingMatchesBoundary({ type: 'Polygon', coordinates: [[[106.1, 10.1], [106.25, 10.1], [106.2, 10.2], [106.1, 10.1]]] }, approved), false)
+  assert.equal(workflow.tilingMatchesBoundary(null, approved), false)
+  assert.equal(workflow.tilingMatchesBoundary({ type: 'Polygon', coordinates: approved }, null), false)
+})

@@ -1,20 +1,25 @@
 import 'leaflet/dist/leaflet.css'
 import { useQuery } from '@tanstack/react-query'
 import { Alert, Button, Select, Space, Table, Tag } from 'antd'
-import { useEffect, useState } from 'react'
-import { CircleMarker, MapContainer, Polygon, Popup } from 'react-leaflet'
+import { useState } from 'react'
+import { CircleMarker, ImageOverlay, MapContainer, Polygon, Popup } from 'react-leaflet'
 import { Link, useParams } from 'react-router-dom'
 import { CommonState } from '../../components/CommonState'
 import { MapBaseLayers } from '../../components/MapBaseLayers'
+import { OwnerMapViewport, ownerMapFitOptions } from '../../components/OwnerMapViewport'
 import { useAuth } from '../auth/AuthContext'
 import {
-  comparePublishedSurveys, getPublishedSurveyHistory, getPublishedSurveyImage, getPublishedSurveyResult,
+  comparePublishedSurveys, getPublishedSurveyHistory, getPublishedSurveyResult,
   type PublishedSurveyResult, type PublishedSurveySummary, type SurveyPole,
 } from './ownerSurveyResultApi'
 import { getOwnerOrder } from './ownerOrderApi'
 import { OwnerQualityRefundPanel } from './OwnerQualityRefundPanel'
 import { ownerGuid } from './ownerOrderWorkflow'
+import { OwnerPlantMapLayout, PublishedFindingEvidenceDialog, publishedFindingsByProfile, type PublishedPlantEvidence } from './PublishedPlantFindings'
+import { PublishedSurveyImagePicker } from './PublishedSurveyImagePicker'
+import { comboFindingLabel } from './resultReviewWorkflow'
 import { SurveyMutationError } from './SurveyMutationError'
+import { usePublishedMapPreview, type PublishedMapPreview } from './usePublishedMapPreview'
 
 const dateInVietnam = (value: string) => new Date(value).toLocaleString('vi-VN', { timeZone: 'Asia/Ho_Chi_Minh' })
 const resultUrl = (orderId: string) => `/survey-payments/${encodeURIComponent(orderId)}/result`
@@ -26,21 +31,25 @@ export function OwnerSurveyResultPage() {
   const { orderId = '' } = useParams()
   if (session?.role !== 'OWNER' || !session.tenant) return <CommonState type="forbidden" />
   if (!ownerGuid(orderId)) return <CommonState type="error" description="Liên kết đơn khảo sát không hợp lệ." />
-  return <PublishedResult key={session.tenant.id + ':' + orderId} tenantId={session.tenant.id} token={session.accessToken} orderId={orderId} />
+  const scopeKey = `${session.role}:${session.tenant.id}:${session.email}`
+  return <PublishedResult key={`${scopeKey}:${orderId}`} tenantId={session.tenant.id} scopeKey={scopeKey} token={session.accessToken} orderId={orderId} />
 }
 
-function PublishedResult({ token, tenantId, orderId }: { token: string; tenantId: string; orderId: string }) {
+function PublishedResult({ token, tenantId, scopeKey, orderId }: { token: string; tenantId: string; scopeKey: string; orderId: string }) {
+  const [evidence, setEvidence] = useState<PublishedPlantEvidence>()
   const query = useQuery({ queryKey: ['owner-published-result', tenantId, orderId], queryFn: ({ signal }) => getPublishedSurveyResult(token, orderId, signal), retry: false })
   const order = useQuery({ queryKey: ['owner-survey-order', tenantId, orderId], queryFn: ({ signal }) => getOwnerOrder(token, orderId, signal), retry: false })
+  const result = query.data
+  const mismatchedFarm = result && order.data && result.summary.farmId !== order.data.farmId
+  const preview = usePublishedMapPreview(token, scopeKey, query.isError || mismatchedFarm ? undefined : result?.summary)
   const back = <Link className="back-link" to={`/survey-payments/${encodeURIComponent(orderId)}`}>← Đơn khảo sát</Link>
   if (query.isPending) return <>{back}<CommonState type="loading" title="Đang tải kết quả đã phát hành" /></>
   if (query.isError) return <>{back}<CommonState type="error" description={query.error.message} retry={() => query.refetch()} /></>
-  const result = query.data
-  if (result && order.data && result.summary.farmId !== order.data.farmId) return <>{back}<CommonState type="error" description="Kết quả không khớp nông trại của đơn." /></>
+  if (mismatchedFarm) return <>{back}<CommonState type="error" description="Kết quả không khớp nông trại của đơn." /></>
   const polesByProfile = new Map(result?.poles.map(pole => [pole.plantProfileId, pole.plantCode]))
   const claims = order.data?.status === 'COMPLETED' && <OwnerQualityRefundPanel
     token={token} tenantId={tenantId} order={{ ...order.data, currency: 'VND' }}
-    publishedResult={result} reloadPublication={() => { void query.refetch() }} />
+    publishedResult={result} preview={preview} reloadPublication={() => { void query.refetch() }} />
   if (!result) return <>{back}<CommonState type="empty" title="Kết quả khảo sát chưa hiển thị"
     description="Kiểm tra trạng thái phát hành trên đơn khảo sát." actionLabel="Tải lại" action={() => { void query.refetch() }} />{claims}</>
   return <>{back}
@@ -51,7 +60,7 @@ function PublishedResult({ token, tenantId, orderId }: { token: string; tenantId
     </section>
     <section className="resource-panel">
       <div className="resource-panel-heading"><div><strong>Bản đồ và vị trí trụ</strong><span>{result.verifiedPoleCount.toLocaleString('vi-VN')} trụ đã xác minh</span></div></div>
-      <PublishedSurveyMap key={result.summary.publicationId} result={result} />
+      <PublishedSurveyMap key={result.summary.publicationId} preview={preview} result={result} onViewEvidence={setEvidence} />
     </section>
     {result.summary.serviceCode === 'COMBO' ? <section className="resource-panel workflow-section">
       <div className="resource-panel-heading"><div><strong>Sàng lọc sức khỏe</strong><span>{result.zones.length} vùng · {result.findings.length} phát hiện</span></div></div>
@@ -59,19 +68,33 @@ function PublishedResult({ token, tenantId, orderId }: { token: string; tenantId
       <Table rowKey="findingId" size="small" dataSource={result.findings} pagination={{ pageSize: 10 }} scroll={{ x: 620 }}
         locale={{ emptyText: 'Không ghi nhận phát hiện nghi bệnh trong kết quả đã phát hành.' }} columns={[
           { title: 'Trụ', render: (_, finding) => polesByProfile.get(finding.plantProfileId) ?? '—' },
-          { title: 'Nhãn nghi ngờ', dataIndex: 'suspectedClassCode' },
+          { title: 'Nhãn nghi ngờ', render: (_, finding) => comboFindingLabel(finding.suspectedClassCode) },
           { title: 'Độ tin cậy', render: (_, finding) => `${(finding.confidence * 100).toFixed(1)}%` },
           { title: 'Ghi nhận lúc', render: (_, finding) => dateInVietnam(finding.observedAt) },
           { title: 'Giới hạn', render: (_, finding) => finding.limitations.join(', ') || '—' },
+          { title: 'Ảnh minh chứng', render: (_, finding) => {
+            const imageIds = finding.evidenceMediaIds ?? []
+            return imageIds.length ? <Button type="link" onClick={() => setEvidence({ label: comboFindingLabel(finding.suspectedClassCode), imageIds })}>Xem ảnh minh chứng</Button> : '—'
+          } },
         ]} />
     </section> : null}
-    {result.imageIds.length ? <PublishedSurveyImages key={result.summary.publicationId} token={token} tenantId={tenantId} result={result} /> : null}
+    {result.imageIds.length ? <section className="resource-panel workflow-section">
+      <div className="resource-panel-heading"><strong>Ảnh khảo sát</strong></div>
+      <PublishedSurveyImagePicker key={result.summary.publicationId} token={token} tenantId={tenantId} summary={result.summary}
+        imageIds={result.imageIds} label="Ảnh khảo sát" />
+    </section> : null}
+    {evidence ? <PublishedFindingEvidenceDialog token={token} tenantId={tenantId} summary={result.summary}
+      evidence={evidence} close={() => setEvidence(undefined)} /> : null}
     <PublishedSurveyHistory key={result.summary.publicationId} token={token} tenantId={tenantId} current={result.summary} polesByProfile={polesByProfile} />
     {claims}
   </>
 }
 
-function PublishedSurveyMap({ result }: { result: PublishedSurveyResult }) {
+function PublishedSurveyMap({ preview, result, onViewEvidence }: {
+  preview: PublishedMapPreview; result: PublishedSurveyResult; onViewEvidence: (evidence: PublishedPlantEvidence) => void
+}) {
+  const [selectedId, setSelectedId] = useState<string>()
+  const { image } = preview
   let boundary: [number, number][][] = []
   try {
     const polygon = result.boundaryGeoJson ? JSON.parse(result.boundaryGeoJson) : null
@@ -79,42 +102,38 @@ function PublishedSurveyMap({ result }: { result: PublishedSurveyResult }) {
       boundary = polygon.coordinates.map((ring: [number, number][]) => ring.map(([lng, lat]) => [lat, lng]))
     }
   } catch { /* Các vị trí trụ vẫn hiển thị nếu không đọc được ranh giới. */ }
-  const points = [...boundary.flat(), ...result.poles.map(polePosition)]
+  const points = boundary.length ? boundary.flat() : result.poles.map(polePosition)
   if (!points.length) return <p>Chưa có tọa độ bản đồ cho đợt khảo sát này.</p>
-  const mapProps = points.length === 1 ? { center: points[0], zoom: 17 } : { bounds: points, boundsOptions: { padding: [20, 20] as [number, number], maxZoom: 19 } }
-  return <MapContainer {...mapProps} maxZoom={22} style={{ height: 440, width: '100%' }}>
-    <MapBaseLayers />
-    {boundary.length ? <Polygon positions={boundary} pathOptions={{ color: '#147658', fillOpacity: 0.08 }} /> : null}
-    {result.zones.map(zone => <Polygon key={zone.sourceProposalId} positions={zone.geometry.coordinates.map(ring => ring.map(([lng, lat]): [number, number] => [lat, lng]))}
-      pathOptions={{ color: '#ae620e', fillOpacity: 0.22 }}><Popup>Vùng nghi bệnh · {zone.suspectedClassCode}</Popup></Polygon>)}
-    {result.poles.map(pole => <CircleMarker key={pole.plantProfileId} center={polePosition(pole)} radius={4}
-      pathOptions={{ color: '#147658', fillOpacity: 0.75 }}><Popup>{pole.plantCode} · Hàng / cột {poleGrid(pole)}</Popup></CircleMarker>)}
-  </MapContainer>
-}
-
-function PublishedSurveyImages({ token, tenantId, result }: { token: string; tenantId: string; result: PublishedSurveyResult }) {
-  const [imageId, selectImage] = useState<string | undefined>()
-  const [src, setSrc] = useState<{ imageId: string; url: string } | null>(null)
-  const orderId = result.summary.orderId
-  const image = useQuery({
-    queryKey: ['owner-published-image', tenantId, orderId, result.summary.publicationId, imageId],
-    queryFn: ({ signal }) => getPublishedSurveyImage(token, orderId, imageId!, signal),
-    enabled: !!imageId, gcTime: 0, retry: false, refetchOnWindowFocus: false,
-  })
-  useEffect(() => {
-    if (!imageId || !image.data) return
-    const url = URL.createObjectURL(image.data)
-    setSrc({ imageId, url })
-    return () => URL.revokeObjectURL(url)
-  }, [image.data, imageId])
-  return <section className="resource-panel workflow-section">
-    <div className="resource-panel-heading"><strong>Ảnh khảo sát</strong></div>
-    <Select aria-label="Chọn ảnh khảo sát" placeholder="Chọn ảnh để xem" value={imageId} onChange={selectImage}
-      options={result.imageIds.map((id, index) => ({ value: id, label: `Ảnh ${index + 1}` }))} style={{ minWidth: 190 }} />
-    {imageId && image.isPending ? <p>Đang tải ảnh…</p> : null}
-    <SurveyMutationError error={image.error} />
-    {imageId && src?.imageId === imageId && image.isSuccess ? <img className="workflow-notice" src={src.url} alt="Ảnh từ đợt khảo sát đã chọn" style={{ display: 'block', maxWidth: '100%', maxHeight: 620 }} /> : null}
-  </section>
+  const findingsByProfile = publishedFindingsByProfile(result)
+  const selected = result.poles.find(pole => pole.plantProfileId === selectedId)
+  const plants = result.poles.map(pole => ({
+    id: pole.plantProfileId, label: `${pole.plantCode} · Hàng ${pole.row ?? '—'}, cột ${pole.column ?? '—'}`,
+    suspected: findingsByProfile.has(pole.plantProfileId.toLowerCase()),
+  }))
+  return <>
+    {preview.unavailable ? <Alert className="workflow-notice" type="warning" showIcon title="Chưa tải được ảnh trực giao"
+      action={<Button size="small" loading={preview.loading} onClick={preview.retry}>Tải lại ảnh</Button>} /> : null}
+    <OwnerPlantMapLayout plants={plants} selectedId={selectedId} onSelect={setSelectedId}
+      findings={selected ? findingsByProfile.get(selected.plantProfileId.toLowerCase()) ?? [] : []} onViewEvidence={onViewEvidence}>
+      <MapContainer bounds={points} boundsOptions={ownerMapFitOptions} maxZoom={22} className="owner-plant-map__survey-canvas">
+        <MapBaseLayers />
+        {image ? <ImageOverlay key={image.url} url={image.url} bounds={image.bounds}
+          eventHandlers={{ error: () => preview.onImageError(image.url) }} /> : null}
+        {boundary.length ? <Polygon positions={boundary} pathOptions={{ color: '#147658', fillOpacity: 0.08 }} /> : null}
+        {result.zones.map(zone => <Polygon key={zone.sourceProposalId} positions={zone.geometry.coordinates.map(ring => ring.map(([lng, lat]): [number, number] => [lat, lng]))}
+          pathOptions={{ color: '#ae620e', fillOpacity: 0.22 }}><Popup>Vùng nghi bệnh · {comboFindingLabel(zone.suspectedClassCode)}</Popup></Polygon>)}
+        {result.poles.map(pole => {
+          const suspected = findingsByProfile.has(pole.plantProfileId.toLowerCase())
+          const active = pole.plantProfileId === selectedId
+          const color = suspected ? '#b42318' : '#147658'
+          return <CircleMarker key={pole.plantProfileId} center={polePosition(pole)} radius={active ? 9 : suspected ? 7 : 5}
+            bubblingMouseEvents={false} pathOptions={{ color: active ? '#24476a' : color, fillColor: color, fillOpacity: 0.85 }}
+            eventHandlers={{ click: () => setSelectedId(pole.plantProfileId) }} />
+        })}
+        <OwnerMapViewport bounds={points} position={selected ? polePosition(selected) : undefined} />
+      </MapContainer>
+    </OwnerPlantMapLayout>
+  </>
 }
 
 function PublishedSurveyHistory({ token, tenantId, current, polesByProfile }: {
@@ -128,7 +147,10 @@ function PublishedSurveyHistory({ token, tenantId, current, polesByProfile }: {
   const compare = useQuery({ queryKey: ['owner-compare-surveys', tenantId, current.farmId, previousId, current.orderId],
     queryFn: ({ signal }) => comparePublishedSurveys(token, current.farmId, previousId!, current.orderId, signal),
     enabled: comparable.some(item => item.orderId === previousId), retry: false })
-  const changes = compare.data
+  // Không tương thích (khác bản đồ gốc): BE trả danh sách rỗng, chỉ báo lý do. Không so sánh bệnh khi có đơn MAP.
+  const incompatible = compare.data?.isCompatible === false
+  const changes = incompatible ? undefined : compare.data
+  const diseaseSupported = changes?.isDiseaseComparisonSupported !== false
   return <section className="resource-panel workflow-section">
     <div className="resource-panel-heading"><strong>Lịch sử kết quả nông trại</strong></div>
     <SurveyMutationError error={history.error} />
@@ -144,14 +166,16 @@ function PublishedSurveyHistory({ token, tenantId, current, polesByProfile }: {
       options={comparable.map(item => ({ value: item.orderId, label: `${item.serviceCode} · ${dateInVietnam(item.publishedAt)}` }))} /> : null}
     {compare.isFetching ? <p>Đang so sánh…</p> : null}
     <SurveyMutationError error={compare.error} />
+    {incompatible ? <Alert className="workflow-notice" showIcon type="warning" title="Hai đợt khảo sát không cùng bản đồ gốc nên không so sánh được" /> : null}
     {changes ? <div className="workflow-notice">
-      <Space wrap><Tag>Trụ mới {changes.addedPoles.length}</Tag><Tag>Trụ không còn {changes.missingPoles.length}</Tag><Tag>Trụ thay đổi {changes.changedPoles.length}</Tag><Tag>Thay đổi ghi nhận sức khỏe {changes.healthChanges.length}</Tag></Space>
+      {!diseaseSupported ? <Alert showIcon type="info" title="Không so sánh nghi bệnh giữa hai đợt này" description="So sánh nghi bệnh chỉ áp dụng khi cả hai đợt đều là dịch vụ khảo sát bệnh (COMBO). Đơn chỉ lập bản đồ không có dữ liệu bệnh." /> : null}
+      <Space wrap><Tag>Trụ mới {changes.addedPoles.length}</Tag><Tag>Trụ không còn {changes.missingPoles.length}</Tag><Tag>Trụ thay đổi {changes.changedPoles.length}</Tag>{diseaseSupported ? <Tag>Thay đổi ghi nhận sức khỏe {changes.healthChanges.length}</Tag> : null}</Space>
       <Table rowKey="id" size="small" pagination={{ pageSize: 10 }} dataSource={[
         ...changes.addedPoles.map(pole => ({ id: pole.plantProfileId, code: pole.plantCode, label: 'Trụ mới', before: '—', after: poleGrid(pole) })),
         ...changes.missingPoles.map(pole => ({ id: pole.plantProfileId, code: pole.plantCode, label: 'Trụ không còn', before: poleGrid(pole), after: '—' })),
         ...changes.changedPoles.map(({ from, to }) => ({ id: to.plantProfileId, code: to.plantCode, label: 'Vị trí hoặc mã trụ thay đổi',
           before: `${poleGrid(from)} · ${from.latitude}, ${from.longitude}`, after: `${poleGrid(to)} · ${to.latitude}, ${to.longitude}` })),
-        ...changes.healthChanges.map(item => ({ id: 'health-' + item.plantProfileId, code: polesByProfile.get(item.plantProfileId) ?? '—',
+        ...(diseaseSupported ? changes.healthChanges : []).map(item => ({ id: 'health-' + item.plantProfileId, code: polesByProfile.get(item.plantProfileId) ?? '—',
           label: 'Thay đổi ghi nhận sức khỏe', before: item.fromSuspectedClasses.join(', ') || '—', after: item.toSuspectedClasses.join(', ') || '—' })),
       ]} locale={{ emptyText: 'Không có thay đổi giữa hai đợt khảo sát.' }} columns={[
         { title: 'Mã trụ', dataIndex: 'code' }, { title: 'Thay đổi', dataIndex: 'label' },

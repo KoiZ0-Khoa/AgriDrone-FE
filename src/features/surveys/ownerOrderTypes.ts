@@ -1,3 +1,5 @@
+import type { ComboInvoicePricing } from './v3Types'
+
 export type OwnerAppointment = {
   appointmentId: string; purpose: string; startAt: string; endAt: string; status: string; appointmentVersion: number
 }
@@ -12,6 +14,7 @@ export type OwnerSurveyInvoice = {
   orderId: string; invoiceRevisionNumber: number; verifiedBillablePoleCount: number
   pricePerPole: number; currency: string; totalAmount: number; dueAmount: number
   orderStatus: string; checkoutToken: string | null
+  comboPricing?: ComboInvoicePricing | null
 }
 export type OwnerBalanceCheckout = {
   orderId: string; paymentId: string; invoiceRevisionId: string; invoiceRevisionNumber: number | null

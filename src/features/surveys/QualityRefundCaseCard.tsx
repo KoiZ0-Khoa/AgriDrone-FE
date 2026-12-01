@@ -1,7 +1,9 @@
 import { useQuery } from '@tanstack/react-query'
 import { Button, Image, Modal, Space, Table, Tag } from 'antd'
-import { useState, type ReactNode } from 'react'
+import { useEffect, useRef, useState, type ReactNode } from 'react'
+import { useLocation } from 'react-router-dom'
 import { CommonState } from '../../components/CommonState'
+import { refundCaseAnchor } from '../notifications/notificationNavigation'
 import { getRefundEvidence, refundIssueLabels, type RefundCase, type RefundCaseDetails } from './qualityRefundApi'
 import { money } from './paymentWorkflow'
 import { dateTime, workflowError } from './workflow'
@@ -12,8 +14,15 @@ export function refundStatusLabel(item: RefundCase) {
 }
 
 export function QualityRefundCaseCard({ item, details, actions }: { item: RefundCase; details?: ReactNode; actions?: ReactNode }) {
+  const anchor = refundCaseAnchor(item.id)
+  const { hash } = useLocation()
+  const targeted = hash === `#${encodeURIComponent(anchor)}`
+  const card = useRef<HTMLElement>(null)
+  useEffect(() => {
+    if (targeted) card.current?.scrollIntoView({ block: 'start' })
+  }, [targeted])
   const findings = new Map(item.managerFindings?.map(finding => [finding.poleCode.trim().toUpperCase(), finding]))
-  return <section className="resource-panel workflow-section">
+  return <section ref={card} id={anchor} className={`resource-panel workflow-section notification-refund-target${targeted ? ' is-targeted' : ''}`}>
     <div className="resource-panel-heading">
       <div><strong>Báo sai kết quả cây</strong><span>Gửi lúc {dateTime(item.createdAt)}</span></div>
       <Tag color={item.status === 'REFUNDED' ? 'green' : item.status === 'REJECTED' ? 'red' : 'blue'}>{refundStatusLabel(item)}</Tag>

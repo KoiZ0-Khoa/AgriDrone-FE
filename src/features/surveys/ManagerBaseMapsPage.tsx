@@ -8,9 +8,9 @@ import { ApiError } from '../../api/client'
 import { CommonState } from '../../components/CommonState'
 import { useAuth } from '../auth/AuthContext'
 import { getAssignedFarms } from './api'
-import { getBaseMapDraft, getCurrentBaseMapDraft, approveBaseMapDraft, validateBaseMapDraft } from './baseMapApi'
+import { autoMatchBaseMapCandidates, getBaseMapDraft, getCurrentBaseMapDraft, approveBaseMapDraft, validateBaseMapDraft } from './baseMapApi'
 import type { BaseMapDraft, MappingCandidate, MappingValidation, ApprovedBaseMap } from './baseMapTypes'
-import { canPublishDraft, decisionLabel, decisionLabels, draftFingerprint, draftShowsReviews, editableDraft, stateToken, validGuid, type SubmittedReview } from './baseMapWorkflow'
+import { canPublishDraft, decisionLabel, decisionLabels, draftFingerprint, draftShowsReviews, editableDraft, isFollowUpDraft, matchThresholdM, pendingIdsInGroup, stateToken, suggestionGroup, suggestionGroupLabels, suggestionText, validGuid, type SubmittedReview, type SuggestionGroup } from './baseMapWorkflow'
 import { BaseMapReviewDialog, type ReviewSelection } from './BaseMapReviewDialog'
 import { SurveyMutationError } from './SurveyMutationError'
 import { dateTime, workflowError } from './workflow'
@@ -52,10 +52,10 @@ function CurrentBaseMapDraft({ token, farmId, farmName, surveyOrderId }: { token
 
 export function BaseMapDraftDetail({ token, farmId, draftId, farmName, initialDraft }: { token: string; farmId: string; draftId: string; farmName: string; initialDraft?: BaseMapDraft }) {
   const client = useQueryClient()
-  const { message } = App.useApp()
+  const { message, modal } = App.useApp()
   const queryKey = ['manager-base-map-draft', farmId, draftId]
   const query = useQuery({ queryKey, queryFn: ({ signal }) => getBaseMapDraft(token, farmId, draftId, signal), initialData: initialDraft, retry: false })
-  const [decision, setDecision] = useState(''), [search, setSearch] = useState('')
+  const [decision, setDecision] = useState(''), [search, setSearch] = useState(''), [group, setGroup] = useState<SuggestionGroup | ''>('')
   const [selected, setSelected] = useState<string[]>([]), [editor, setEditor] = useState<ReviewSelection | null>(null)
   const [validation, setValidation] = useState<{ fingerprint: string; data: MappingValidation } | null>(null)
   const [syncingReview, setSyncingReview] = useState(false)
@@ -76,6 +76,16 @@ export function BaseMapDraftDetail({ token, farmId, draftId, farmName, initialDr
     setApproved(result); setApproveOpen(false); setValidation(null); setSelected([])
     await Promise.all([client.invalidateQueries({ queryKey }), client.invalidateQueries({ queryKey: ['manager-farm-context', farmId] }), client.invalidateQueries({ queryKey: ['manager-orders'] }), client.invalidateQueries({ queryKey: ['manager-order-context'] }), client.invalidateQueries({ queryKey: ['manager-order-scope'] })])
   }, onError: () => { setApproveOpen(false); setValidation(null) }, onSettled: () => { submitting.current = false } })
+  // Bản đồ Version 2+: ghép tự động các điểm chưa duyệt với cây cũ trong ngưỡng của lô; quyết định đã có được giữ nguyên.
+  const autoMatch = useMutation({ retry: false, mutationFn: async (snapshot: BaseMapDraft) => {
+    if (!editableDraft(snapshot) || snapshot.draftId.toLowerCase() !== draftId.toLowerCase()) throw new Error('Tải lại bản đồ nháp trước khi ghép tự động.')
+    return autoMatchBaseMapCandidates(token, farmId, draftId)
+  }, onSuccess: async result => {
+    await refresh()
+    void message.success(result.matchedItems.length
+      ? `Đã ghép tự động ${result.matchedItems.length} điểm với cây cũ. Xem lại các điểm còn chưa duyệt.`
+      : 'Không có điểm chưa duyệt nào đủ gần cây cũ để ghép tự động.')
+  } })
   async function refresh() {
     const recheck = !!validation || validate.isError || !!reviewWarning
     setEditor(null); setSelected([]); setValidation(null); setApproveOpen(false); setReviewWarning(''); validate.reset(); approve.reset()
@@ -105,9 +115,12 @@ export function BaseMapDraftDetail({ token, farmId, draftId, farmName, initialDr
   if (query.isError) return <>{back}{reviewWarning ? <Alert type="warning" showIcon title={reviewWarning} /> : null}<SurveyMutationError error={query.error} /><Button onClick={() => { void refresh() }}>Tải lại bản đồ</Button></>
   const draft = query.data
   const rows = draft.candidates
-  const filtered = rows.filter(item => (!decision || stateToken(item.reviewDecision) === stateToken(decision)) && (!search.trim() || `${item.treeId ?? ''} ${item.candidateId}`.toLowerCase().includes(search.trim().toLowerCase())))
+  const followUp = isFollowUpDraft(draft)
+  const thresholdM = matchThresholdM(draft)
+  const filtered = rows.filter(item => (!decision || stateToken(item.reviewDecision) === stateToken(decision)) && (!group || suggestionGroup(item, thresholdM) === group) && (!search.trim() || `${item.treeId ?? ''} ${item.candidateId}`.toLowerCase().includes(search.trim().toLowerCase())))
+  const matchIds = followUp ? pendingIdsInGroup(draft, 'match') : [], newIds = followUp ? pendingIdsInGroup(draft, 'new') : []
   const pendingIds = rows.filter(item => stateToken(item.reviewDecision) === 'PENDING').map(item => item.candidateId)
-  const busy = query.isFetching || syncingReview || validate.isPending || approve.isPending
+  const busy = query.isFetching || syncingReview || validate.isPending || approve.isPending || autoMatch.isPending
   const editable = editableDraft(draft) && !approved && !approve.error
   const checked = validation?.fingerprint === draftFingerprint(draft) ? validation.data : null
   const errorCount = checked?.issues.filter(issue => stateToken(issue.severity) === 'ERROR').length ?? 0
@@ -115,7 +128,13 @@ export function BaseMapDraftDetail({ token, farmId, draftId, farmName, initialDr
   const validationLink = [errorCount ? `${errorCount} lỗi` : '', warningCount ? `${warningCount} cảnh báo` : ''].filter(Boolean).join(' và ')
   const canApprove = !busy && !approved && !approve.error && !validate.error && canPublishDraft(draft, checked, validation?.fingerprint ?? null)
   function changeFilter(run: () => void) { setSelected([]); run() }
-  function openReview(ids: string[], batch: boolean) { if (!editable || busy || !ids.length) return; setEditor({ snapshot: draft, candidateIds: ids, batch }) }
+  function openReview(ids: string[], batch: boolean, preset?: 'CreateNew' | 'MatchExisting') { if (!editable || busy || !ids.length) return; setEditor({ snapshot: draft, candidateIds: ids, batch, decision: preset }) }
+  function confirmAutoMatch() {
+    if (!editable || busy || !pendingIds.length) return
+    modal.confirm({ title: 'Tự động ghép cây cũ', okText: 'Ghép tự động', cancelText: 'Hủy',
+      content: `Máy chủ sẽ ghép ${pendingIds.length} điểm chưa duyệt với cây cũ trong ngưỡng ${thresholdM.toLocaleString('vi-VN')} m (ưu tiên cây đã gợi ý, trùng mã cây, rồi hàng/cột, rồi gần nhất). Các điểm đã có quyết định được giữ nguyên.`,
+      onOk: () => { autoMatch.mutate(draft) } })
+  }
   return <>{back}
     <section className="resource-page-heading"><div><span className="page-kicker">{farmName} · Phiên bản {draft.versionNumber}</span><h1>Duyệt bản đồ nền</h1><p>Kiểm tra từng điểm trước khi ghi nhận cây và số trụ chính thức.</p></div><Space wrap><Button icon={<ReloadOutlined />} disabled={busy || !!editor} loading={query.isFetching} onClick={() => { void refresh() }}>Tải lại</Button><Button icon={<CheckCircleOutlined />} loading={validate.isPending} disabled={!editable || busy || !!editor} onClick={() => validate.mutate(draft)}>Kiểm tra bản đồ</Button>{validationLink ? <a className="workflow-detail-link" href="#base-map-validation">Xem {validationLink}</a> : null}<Button type="primary" disabled={!canApprove || !!editor} onClick={() => setApproveOpen(true)}>Duyệt nội bộ bản đồ</Button></Space></section>
     {reviewWarning ? <Alert className="workflow-notice" showIcon type="warning" title={reviewWarning} /> : null}
@@ -126,7 +145,9 @@ export function BaseMapDraftDetail({ token, farmId, draftId, farmName, initialDr
     {!editableDraft(draft) ? <Alert className="workflow-notice" showIcon type="info" title="Bản đồ hiện chỉ được xem" description={`Trạng thái: ${stateToken(draft.status) === 'PUBLISHED' ? 'Đã phát hành' : stateToken(draft.status) === 'INTERNALLYAPPROVED' ? 'Đã duyệt nội bộ' : stateToken(draft.status) === 'SUPERSEDED' ? 'Đã được thay thế' : draft.status}.`} /> : null}
     <div className="mapping-summary" aria-label="Tiến độ duyệt"><div><span>Tổng số điểm</span><strong>{draft.totalCandidates}</strong></div><div><span>Chưa duyệt</span><strong>{draft.pendingCount}</strong></div><div><span>Đã chấp nhận</span><strong>{draft.acceptedCount + draft.relocatedCount + draft.replacedCount}</strong></div><div><span>Đã loại bỏ</span><strong>{draft.rejectedCount}</strong></div></div>
     <section className="resource-panel"><div className="resource-panel-heading"><div><strong>Cây / trụ nhận diện</strong><span>Dữ liệu nhận lúc {dateTime(draft.producedAt)}</span></div><Link className="workflow-detail-link" to={`/manager/orders/${encodeURIComponent(draft.sourceSurveyOrderId)}`}>Xem đơn khảo sát →</Link></div>
-      <div className="workflow-toolbar mapping-filters"><Input.Search aria-label="Tìm mã cây hoặc điểm" placeholder="Tìm mã cây / điểm" value={search} onChange={event => changeFilter(() => setSearch(event.target.value))} /><Select aria-label="Lọc quyết định duyệt" value={decision} onChange={value => changeFilter(() => setDecision(value))} options={[{ value: '', label: 'Tất cả quyết định' }, ...Object.entries(decisionLabels).map(([value, label]) => ({ value, label }))]} /></div>
+      <div className="workflow-toolbar mapping-filters"><Input.Search aria-label="Tìm mã cây hoặc điểm" placeholder="Tìm mã cây / điểm" value={search} onChange={event => changeFilter(() => setSearch(event.target.value))} /><Select aria-label="Lọc quyết định duyệt" value={decision} onChange={value => changeFilter(() => setDecision(value))} options={[{ value: '', label: 'Tất cả quyết định' }, ...Object.entries(decisionLabels).map(([value, label]) => ({ value, label }))]} />{followUp ? <Select aria-label="Lọc nhóm gợi ý" value={group} onChange={value => changeFilter(() => setGroup(value))} options={[{ value: '', label: 'Tất cả nhóm gợi ý' }, ...(Object.entries(suggestionGroupLabels) as [SuggestionGroup, string][]).map(([value, label]) => ({ value, label: `${label} (${rows.filter(item => suggestionGroup(item, thresholdM) === value).length})` }))]} /> : null}</div>
+      {followUp && editable ? <Space className="workflow-toolbar" wrap><Button loading={autoMatch.isPending} disabled={busy || !pendingIds.length || !!editor} onClick={confirmAutoMatch}>Tự động ghép cây cũ</Button><Button disabled={busy || !matchIds.length || !!editor} onClick={() => { const ids = matchIds.slice(0, 500); setSelected(ids); openReview(ids, true, 'MatchExisting') }}>Ghép nhóm khuyến nghị{matchIds.length ? ` (${matchIds.length})` : ''}</Button><Button disabled={busy || !newIds.length || !!editor} onClick={() => { const ids = newIds.slice(0, 500); setSelected(ids); openReview(ids, true, 'CreateNew') }}>Tạo cây mới cho nhóm cây mới{newIds.length ? ` (${newIds.length})` : ''}</Button><span className="form-hint">Bản đồ Version {draft.versionNumber}: ngưỡng ghép {thresholdM.toLocaleString('vi-VN')} m. Nhóm Cần kiểm tra duyệt riêng từng điểm.</span></Space> : null}
+      <SurveyMutationError error={autoMatch.error} />
       <Space className="workflow-toolbar" wrap><Button type="primary" disabled={!editable || busy || !pendingIds.length || !!editor} onClick={() => { const ids = pendingIds.slice(0, 500); setSelected(ids); openReview(ids, true) }}>Duyệt toàn bộ{pendingIds.length ? ` (${pendingIds.length} điểm chưa duyệt)` : ''}</Button><Button disabled={!editable || busy || !selected.length || selected.length > 500 || !!editor} onClick={() => openReview(selected, true)}>Duyệt {selected.length ? `${selected.length} điểm` : 'các điểm đã chọn'}</Button>{selected.length > 0 ? <Button onClick={() => setSelected([])}>Bỏ chọn</Button> : null}<span className="form-hint">Duyệt hàng loạt tối đa 500 điểm mỗi lượt. Điểm đã duyệt không thể chọn lại hàng loạt.</span></Space>
       <Table<MappingCandidate> rowKey="candidateId" dataSource={filtered} loading={query.isFetching} scroll={{ x: 1050 }} pagination={{ pageSize: 20, showSizeChanger: false, hideOnSinglePage: true }} locale={{ emptyText: 'Không có điểm phù hợp.' }} rowSelection={editable ? { selectedRowKeys: selected, onChange: keys => setSelected(keys.map(String)), preserveSelectedRowKeys: true, getCheckboxProps: item => ({ disabled: busy || !!editor || stateToken(item.reviewDecision) !== 'PENDING' }) } : undefined} columns={[
         { title: 'Cây / điểm', render: (_, item) => <strong>{readableCode(item.treeId) ?? 'Điểm nhận diện'}</strong> },
@@ -136,9 +157,13 @@ export function BaseMapDraftDetail({ token, farmId, draftId, farmName, initialDr
             ? <div><Tag color="blue" title={dateTime(item.reviewedAt)}>Đã hiệu chỉnh</Tag></div> : null}</> },
         { title: 'Ranh giới', render: (_, item) => <Tag color={item.boundaryClassification === 'IN_BOUNDARY' ? 'success' : 'warning'}>{({ IN_BOUNDARY: 'Trong ranh giới', OUT_OF_BOUNDARY: 'Ngoài ranh giới', NEEDS_REVIEW: 'Cần kiểm tra' } as Record<string, string>)[item.boundaryClassification] ?? item.boundaryClassification}</Tag> },
         { title: 'Độ tin cậy', render: (_, item) => `${(item.positionConfidence * 100).toLocaleString('vi-VN', { maximumFractionDigits: 1 })}%` },
+        ...(followUp ? [{ title: 'Gợi ý ghép', render: (_: unknown, item: MappingCandidate) => {
+          const value = suggestionGroup(item, thresholdM)
+          return <><Tag color={value === 'match' ? 'success' : value === 'new' ? 'blue' : 'warning'}>{suggestionGroupLabels[value]}</Tag>{suggestionText(item) ? <div className="form-hint">{suggestionText(item)}</div> : null}</>
+        } }] : []),
         { title: 'Quyết định', render: (_, item) => <Tag>{decisionLabel(item.reviewDecision)}</Tag> },
         { title: 'Thao tác', render: (_, item) => <Button disabled={!editable || busy || !!editor} onClick={() => openReview([item.candidateId], false)}>Xem và duyệt</Button> },
-      ]} expandable={{ expandedRowRender: item => <dl className="detail-list"><div><dt>Cây được ghép</dt><dd>{(item.correctedMatchedPlantId ?? item.proposedMatchedPlantId) ? <CopyReference value={item.correctedMatchedPlantId ?? item.proposedMatchedPlantId} label="Sao chép mã cây được ghép" /> : 'Chưa có'}</dd></div><div><dt>Vị trí gốc</dt><dd>{item.longitude}, {item.latitude}</dd></div><div><dt>Ghi chú duyệt</dt><dd>{item.reviewReason ?? 'Không có'}</dd></div><div><dt>Duyệt lúc</dt><dd>{dateTime(item.reviewedAt)}</dd></div></dl> }} />
+      ]} expandable={{ expandedRowRender: item => <dl className="detail-list"><div><dt>Cây được ghép</dt><dd>{item.suggestedPlantCode ? <span>{suggestionText(item)} </span> : null}{(item.correctedMatchedPlantId ?? item.proposedMatchedPlantId) ? <CopyReference value={item.correctedMatchedPlantId ?? item.proposedMatchedPlantId} label="Sao chép mã cây được ghép" /> : 'Chưa có'}</dd></div><div><dt>Vị trí gốc</dt><dd>{item.longitude}, {item.latitude}</dd></div><div><dt>Ghi chú duyệt</dt><dd>{item.reviewReason ?? 'Không có'}</dd></div><div><dt>Duyệt lúc</dt><dd>{dateTime(item.reviewedAt)}</dd></div></dl> }} />
     </section>
     <section className="resource-panel workflow-section" id="base-map-validation" aria-label="Kết quả kiểm tra"><div className="resource-panel-heading"><div><strong>Kết quả kiểm tra</strong><span>Thông số đã lưu · Khoảng cách hàng {gridNumber.format(draft.rowSpacingM)} m · Khoảng cách cây {gridNumber.format(draft.plantSpacingM)} m · Góc lưới {gridNumber.format(draft.gridBearingDeg)}°</span></div></div><SurveyMutationError error={validate.error ?? approve.error} />
       {syncingReview || validate.isPending ? <p role="status" className="form-hint">{syncingReview ? 'Đang xác nhận dữ liệu đã lưu…' : 'Đang kiểm tra lại bản đồ…'}</p> : null}

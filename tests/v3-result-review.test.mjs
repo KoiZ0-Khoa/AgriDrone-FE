@@ -8,7 +8,10 @@ const compile = file => ts.transpileModule(readFileSync(new URL(file, import.met
 const urlFor = source => `data:text/javascript;base64,${Buffer.from(source).toString('base64')}`
 const clientUrl = urlFor(compile('../src/api/client.ts').replace('import.meta.env.VITE_API_BASE_URL', "'http://test.local'"))
 const v3WorkflowUrl = urlFor(compile('../src/features/surveys/v3Workflow.ts'))
-const flow = await import(urlFor(compile('../src/features/surveys/resultReviewWorkflow.ts')))
+const geometryUrl = urlFor(compile('../src/features/surveys/zoneGeometry.ts'))
+const healthWorkflowUrl = urlFor(compile('../src/features/surveys/healthReviewWorkflow.ts').replace("'../../api/client'", JSON.stringify(clientUrl)))
+const flow = await import(urlFor(compile('../src/features/surveys/resultReviewWorkflow.ts')
+  .replace("'./zoneGeometry'", JSON.stringify(geometryUrl)).replace("'./healthReviewWorkflow'", JSON.stringify(healthWorkflowUrl))))
 const v3Api = await import(urlFor(compile('../src/features/surveys/v3Api.ts').replace("'../../api/client'", JSON.stringify(clientUrl))))
 const surveyWorkflow = await import(urlFor(compile('../src/features/surveys/workflow.ts').replace("'../../api/client'", JSON.stringify(clientUrl)).replace("'./v3Workflow'", JSON.stringify(v3WorkflowUrl))))
 const originalFetch = globalThis.fetch
@@ -33,13 +36,160 @@ test('blocking reasons parse back into the BE key, even when the source ID conta
   for (const invalid of ['', 'only', 'two:parts', ':id:code', 'type::code']) assert.equal(flow.parseBlockingReason(invalid), null, invalid)
 })
 
+test('grouped exclusion updates the finding and its blockers while retaining separate keys and evidence for BE', () => {
+  const review = { ...comboReview, comboPendingBatch: { ...batch, diseaseZones: [], blockingReasons: [
+    'BOUNDARY_EXCEPTION:f1:OUT_OF_BOUNDARY', 'FINDING_UNCERTAINTY:f1:REQUIRES_REVIEW', 'FINDING_UNCERTAINTY:f2:REQUIRES_REVIEW',
+  ] } }
+  const original = { ...flow.initialComboReviewDraft(review), reviewReason: 'Đã đối chiếu ảnh' }
+  const groups = flow.comboBlockerGroups(review.comboPendingBatch, flow.blockerItems(review.comboPendingBatch))
+  assert.equal(groups.length, 2)
+  assert.equal(groups[0].items.length, 2)
+  assert.equal(flow.excludeComboGroups(original, groups, ' '), original)
+  const partial = flow.excludeComboGroups(original, [groups[0]], ' Nằm ngoài vườn ')
+  assert.deepEqual(partial.findings.f1, { decision: 'Exclude', reason: 'Nằm ngoài vườn' })
+  assert.equal(partial.findings.f2, original.findings.f2)
+  assert.equal(flow.canExcludeComboGroup(partial, groups[0]), false)
+  const draft = flow.excludeComboGroups(partial, [groups[1]], 'Nhận diện nhầm')
+  draft.confirmNoDiseaseObserved = true
+  draft.negativeEvidence = 'Đã rà soát ảnh'
+  const body = flow.comboReviewBody(review, draft)
+  assert.deepEqual(body.blockerResolutions.map(item => [item.sourceType, item.sourceId, item.resolution, item.reason, item.evidenceMediaIds]), [
+    ['BOUNDARY_EXCEPTION', 'f1', 'Excluded', 'Nằm ngoài vườn', ['img-f1']],
+    ['FINDING_UNCERTAINTY', 'f1', 'Excluded', 'Nằm ngoài vườn', ['img-f1']],
+    ['FINDING_UNCERTAINTY', 'f2', 'Excluded', 'Nhận diện nhầm', ['img-f2']],
+  ])
+})
+
+test('grouped acceptance requires linked near-boundary points and leaves outside or unlinked findings unresolved', () => {
+  const pending = { ...batch, findings: [
+    finding('f1', { mappingCandidateId: 'candidate-1' }), finding('f2', { mappingCandidateId: 'candidate-2' }), finding('f3'),
+  ], blockingReasons: [
+    'BOUNDARY_EXCEPTION:f1:NEEDS_REVIEW', 'FINDING_UNCERTAINTY:f1:REQUIRES_REVIEW',
+    'BOUNDARY_EXCEPTION:f2:OUT_OF_BOUNDARY', 'BOUNDARY_EXCEPTION:f3:NEEDS_REVIEW',
+  ] }
+  const draft = flow.initialComboReviewDraft({ ...comboReview, comboPendingBatch: pending })
+  const groups = flow.comboBlockerGroups(pending, flow.blockerItems(pending))
+  assert.deepEqual(groups.map(group => flow.canAcceptNearBoundaryGroup(draft, group)), [true, false, false])
+  const revised = flow.acceptNearBoundaryGroups(draft, groups, 'Đã đối chiếu ảnh và trụ')
+  assert.deepEqual(Object.values(revised.blockers).map(item => item.resolution),
+    ['AcceptedWithJustification', 'AcceptedWithJustification', 'Unresolved', 'Unresolved'])
+})
+
+test('SNAP saves the selected verified profile and the original finding evidence, and resolves the identity blocker', () => {
+  const target = { plantProfileId: 'target-profile', mappingCandidateId: 'target-candidate', sourceCandidateId: 'source-candidate', latitude: 10.4002, longitude: 106.1002, row: 1, column: 2 }
+  const review = { ...comboReview, comboSnapTargets: [target], comboPendingBatch: {
+    ...batch, findings: [finding('f1')], diseaseZones: [], boundaryExceptions: [],
+    blockingReasons: ['FINDING_IDENTITY:f1:UnresolvedIdentity'],
+  } }
+  const draft = { ...flow.initialComboReviewDraft(review), reviewReason: 'Đã kiểm tra' }
+  draft.findings.f1.reviewedPlantProfileId = target.plantProfileId
+  assert.throws(() => flow.comboReviewBody(review, draft), /lý do gắn lại trụ/)
+  draft.findings.f1.reason = 'Ảnh khớp với trụ đã chọn'
+  const body = flow.comboReviewBody(review, draft)
+  assert.deepEqual(body.findingDecisions, [{ findingId: 'f1', decision: 'Accept', reviewedPlantProfileId: target.plantProfileId,
+    reason: draft.findings.f1.reason, evidenceMediaIds: ['img-f1'] }])
+  assert.deepEqual(body.blockerResolutions, [{ sourceType: 'FINDING_IDENTITY', sourceId: 'f1', reasonCode: 'UnresolvedIdentity',
+    resolution: 'Corrected', reason: draft.findings.f1.reason, evidenceMediaIds: ['img-f1'] }])
+  const refreshed = flow.initialComboReviewDraft({ ...review, currentComboReview: { ...body } })
+  assert.equal(refreshed.findings.f1.reviewedPlantProfileId, target.plantProfileId)
+  assert.deepEqual(flow.comboFindingPosition(review.comboPendingBatch.findings[0], refreshed, [target]), target)
+  const plant = { plantId: 'p2', mappingCandidateId: target.sourceCandidateId, plantCode: 'P-2', row: 1, col: 2, lat: target.latitude, lon: target.longitude, lifecycleStatus: 'ACTIVE' }
+  assert.equal(flow.comboReviewPlantLinks(review.comboPendingBatch, [plant], refreshed.findings, [target]).findingsByPlant.get('p2')[0].findingId, 'f1')
+  assert.throws(() => flow.comboReviewBody({ ...review, comboSnapTargets: [] }, draft), /phải thuộc bản đồ/)
+  const outside = { ...review, comboPendingBatch: { ...review.comboPendingBatch, blockingReasons: ['FINDING_SPATIAL:f1:OUT_OF_BOUNDARY'] } }
+  assert.throws(() => flow.comboReviewBody(outside, draft), /GPS trong ranh giới/)
+})
+
+test('COMBO preselects a verified pole for nearby points and leaves boundary and certainty decisions pending', () => {
+  const verified = { plantProfileId: 'p1', mappingCandidateId: 'c1', sourceCandidateId: 's1', latitude: 10.4, longitude: 106.10001, row: 5, column: 3 }
+  const review = { ...comboReview, comboSnapTargets: [verified], comboPendingBatch: {
+    ...batch, diseaseZones: [],
+    findings: [
+      finding('near', { plantProfileId: 'p1', mappingCandidateId: 's1' }),
+      finding('unlinked'),
+      finding('already-linked', { plantProfileId: 'p1', mappingCandidateId: 's1' }),
+      finding('outside'),
+      finding('far', { longitude: 106.101 }),
+      finding('no-photo', { evidenceMediaIds: [] }),
+      finding('conflicting', { plantProfileId: 'p-other', mappingCandidateId: 's1' }),
+    ],
+    boundaryExceptions: [{ ...batch.boundaryExceptions[0], sourceReferenceId: 'near', boundaryClassification: 'NEEDS_REVIEW' }],
+    blockingReasons: [
+      'BOUNDARY_EXCEPTION:near:NEEDS_REVIEW', 'FINDING_UNCERTAINTY:near:REQUIRES_REVIEW',
+      'FINDING_SPATIAL:outside:OUT_OF_BOUNDARY', 'FINDING_IDENTITY:unlinked:UnresolvedIdentity',
+    ],
+  } }
+  const draft = flow.initialComboReviewDraft(review)
+  assert.equal(draft.findings.near.reviewedPlantProfileId, 'p1')
+  assert.equal(draft.findings.unlinked.autoSnapped, true)
+  assert.match(draft.findings.near.reason, /GPS.*1\.09 m/)
+  for (const id of ['already-linked', 'outside', 'far', 'no-photo', 'conflicting']) {
+    assert.equal(draft.findings[id].reviewedPlantProfileId, undefined, id)
+  }
+  const resolutions = flow.blockerItems(review.comboPendingBatch).map(item => flow.comboBlockerDecision(draft, item)?.resolution)
+  assert.deepEqual(resolutions, ['Unresolved', 'Unresolved', 'Unresolved', 'Corrected'])
+  const ambiguous = flow.initialComboReviewDraft({ ...review, comboSnapTargets: [verified, { ...verified, plantProfileId: 'p2', mappingCandidateId: 'c2', sourceCandidateId: 's2' }] })
+  assert.equal(ambiguous.findings.unlinked.reviewedPlantProfileId, undefined)
+  assert.equal(ambiguous.findings.near.reviewedPlantProfileId, 'p1')
+  const previous = { findingDecisions: [{ findingId: 'near', decision: 'Exclude', reason: 'Đã kiểm tra' }], zoneDecisions: [], blockerResolutions: [] }
+  assert.deepEqual(flow.initialComboReviewDraft({ ...review, currentComboReview: previous }).findings.near, { decision: 'Exclude', reason: 'Đã kiểm tra' })
+  assert.equal(flow.initialComboReviewDraft({ ...review, comboSnapTargets: undefined }).findings.near.reviewedPlantProfileId, undefined)
+})
+
+test('zone adjustment sends the edited polygon, kept members, reason, guidance and evidence', async () => {
+  const geometry = await import(geometryUrl)
+  const points = [[[106.09, 10.39], [106.11, 10.39], [106.11, 10.41], [106.09, 10.41]]]
+  const polygon = geometry.zonePolygon(points)
+  assert.deepEqual(polygon.coordinates[0].at(-1), points[0][0])
+  assert.equal(geometry.zonePolygon([points[0].slice(0, 2)]), null)
+  assert.equal(geometry.zoneCoversPoint(polygon, 106.1, 10.4), true)
+  assert.equal(geometry.zoneCoversPoint(polygon, 106.12, 10.4), false)
+  const draft = ready(flow.initialComboReviewDraft(comboReview))
+  draft.findings.f1 = { decision: 'Exclude', reason: 'Nhận diện sai' }
+  draft.zones['zone-1'] = { decision: 'Adjust', guidanceId: 'g1', geometry: polygon, findingIds: ['f2'], reason: 'Bỏ phát hiện sai khỏi vùng' }
+  const body = flow.comboReviewBody(comboReview, draft)
+  assert.deepEqual(body.zoneDecisions[0], {
+    sourceProposalId: 'zone-1', decision: 'Adjust', reviewedGeometry: polygon, reviewedFindingIds: ['f2'],
+    selectedGuidanceId: 'g1', selectedGuidanceVersionNumber: 3, reason: 'Bỏ phát hiện sai khỏi vùng', evidenceMediaIds: ['img-zone'],
+  })
+  const saved = flow.initialComboReviewDraft({ ...comboReview, currentComboReview: {
+    findingDecisions: body.findingDecisions, zoneDecisions: body.zoneDecisions, blockerResolutions: body.blockerResolutions,
+  } })
+  assert.deepEqual(saved.zones['zone-1'], draft.zones['zone-1'])
+  draft.zones['zone-1'].findingIds = ['f1']
+  assert.throws(() => flow.comboReviewBody(comboReview, draft), /đã bị loại/)
+})
+
+test('COMBO shows detections on trụ only for exact mapping candidate links without spatial exceptions', () => {
+  const plant = { plantId: 'c1', plantCode: 'P-1', row: 1, col: 1, lat: 10.4001, lon: 106.1001, lifecycleStatus: 'CANDIDATE' }
+  const activePlant = { ...plant, plantId: 'p2', mappingCandidateId: 'c2', row: 2, lifecycleStatus: 'ACTIVE' }
+  const historicalPlant = { ...plant, plantId: 'c3', row: 3, lifecycleStatus: 'HISTORICAL' }
+  const links = flow.comboReviewPlantLinks({
+    ...batch,
+    findings: [finding('linked', { mappingCandidateId: 'C1' }), finding('second', { mappingCandidateId: 'c1' }),
+      finding('linked-active', { mappingCandidateId: 'C2' }), finding('linked-historical', { mappingCandidateId: 'c3' }),
+      finding('profile-only', { plantProfileId: 'c1' }), finding('wrong-id-type', { mappingCandidateId: 'p2' }),
+      finding('removed', { mappingCandidateId: 'c4' }), finding('ambiguous', { mappingCandidateId: 'c5' }),
+      finding('near', { mappingCandidateId: 'c2' }), finding('outside', { mappingCandidateId: 'c2' })],
+    boundaryExceptions: [{ ...batch.boundaryExceptions[0], sourceReferenceId: 'outside' }],
+    blockingReasons: ['FINDING_SPATIAL:near:NEEDS_REVIEW'],
+  }, [plant, activePlant, historicalPlant,
+    { ...activePlant, plantId: 'p4', mappingCandidateId: 'c4', lifecycleStatus: 'REMOVED' },
+    { ...activePlant, plantId: 'p5', mappingCandidateId: 'c5' },
+    { ...activePlant, plantId: 'p6', mappingCandidateId: 'c5' }])
+  assert.deepEqual([...links.plantByFinding.keys()], ['linked', 'second', 'linked-active', 'linked-historical'])
+  assert.equal(links.plantByFinding.get('linked-active'), activePlant)
+  assert.deepEqual(links.findingsByPlant.get('c1').map(item => item.findingId), ['linked', 'second'])
+  assert.deepEqual(links.gpsFindings.map(item => item.findingId), ['profile-only', 'wrong-id-type', 'removed', 'ambiguous', 'near'])
+})
+
 test('the default COMBO draft accepts every finding, approves zones and leaves blockers unresolved', () => {
   const draft = flow.initialComboReviewDraft(comboReview)
   assert.deepEqual(Object.values(draft.findings).map(item => item.decision), ['Accept', 'Accept'])
   assert.equal(draft.zones['zone-1'].decision, 'Approve')
   assert.equal(draft.zones['zone-1'].guidanceId, null) // hai hướng dẫn: người duyệt phải chọn
   assert.equal(draft.blockers['BoundaryException:edge-1:OUTSIDE_BOUNDARY'].resolution, 'Unresolved')
-  const problems = flow.comboReviewProblems(comboReview, draft)
+  const problems = flow.comboReviewProblems(comboReview, draft).map(item => item.message)
   assert.ok(problems.some(item => /hướng dẫn/.test(item)))
   assert.ok(problems.some(item => /mục chặn chưa xử lý/.test(item)))
   assert.ok(problems.some(item => /lý do duyệt/.test(item)))
@@ -130,4 +280,69 @@ test('result-review API routes, and a 409 stale-token error is recognised and tr
   globalThis.fetch = async () => Response.json({ errorCode: 'CountSnapshot.Stale', detail: 'stale' }, { status: 409 })
   await assert.rejects(v3Api.freezeResultReview('manager', 'o', { operationId: 'op' }), error => flow.isStaleReviewError(error) && /Tải lại dữ liệu duyệt/.test(surveyWorkflow.workflowError(error)))
   assert.equal(flow.isStaleReviewError(new Error('x')), false)
+})
+
+test('COMBO zone members follow BE rules: accepted, same disease, one finding per pole, original GPS inside', () => {
+  const zone = { suspectedClassCode: 'anthracnose ' }
+  const box = { type: 'Polygon', coordinates: [[[106, 10.3], [106.2, 10.3], [106.2, 10.5], [106, 10.5], [106, 10.3]]] }
+  const draft = { findings: { a: { decision: 'Accept' }, b: { decision: 'Accept' }, c: { decision: 'Accept' }, x: { decision: 'Exclude' }, far: { decision: 'Accept' } } }
+  const a = finding('a', { plantProfileId: 'P1' }), b = finding('b', { plantProfileId: 'p1' }), c = finding('c', { suspectedClassCode: 'SOFT_ROT' })
+  assert.equal(flow.comboZoneMemberIssue(zone, a, [], draft, box), null)
+  assert.equal(flow.comboZoneMemberIssue(zone, finding('x'), [], draft, box), 'NotAccepted')
+  assert.equal(flow.comboZoneMemberIssue(zone, c, [], draft, box), 'ClassMismatch')
+  assert.equal(flow.comboZoneMemberIssue(zone, b, [a], draft, box), 'DuplicatePole')
+  assert.equal(flow.comboZoneMemberIssue(zone, finding('far', { longitude: 107 }), [], draft, box), 'Outside')
+})
+
+test('COMBO zone class check normalizes codes like BE (DISEASE_BROWN_SPOT = BROWN_SPOT)', () => {
+  const box = { type: 'Polygon', coordinates: [[[106, 10.3], [106.2, 10.3], [106.2, 10.5], [106, 10.5], [106, 10.3]]] }
+  const draft = { findings: { a: { decision: 'Accept' } } }
+  assert.equal(flow.comboZoneMemberIssue({ suspectedClassCode: 'DISEASE_BROWN_SPOT' }, finding('a', { suspectedClassCode: 'BROWN_SPOT' }), [], draft, box), null)
+  assert.equal(flow.comboZoneMemberIssue({ suspectedClassCode: 'DISEASE_SUN_BURN' }, finding('a', { suspectedClassCode: 'SUNBURN' }), [], draft, box), null)
+  assert.equal(flow.comboZoneMemberIssue({ suspectedClassCode: 'DISEASE_SOFT_ROT' }, finding('a', { suspectedClassCode: 'Disease Soft Rot' }), [], draft, box), null)
+  assert.equal(flow.comboZoneMemberIssue({ suspectedClassCode: 'DISEASE_SOFT_ROT' }, finding('a', { suspectedClassCode: 'BROWN_SPOT' }), [], draft, box), 'ClassMismatch')
+})
+
+// Ô vuông quanh (lon, lat) cạnh 2*half độ, dùng cho kiểm tra ranh cục bộ.
+const square = (lon, lat, half) => ({ type: 'Polygon', coordinates: [[[lon - half, lat - half], [lon + half, lat - half], [lon + half, lat + half], [lon - half, lat + half], [lon - half, lat - half]]] })
+const twoZoneReview = () => {
+  const zone = (id, lon) => ({ ...batch.diseaseZones[0], sourceProposalId: id, suspectedClassCode: 'SOFT_ROT', guidanceCandidates: [], geometry: square(lon, 10.4, 0.0002),
+    memberships: [{ findingId: `f-${id}`, plantProfileId: null, mappingCandidateId: null, confidence: 0.8 }] })
+  return { ...comboReview, comboPendingBatch: { ...batch, blockingCount: 0, blockingReasons: [], boundaryExceptions: [],
+    findings: [finding('f-zone-a', { suspectedClassCode: 'SOFT_ROT', longitude: 106.1, latitude: 10.4 }), finding('f-zone-b', { suspectedClassCode: 'SOFT_ROT', longitude: 106.2, latitude: 10.4 })],
+    diseaseZones: [zone('zone-a', 106.1), zone('zone-b', 106.2)] } }
+}
+
+test('two zones with the same disease code get separate keys, names and boundary warnings', () => {
+  const review = twoZoneReview()
+  // Ranh chỉ phủ quanh 106.1 nên cả hai vùng đều vượt ranh theo kiểm tra cục bộ khi ranh nhỏ hơn vùng.
+  const boundary = square(106.1, 10.4, 0.0001)
+  const draft = { ...flow.initialComboReviewDraft(review), reviewReason: 'Đã đối chiếu' }
+  const problems = flow.comboReviewProblems(review, draft, boundary)
+  const outside = problems.filter(item => item.key.endsWith(':outside-boundary'))
+  assert.deepEqual(outside.map(item => item.key), ['zone:zone-a:outside-boundary', 'zone:zone-b:outside-boundary'])
+  assert.deepEqual(outside.map(item => item.sourceProposalId), ['zone-a', 'zone-b'])
+  assert.ok(outside.every(item => item.severity === 'advisory'))
+  assert.match(outside[0].message, /1\. SOFT_ROT/)
+  assert.match(outside[1].message, /2\. SOFT_ROT/)
+  assert.equal(new Set(problems.map(item => item.key)).size, problems.length, 'mọi key đều riêng')
+  // Cảnh báo ranh chỉ để tham khảo: không chặn gửi.
+  assert.deepEqual(flow.blockingComboProblems(problems), [])
+  assert.equal(flow.comboReviewBody(review, draft).zoneDecisions.length, 2)
+
+  // Từ chối vùng a chỉ gỡ cảnh báo của vùng a; cần lý do mới gửi được.
+  const rejected = { ...draft, zones: { ...draft.zones, 'zone-a': { ...draft.zones['zone-a'], decision: 'Reject', reason: '' } } }
+  const after = flow.comboReviewProblems(review, rejected, boundary)
+  assert.deepEqual(after.filter(item => item.key.endsWith(':outside-boundary')).map(item => item.sourceProposalId), ['zone-b'])
+  assert.deepEqual(flow.blockingComboProblems(after).map(item => item.key), ['zone:zone-a:reject-reason'])
+  assert.throws(() => flow.comboReviewBody(review, rejected), /từ chối vùng 1\. SOFT_ROT/)
+})
+
+test('zone shape follows the decision: approve keeps the proposal, adjust uses the drawn outline', () => {
+  const zone = twoZoneReview().comboPendingBatch.diseaseZones[0]
+  const drawn = square(106.1, 10.4, 0.00005)
+  assert.equal(flow.comboZoneShape(zone, { decision: 'Approve', geometry: drawn }), zone.geometry)
+  assert.equal(flow.comboZoneShape(zone, { decision: 'Adjust', geometry: drawn }), drawn)
+  assert.equal(flow.comboZoneShape(zone, { decision: 'Adjust', geometry: null }), zone.geometry)
+  assert.equal(flow.comboZoneShape(zone, undefined), zone.geometry)
 })

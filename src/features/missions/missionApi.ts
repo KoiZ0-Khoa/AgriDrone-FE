@@ -2,7 +2,7 @@ import { ApiError, apiRequest, apiRequestFile } from '../../api/client'
 import type { AvailableDronesForOrder } from './missionTypes'
 import type { Drone } from '../drones/types'
 import type { Page } from '../surveys/types'
-import type { ActiveMissionChecklist, AvailableDrone, CompleteMissionPreflightResult, DetectMissionTreesOptions, DetectMissionTreesResult, FinalizeUploadResult, GeoJsonPolygon, ImportTelemetryPointInput, ImportTelemetryResult, MappingProcessingMetadata, MediaDownloadUrl, MediaUploadItemResult, MissionDetail, MissionListItem, MissionMedia, MissionPlantGpsBoundaryPoint, MissionPurpose, MissionTilingJob, MissionYoloJob, NormalizedTelemetryLog, OrthophotoStatus, PlantGpsPublishPayload, PlantGpsPublishResult, PlantGpsResult, PlantGpsTree, PrepareMissionSetResult, ProcessMetashapeOptions, ProcessMetashapeResult, RecalculateTreeGridOptions, ReplacePlantGpsResult, ResetMissionUploadResult, UploadReadiness } from './missionTypes'
+import type { ActiveMissionChecklist, AvailableDrone, CompleteMissionPreflightResult, DeleteMissionMediaResult, DetectMissionTreesOptions, DetectMissionTreesResult, FinalizeUploadResult, GeoJsonPolygon, ImportTelemetryPointInput, ImportTelemetryResult, MappingProcessingMetadata, MediaDownloadUrl, MediaUploadItemResult, MissionDetail, MissionListItem, MissionMedia, MissionPlantGpsBoundaryPoint, MissionPurpose, MissionTilingJob, MissionYoloJob, NormalizedTelemetryLog, OrthophotoStatus, PlantGpsPublishPayload, PlantGpsPublishResult, PlantGpsResult, PlantGpsTree, PrepareMissionSetResult, ProcessMetashapeOptions, ProcessMetashapeResult, RecalculateTreeGridOptions, ReplacePlantGpsResult, ResetMissionUploadResult, UploadReadiness } from './missionTypes'
 
 const farmPath = (farmId: string) => `/api/system-manager/farms/${encodeURIComponent(farmId)}`
 const missionPath = (farmId: string, missionId: string) => `${farmPath(farmId)}/missions/${encodeURIComponent(missionId)}`
@@ -85,7 +85,9 @@ export function uploadMissionMedia(token: string, farmId: string, missionId: str
 export function getMissionMedia(token: string, farmId: string, missionId: string, pageNumber = 1, pageSize = 20, signal?: AbortSignal) {
   return apiRequest<Page<MissionMedia>>(`${mediaPath(farmId, missionId)}?${new URLSearchParams({ pageNumber: String(pageNumber), pageSize: String(pageSize) })}`, { token, signal })
 }
-export const getMissionMediaDownloadUrl = (token: string, farmId: string, missionId: string, mediaId: string, signal?: AbortSignal) =>
+export const deleteMissionMedia = (token: string, farmId: string, missionId: string, mediaAssetIds: string[]) =>
+  apiRequest<DeleteMissionMediaResult>(mediaPath(farmId, missionId), { method: 'DELETE', token, body: { mediaAssetIds } })
+export const getMissionMediaDownloadUrl =(token: string, farmId: string, missionId: string, mediaId: string, signal?: AbortSignal) =>
   apiRequest<MediaDownloadUrl>(`${mediaPath(farmId, missionId)}/${encodeURIComponent(mediaId)}/download-url`, { token, signal })
 
 const telemetryPath = (farmId: string, missionId: string) => `/api/missions/${encodeURIComponent(missionId)}/farms/${encodeURIComponent(farmId)}/telemetry`

@@ -1,8 +1,8 @@
 import { ArrowLeftOutlined, ReloadOutlined } from '@ant-design/icons'
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { Alert, App, Button, Checkbox, Divider, Flex, Form, Input, InputNumber, Modal, Popconfirm, Radio, Space, Steps, Table, Tag } from 'antd'
-import { useRef, useState } from 'react'
-import { Link, useParams, useSearchParams } from 'react-router-dom'
+import { useEffect, useRef, useState } from 'react'
+import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import { ApiError } from '../../api/client'
 import { CommonState } from '../../components/CommonState'
 import { CopyReference } from '../../components/RecordReference'
@@ -14,12 +14,12 @@ import { getFarmContext } from '../surveys/farmOperationsApi'
 import { getAssignedOrder } from '../surveys/orderApi'
 import { ownerGuid, validOwnerVersion } from '../surveys/ownerOrderWorkflow'
 import { mutationNeedsReload, SurveyMutationError } from '../surveys/SurveyMutationError'
-import { freezeCaptureInput, getCaptureAttempts, markCaptureBoundary, recoverApprovedCaptureMission } from '../surveys/v3Api'
-import { captureAttemptStatusLabels, v3OperationFor, v3ServiceKind, type V3Operation } from '../surveys/v3Workflow'
+import { freezeCaptureInput, getCaptureAttempts, markCaptureBoundary, recoverApprovedCaptureMission, rejectCaptureQuality } from '../surveys/v3Api'
+import { canRejectCaptureQuality, captureAttemptStatusLabels, v3OperationFor, v3ServiceKind, type V3Operation } from '../surveys/v3Workflow'
 import { operationFor } from '../surveys/workflow'
 import * as api from './missionApi'
 import type { DetectMissionTreesOptions, GeoJsonPolygon, ImportTelemetryResult, MediaUploadItemResult, MissionDetail, MissionMedia, MissionPlantGpsBoundaryPoint, MissionTilingJob, MissionTreeDetection, MissionYoloJob, NormalizedTelemetryLog, PlantGpsPublishResult, PlantGpsTree, ReplacePlantGpsResult, TelemetrySegment } from './missionTypes'
-import { captureBoundaryVertices, completedMissionTiling, completedMissionYolo, dateTime, fileSizeLabel, isBaselineMappingMissionCode, isMissionTilingActive, isMissionYoloActive, isNotFound, isOrthophotoTerminal, mappingGridSuggestions, mediaRoleLabels, mediaTypeLabels, mediaUploadStatusLabels, missionError, missionPurposeLabel, missionStatusLabel, orthophotoStatusLabel, publishPlantGpsError, surveyOrderIdFromMissionCode, toScreamingSnakeCase, uploadBlockerLabel, validateMappingProcessing } from './missionWorkflow'
+import { captureBoundaryVertices, completedMissionTiling, completedMissionYolo, dateTime, fileSizeLabel, isBaselineMappingMissionCode, isMissionTilingActive, isMissionYoloActive, isNotFound, isOrthophotoTerminal, mappingGridSuggestions, mediaRoleLabels, mediaTypeLabels, mediaUploadStatusLabels, missionError, missionPurposeLabel, missionStatusLabel, orthophotoStatusLabel, publishPlantGpsError, surveyOrderIdFromMissionCode, toScreamingSnakeCase, uploadBlockerLabel, validateMappingProcessing, tilingMatchesBoundary } from './missionWorkflow'
 import { BoundaryTilingPanel } from './BoundaryTilingPanel'
 import { CaptureInputReview } from './CaptureInputReview'
 import { PlantGpsPasteModal } from './PlantGpsPasteModal'
@@ -36,6 +36,7 @@ function gridValue(value: number | null, unit: string) {
 }
 
 const missionStepTitles = ['Preflight', 'Bay', 'Upload & Telemetry', 'Ghép bản đồ', 'Ranh giới, YOLO & Publish GPS']
+const diseaseCaptureStepTitles = ['Preflight', 'Bay', 'Upload & Telemetry', 'Chốt & duyệt dữ liệu', 'Nhận diện bệnh']
 const v3MissionStepTitles = ['Preflight', 'Bay', 'Upload & Telemetry', 'Chốt & duyệt dữ liệu', 'Ghép bản đồ', 'Ranh giới & YOLO']
 function missionStepIndex(status: string, preflightDone: boolean) {
   if (status === 'DRAFT') return 0
@@ -101,6 +102,7 @@ async function filesFromDrop(dataTransfer: DataTransfer): Promise<File[]> {
 export function ManagerMissionDetailPage() {
   const { message } = App.useApp()
   const token = useAuth().session!.accessToken
+  const navigate = useNavigate()
   const { farmId = '', missionId = '' } = useParams()
   const [params] = useSearchParams()
   const orderIdParam = params.get('orderId') ?? ''
@@ -116,12 +118,17 @@ export function ManagerMissionDetailPage() {
   const [pastingPlantGps, setPastingPlantGps] = useState(false)
   const [selectedFiles, setSelectedFiles] = useState<File[]>([])
   const mediaInputRef = useRef<HTMLInputElement>(null)
+  const uploadAnchor = useRef<HTMLDivElement>(null)
   const [mediaDropActive, setMediaDropActive] = useState(false)
   const [uploadResults, setUploadResults] = useState<MediaUploadItemResult[] | null>(null)
   const [confirmFreeze, setConfirmFreeze] = useState<{ missionVersion: number; orderVersion: number; attemptVersion: number } | null>(null)
   const freezeOperation = useRef<V3Operation | null>(null)
   const freezing = useRef(false)
   const [showAllMedia, setShowAllMedia] = useState(false)
+  const [showUploadResults, setShowUploadResults] = useState(false)
+  const [mediaPage, setMediaPage] = useState({ current: 1, pageSize: 20 })
+  const [selectedMediaIds, setSelectedMediaIds] = useState<string[]>([])
+  const [deletedMediaIds, setDeletedMediaIds] = useState<ReadonlySet<string>>(() => new Set())
   const [logFile, setLogFile] = useState<File | null>(null)
   const [normalized, setNormalized] = useState<NormalizedTelemetryLog | null>(null)
   const [selectedSegmentIndexes, setSelectedSegmentIndexes] = useState<number[]>([])
@@ -141,7 +148,7 @@ export function ManagerMissionDetailPage() {
 
   const missionQuery = useQuery({ queryKey: ['mission-detail', farmId, missionId], queryFn: ({ signal }) => api.findMissionById(token, farmId, missionId, signal) })
   const mission = missionQuery.data
-  const v3Capture = !!mission && (toScreamingSnakeCase(latest?.purpose ?? '') === 'CAPTURE' || /^V3(?:CAP|R\d+)-/i.test(mission.missionCode))
+  const v3Capture = !!mission && (toScreamingSnakeCase(latest?.purpose ?? '') === 'CAPTURE' || /^V3(?:CAP|DIS|R\d+)-/i.test(mission.missionCode))
   const status = latest?.status ?? mission?.status
   const version = latest?.version ?? mission?.version
   const draft = status === 'DRAFT'
@@ -160,7 +167,6 @@ export function ManagerMissionDetailPage() {
   // (luôn có sẵn từ GET .../missions) làm fallback, tránh im lặng không set được boundary vì isBaselineMapping sai thành false.
   const isBaselineMapping = latest?.purpose ? toScreamingSnakeCase(latest.purpose) === 'BASELINE_MAPPING' : Boolean(mission && isBaselineMappingMissionCode(mission.missionCode))
   const isPlantHealth = latest?.purpose ? toScreamingSnakeCase(latest.purpose) === 'PLANT_HEALTH' : Boolean(mission && /-HEALTH$/.test(mission.missionCode))
-  const plantGpsQuery = useQuery({ queryKey: ['mission-plant-gps', farmId, missionId], queryFn: ({ signal }) => api.getMissionPlantGps(token, farmId, missionId, signal), enabled: !!mission && !isPlantHealth })
   const canDetectDiseases = isPlantHealth && ['READY_FOR_PROCESSING', 'AWAITING_REVIEW', 'PROCESSING_FAILED'].includes(status ?? '')
   const farmBoundaryMissing = farmContextQuery.data ? !farmContextQuery.data.approvedBoundary : false
   const postFlight = ['FLIGHT_COMPLETED', 'UPLOADING', 'READY_FOR_PROCESSING', 'PROCESSING', 'AWAITING_REVIEW', 'COMPLETED'].includes(status ?? '')
@@ -168,7 +174,7 @@ export function ManagerMissionDetailPage() {
   // Farm links omit orderId. Use the mission's order and verify the farm and attempt through the API.
   const captureOrderId = (latest?.id === missionId ? latest.surveyOrderId : null) ??
     (mission && surveyOrderIdFromMissionCode(mission.missionCode)) ?? orderIdParam
-  const readCapture = v3Capture && postFlight && ownerGuid(captureOrderId)
+  const readCapture = v3Capture && (postFlight || scheduled || inFlight || flightFailed) && ownerGuid(captureOrderId)
   const captureOrder = useQuery({
     queryKey: ['manager-order-context', captureOrderId],
     queryFn: ({ signal }) => getAssignedOrder(token, captureOrderId, signal),
@@ -182,6 +188,8 @@ export function ManagerMissionDetailPage() {
     retry: false,
   })
   const captureAttempt = captureAttempts.data?.find(item => item.missionId === missionId)
+  const diseaseCapture = !!captureAttempt?.mappingSourceAttemptId || /^V3DIS-/i.test(mission?.missionCode ?? '')
+  const plantGpsQuery = useQuery({ queryKey: ['mission-plant-gps', farmId, missionId], queryFn: ({ signal }) => api.getMissionPlantGps(token, farmId, missionId, signal), enabled: !!mission && !isPlantHealth && !diseaseCapture && (!readCapture || captureAttempts.isSuccess) })
   const linkedCapture = captureOrder.data?.surveyOrderId === captureOrderId && captureOrder.data.farmId === farmId &&
     v3ServiceKind(captureOrder.data.surveyServiceCode) !== null && !!captureAttempt && ownerGuid(captureAttempt.captureAttemptId)
   const captureAwaitingUpload = linkedCapture && !captureOrder.isError && !captureAttempts.isError &&
@@ -190,13 +198,21 @@ export function ManagerMissionDetailPage() {
     captureOrder.data?.status === 'AWAITING_INPUT_REVIEW' && captureAttempt?.status === 'UPLOADED'
   const captureCanProcess = linkedCapture && !captureOrder.isError && !captureAttempts.isError &&
     captureOrder.data?.status === 'PROCESSING' && captureAttempt?.status === 'PROCESSING'
+  const diseaseReady = diseaseCapture && captureCanProcess && ['READY_FOR_PROCESSING', 'PROCESSING', 'AWAITING_REVIEW', 'PROCESSING_FAILED', 'COMPLETED'].includes(status ?? '')
+  const diseaseInputApproved = diseaseReady || (diseaseCapture && captureAttempt?.status === 'ACCEPTED')
   const captureFrozen = linkedCapture && ['UPLOADED', 'PROCESSING', 'ACCEPTED'].includes(captureAttempt?.status ?? '')
   const uploading = status === 'UPLOADING'
   const canResetUpload = !v3Capture && ['UPLOADING', 'UPLOAD_FAILED', 'READY_FOR_PROCESSING', 'PROCESSING_FAILED'].includes(status ?? '')
-  const mediaQuery = useQuery({ queryKey: ['mission-media', farmId, missionId], queryFn: ({ signal }) => api.getMissionMedia(token, farmId, missionId, 1, 20, signal), enabled: postFlight })
+  const mediaQuery = useQuery({ queryKey: ['mission-media', farmId, missionId, mediaPage.current, mediaPage.pageSize], queryFn: ({ signal }) => api.getMissionMedia(token, farmId, missionId, mediaPage.current, mediaPage.pageSize, signal), enabled: postFlight, placeholderData: keepPreviousData })
+  const mediaTotal = mediaQuery.data?.totalCount
+  useEffect(() => {
+    // After deleting the last items of the last page, fall back to the new last page.
+    if (mediaTotal === undefined || mediaPage.current === 1 || (mediaPage.current - 1) * mediaPage.pageSize < mediaTotal) return
+    setMediaPage(page => ({ ...page, current: Math.max(1, Math.ceil(mediaTotal / page.pageSize)) }))
+  }, [mediaTotal, mediaPage])
   const readinessQuery = useQuery({ queryKey: ['mission-readiness', farmId, missionId], queryFn: ({ signal }) => api.getUploadReadiness(token, farmId, missionId, signal), enabled: v3Capture ? captureAwaitingUpload : uploading })
-  const canStartOrthophoto = !isPlantHealth && (!v3Capture || captureCanProcess) && (status === 'READY_FOR_PROCESSING' || status === 'AWAITING_REVIEW' || status === 'PROCESSING_FAILED')
-  const orthophotoProcessing = !isPlantHealth && (!v3Capture || captureCanProcess) && status === 'PROCESSING'
+  const canStartOrthophoto = !diseaseCapture && !isPlantHealth && (!v3Capture || captureCanProcess) && (status === 'READY_FOR_PROCESSING' || status === 'AWAITING_REVIEW' || status === 'PROCESSING_FAILED')
+  const orthophotoProcessing = !diseaseCapture && !isPlantHealth && (!v3Capture || captureCanProcess) && status === 'PROCESSING'
   const orthophotoEligible = canStartOrthophoto || orthophotoProcessing
   const orthophotoStatusQuery = useQuery({
     queryKey: ['mission-orthophoto-status', farmId, missionId],
@@ -205,7 +221,7 @@ export function ManagerMissionDetailPage() {
     refetchInterval: query => { const current = query.state.data; return current && current.status !== 'NOT_STARTED' && !isOrthophotoTerminal(current.status) ? 60000 : false },
   })
 
-  const canReadTiling = !isPlantHealth && orthophotoStatusQuery.data?.status === 'COMPLETED'
+  const canReadTiling = !diseaseCapture && !isPlantHealth && orthophotoStatusQuery.data?.status === 'COMPLETED'
   const tilingQueryKey = ['mission-tiling-job', farmId, missionId] as const
   const tilingQuery = useQuery({
     queryKey: tilingQueryKey,
@@ -313,7 +329,29 @@ export function ManagerMissionDetailPage() {
       }
       return results
     },
-    onSuccess: setUploadResults,
+    onSuccess: results => { setUploadResults(results); setDeletedMediaIds(new Set()) },
+    onSettled: async () => {
+      await Promise.all([
+        client.invalidateQueries({ queryKey: ['mission-detail', farmId, missionId] }),
+        client.invalidateQueries({ queryKey: ['mission-media', farmId, missionId] }),
+        client.invalidateQueries({ queryKey: ['mission-readiness', farmId, missionId] }),
+      ])
+    },
+  })
+  const deleteMediaMutation = useMutation({
+    retry: false,
+    mutationFn: async ({ ids }: { ids: string[]; source: 'library' | 'batch' }) => {
+      if (!canDeleteMedia) throw new Error('Chỉ xoá được ảnh khi đang ở bước upload (chưa chốt bộ dữ liệu).')
+      if (ids.length === 0) throw new Error('Chưa chọn ảnh nào để xoá.')
+      return api.deleteMissionMedia(token, farmId, missionId, ids)
+    },
+    onSuccess: (result, { ids, source }) => {
+      const removed = new Set(ids)
+      setSelectedMediaIds(current => current.filter(id => !removed.has(id)))
+      if (source === 'batch') setUploadResults(null)
+      else setDeletedMediaIds(current => new Set([...current, ...ids]))
+      void message.success(`Đã xoá ${result.deletedCount} tệp.`)
+    },
     onSettled: async () => {
       await Promise.all([
         client.invalidateQueries({ queryKey: ['mission-detail', farmId, missionId] }),
@@ -344,12 +382,18 @@ export function ManagerMissionDetailPage() {
     link.remove()
     URL.revokeObjectURL(url)
   }
-  const captureMappingReady = v3Capture && captureCanProcess && orthophotoStatusQuery.data?.status === 'COMPLETED'
+  const captureMappingReady = !diseaseCapture && v3Capture && captureCanProcess && orthophotoStatusQuery.data?.status === 'COMPLETED'
   const captureBoundaryBound = ownerGuid(captureOrder.data?.farmBoundaryVersionId ?? '')
+  // Đơn Follow-up (requiresBaselineMapping === false): ranh giới đã được BE gắn sẵn khi duyệt đơn, không chấm 4 góc lại.
+  const followUpCapture = v3Capture && !diseaseCapture && captureOrder.data?.requiresBaselineMapping === false
+  const followUpBoundary = followUpCapture && farmContextQuery.data?.farmId === farmId ? farmContextQuery.data.approvedBoundary : null
+  // Lượt cắt tiles cũ dùng vùng khác ranh giới đã duyệt (vd. đã chỉnh tay trước đây) → phải cắt lại trước khi gửi GPS.
+  const followUpTilingStale = !!followUpBoundary?.geometry && !!tilingJob?.polygonGeoJson &&
+    !tilingMatchesBoundary(tilingJob.polygonGeoJson, followUpBoundary.geometry.coordinates)
   const captureMappingRefreshing = captureOrder.isFetching || captureAttempts.isFetching || missionQuery.isFetching
   const captureMayMarkBoundary = captureMappingReady && captureOrder.data?.requiresBaselineMapping === true && !captureBoundaryBound
   const captureVertices = captureMayMarkBoundary ? captureBoundaryVertices(boundaryPolygon) : null
-  const canPublishCaptureGps = captureMappingReady && captureBoundaryBound && !captureMappingRefreshing
+  const canPublishCaptureGps = captureMappingReady && captureBoundaryBound && !captureMappingRefreshing && !followUpTilingStale
   const canMarkCaptureBoundary = captureMayMarkBoundary && !!captureVertices && !captureMappingRefreshing &&
     farmContextQuery.isSuccess && !farmContextQuery.isFetching && farmContextQuery.data.farmId === farmId &&
     validOwnerVersion(captureOrder.data?.orderVersion ?? 0)
@@ -499,7 +543,13 @@ export function ManagerMissionDetailPage() {
     ])
   }
   const canRecoverCaptureMission = captureCanProcess && uploading
+  const canReplaceApprovedInput = v3Capture && captureCanProcess && status === 'READY_FOR_PROCESSING' &&
+    v3ServiceKind(captureOrder.data?.surveyServiceCode) === 'COMBO' && ownerGuid(captureAttempt?.mappingSourceAttemptId ?? '')
   const captureRefreshing = missionQuery.isFetching || captureOrder.isFetching || captureAttempts.isFetching
+  const qualityOrder = captureOrder.data
+  const canRejectQuality = linkedCapture && captureOrder.isSuccess && captureAttempts.isSuccess && qualityOrder && captureAttempt &&
+    validOwnerVersion(qualityOrder.orderVersion) && validOwnerVersion(captureAttempt.version) &&
+    captureAttempt.orderVersion === qualityOrder.orderVersion && canRejectCaptureQuality(qualityOrder.status, captureAttempt.status)
   const recoverCaptureMutation = useMutation({
     retry: false,
     mutationFn: async () => {
@@ -555,6 +605,33 @@ export function ManagerMissionDetailPage() {
   const canEditCaptureUpload = captureAwaitingUpload && !frozenInput && !freezeMutation.isPending
   const telemetryEligible = (status === 'FLIGHT_COMPLETED' || uploading) && (!v3Capture || canEditCaptureUpload)
   const canEditMedia = !v3Capture || (canEditCaptureUpload && ['FLIGHT_COMPLETED', 'UPLOADING', 'UPLOAD_FAILED'].includes(status ?? ''))
+  // BE only deletes media while the mission is still in the upload phase (before freeze/finalize).
+  const canDeleteMedia = canEditMedia && ['FLIGHT_COMPLETED', 'UPLOADING', 'UPLOAD_FAILED'].includes(status ?? '') && !uploadMutation.isPending
+  async function refreshReplacementUpload() {
+    setLatest(null)
+    setSelectedFiles([])
+    setUploadResults(null)
+    setShowAllMedia(false)
+    setSelectedMediaIds([])
+    setDeletedMediaIds(new Set())
+    setMediaPage(page => ({ ...page, current: 1 }))
+    if (mediaInputRef.current) mediaInputRef.current.value = ''
+    uploadMutation.reset()
+    setLogFile(null)
+    setNormalized(null)
+    setSelectedSegmentIndexes([])
+    setTelemetryOperation(null)
+    setImportResult(null)
+    normalizeMutation.reset()
+    importMutation.reset()
+    await Promise.all([
+      refreshCaptureInput(),
+      client.invalidateQueries({ queryKey: ['mission-media', farmId, missionId] }),
+      client.invalidateQueries({ queryKey: ['mission-disease-job', farmId, missionId] }),
+      client.invalidateQueries({ queryKey: ['result-review', captureOrderId] }),
+    ])
+    uploadAnchor.current?.scrollIntoView({ block: 'start' })
+  }
   const finalizeMutation = useMutation({
     mutationFn: () => { if (version === undefined) throw new Error('Chưa tải được phiên bản nhiệm vụ.'); return api.finalizeMissionUpload(token, farmId, missionId, version) },
     onSuccess: async data => {
@@ -575,6 +652,39 @@ export function ManagerMissionDetailPage() {
       void message.success('Đã gửi yêu cầu ghép bản đồ. Theo dõi tiến độ bên dưới.')
     },
   })
+
+  function openRejectQuality() {
+    if (!canRejectQuality || captureRefreshing || !qualityOrder || !captureAttempt) return
+    const { captureAttemptId, version: attemptVersion } = captureAttempt
+    const { orderVersion } = qualityOrder
+    let operation: V3Operation | null = null
+    setAction({
+      title: 'Từ chối chất lượng',
+      description: `Lần bay ${captureAttempt.attemptIndex} sẽ chuyển sang Cần bay lại. Ảnh và lịch sử lần bay được giữ để đối chiếu. Sau khi xác nhận, mở đơn khảo sát để tạo lần bay mới.`,
+      danger: true,
+      fields: [
+        { key: 'reason', label: 'Lý do từ chối', kind: 'multiline', max: 500 },
+        { key: 'evidence', label: 'Bằng chứng kỹ thuật', kind: 'multiline', max: 500 },
+      ],
+      run: async values => {
+        const body = {
+          expectedOrderVersion: orderVersion,
+          expectedAttemptVersion: attemptVersion,
+          reason: text(values, 'reason'),
+          technicalQualityEvidence: text(values, 'evidence'),
+        }
+        operation = await v3OperationFor(operation, body)
+        const { operationId, payloadFingerprint } = operation
+        const result = await rejectCaptureQuality(token, captureOrderId, captureAttemptId, { ...body, operationId, payloadFingerprint })
+        if (!result?.success || result.attemptId !== captureAttemptId || toScreamingSnakeCase(result.status ?? '') !== 'REFLIGHT_REQUIRED' ||
+            !validOwnerVersion(result.version) || !validOwnerVersion(result.orderVersion)) {
+          throw new Error('Máy chủ chưa xác nhận chuyển lần bay sang Cần bay lại. Tải lại đơn để kiểm tra.')
+        }
+      },
+      success: 'Đã từ chối chất lượng. Đơn đang chờ quyết định bay lại.',
+      after: () => { void navigate(`/manager/orders/${encodeURIComponent(captureOrderId)}`) },
+    })
+  }
 
   function resetUploadAction(): Action {
     return {
@@ -626,6 +736,7 @@ export function ManagerMissionDetailPage() {
     }
   }
 
+  const nextCaptureStep = orthophotoEligible || diseaseInputApproved ? 4 : captureFrozen ? 3 : 2
   const back = <Link className="back-link" to="/manager/orders"><ArrowLeftOutlined /> Đơn khảo sát được giao</Link>
   if (missionQuery.isPending) return <>{back}<CommonState type="loading" /></>
   if (missionQuery.isError) return <>{back}<CommonState type="error" description={missionError(missionQuery.error)} retry={() => missionQuery.refetch()} /></>
@@ -634,8 +745,10 @@ export function ManagerMissionDetailPage() {
   return <>
     {back}
     <section className="resource-page-heading">
-      <div><span className="page-kicker">Nhiệm vụ bay</span><h1>{latest?.purpose ? missionPurposeLabel(latest.purpose) : 'Nhiệm vụ bay'}</h1>{droneQuery.data ? <p>{droneQuery.data.name}</p> : null}<CopyReference value={mission.missionCode} label="Sao chép mã nhiệm vụ" /></div>
-      <Space wrap><Tag color="blue">{missionStatusLabel(status ?? mission.status)}</Tag><Button icon={<ReloadOutlined />} onClick={() => {
+      <div><span className="page-kicker">Nhiệm vụ bay</span><h1>{diseaseCapture ? 'Nhiệm vụ bay bệnh COMBO' : latest?.purpose ? missionPurposeLabel(latest.purpose) : 'Nhiệm vụ bay'}</h1>{droneQuery.data ? <p>{droneQuery.data.name}</p> : null}<CopyReference value={mission.missionCode} label="Sao chép mã nhiệm vụ" /></div>
+      <Space wrap><Tag color="blue">{missionStatusLabel(status ?? mission.status)}</Tag>
+        {canRejectQuality ? <Button danger disabled={captureRefreshing} onClick={openRejectQuality}>Từ chối chất lượng</Button> : null}
+        <Button icon={<ReloadOutlined />} onClick={() => {
         void missionQuery.refetch()
         if (scheduled && !preflightDone) void checklistQuery.refetch()
         if (readCapture) void refreshCaptureInput()
@@ -649,8 +762,10 @@ export function ManagerMissionDetailPage() {
       </dl>
     </section>
     <Steps className="mission-steps" size="small"
-      current={v3Capture && postFlight ? orthophotoStatusQuery.data?.status === 'COMPLETED' ? 5 : orthophotoEligible ? 4 : captureFrozen ? 3 : 2 : missionStepIndex(status ?? mission.status, preflightDone)}
-      items={(v3Capture ? v3MissionStepTitles : isPlantHealth ? ['Preflight', 'Bay', 'Upload & Telemetry', 'Nhận diện bệnh', 'Chuyển kết quả kiểm duyệt'] : missionStepTitles).map(title => ({ title }))} />
+      current={v3Capture && postFlight
+        ? !diseaseCapture && orthophotoStatusQuery.data?.status === 'COMPLETED' ? 5 : nextCaptureStep
+        : missionStepIndex(status ?? mission.status, preflightDone)}
+      items={(diseaseCapture ? diseaseCaptureStepTitles : v3Capture ? v3MissionStepTitles : isPlantHealth ? ['Preflight', 'Bay', 'Upload & Telemetry', 'Nhận diện bệnh', 'Chuyển kết quả kiểm duyệt'] : missionStepTitles).map(title => ({ title }))} />
     {!draft && !scheduled && !inFlight && !flightFailed && !postFlight && !orthophotoEligible && !canResetUpload ? <Alert className="workflow-notice" type="info" showIcon message={`Nhiệm vụ đang ở trạng thái "${missionStatusLabel(status ?? mission.status)}", không ở bước có thao tác trong phạm vi đã triển khai.`} /> : null}
     {flightFailed ? <Alert className="workflow-notice" type="warning" showIcon message="Chuyến bay trước đã lỗi." description={v3Capture ? 'Xem quyết định bay lại trên đơn khảo sát.' : 'Chỉ lên lịch lại được nếu quyết định khắc phục khi báo lỗi là "Cần lên lịch lại".'} /> : null}
     {!draft ? <StepSection title="Checklist trước khi bay" status={scheduled && !preflightDone ? 'active' : 'done'} summary={preflightDone ? `Phù hợp để bay: ${preflightSuitable ? 'Có' : 'Không'}.` : undefined}>
@@ -691,7 +806,13 @@ export function ManagerMissionDetailPage() {
       {completeFlightMutation.error ? <Alert type="error" showIcon message={missionError(completeFlightMutation.error)} /> : null}
       <Button type="primary" loading={completeFlightMutation.isPending} onClick={() => completeFlightMutation.mutate()}>Kết thúc chuyến bay</Button>
     </StepSection> : null}
+    {v3Capture && postFlight ? <div ref={uploadAnchor} /> : null}
     {postFlight ? <StepSection title="Upload ảnh/video" status={v3Capture ? canEditMedia ? 'active' : 'done' : status === 'FLIGHT_COMPLETED' || uploading || status === 'UPLOAD_FAILED' ? 'active' : 'done'} summary={mediaQuery.data ? `${mediaQuery.data.totalCount} file đã upload.` : 'Xem danh sách tệp'}>
+      {v3Capture && !canEditMedia && (orthophotoEligible || diseaseInputApproved) ? <Alert showIcon type="info"
+        title="Bộ dữ liệu đã duyệt, không thể xoá hoặc thay ảnh trên lần bay này."
+        description={canReplaceApprovedInput
+          ? 'Nếu ảnh bị sai, dùng nút "Quay lại Upload" ở bước Chốt & duyệt dữ liệu đầu vào để tải bộ ảnh thay thế.'
+          : canRejectQuality ? 'Nếu ảnh chụp không đạt và cần bay lại, chọn "Từ chối chất lượng" ở đầu trang.' : undefined} /> : null}
       {canEditMedia ? <>
       <p className="form-hint">Chọn ảnh/video từ drone, hoặc kéo-thả cả thư mục vào đây để lấy toàn bộ file bên trong.</p>
       <input ref={mediaInputRef} type="file" multiple accept="image/*,video/*" style={{ display: 'none' }} disabled={uploadMutation.isPending}
@@ -715,28 +836,74 @@ export function ManagerMissionDetailPage() {
       <div><Button type="primary" disabled={selectedFiles.length === 0 || (v3Capture && importMutation.isPending)} loading={uploadMutation.isPending} onClick={() => uploadMutation.mutate(selectedFiles)}>Tải lên{selectedFiles.length ? ` (${selectedFiles.length} file)` : ''}</Button></div>
       {uploadMutation.error ? <Alert type="error" showIcon message={missionError(uploadMutation.error)} /> : null}
       </> : null}
-      {uploadResults ? <Table<MediaUploadItemResult> size="small" rowKey="index" dataSource={uploadResults} pagination={false} columns={[
-        { title: 'File', dataIndex: 'fileName' },
-        { title: 'Kết quả', render: (_, item) => <Tag color={item.status === 'Completed' ? 'success' : item.status === 'Failed' ? 'error' : 'default'}>{mediaUploadStatusLabels[item.status] ?? item.status}</Tag> },
-        { title: 'Chi tiết', render: (_, item) => item.media ? fileSizeLabel(item.media.fileSizeBytes) : item.errorMessage ?? '—' },
-      ]} /> : null}
+      {uploadResults ? (() => {
+        const completed = uploadResults.filter(item => item.status === 'Completed' && item.media && !deletedMediaIds.has(item.media.mediaAssetId))
+        const failedCount = uploadResults.filter(item => item.status === 'Failed').length
+        const deletedCount = uploadResults.filter(item => item.media && deletedMediaIds.has(item.media.mediaAssetId)).length
+        return <>
+          <div className="resource-panel-heading">
+            <div><strong>Kết quả tải lên</strong><span>{completed.length + deletedCount}/{uploadResults.length} thành công{failedCount ? ` · ${failedCount} lỗi` : ''}{deletedCount ? ` · ${deletedCount} đã xoá` : ''}</span></div>
+            <Space wrap>
+              {canDeleteMedia && completed.length > 0 ? <Popconfirm title={`Xoá ${completed.length} tệp vừa tải lên?`} description="Tệp sẽ bị xoá vĩnh viễn khỏi nhiệm vụ và không khôi phục được."
+                okText="Xoá" cancelText="Huỷ" okButtonProps={{ danger: true }}
+                onConfirm={() => deleteMediaMutation.mutateAsync({ ids: completed.map(item => item.media!.mediaAssetId), source: 'batch' }).catch(() => undefined)}>
+                <Button danger loading={deleteMediaMutation.isPending && deleteMediaMutation.variables?.source === 'batch'} disabled={deleteMediaMutation.isPending}>Xoá lô vừa tải</Button>
+              </Popconfirm> : null}
+              <Button onClick={() => setShowUploadResults(value => !value)}>{showUploadResults ? 'Ẩn danh sách' : 'Xem danh sách'}</Button>
+            </Space>
+          </div>
+          {showUploadResults ? <Table<MediaUploadItemResult> size="small" rowKey="index" dataSource={uploadResults} pagination={false} columns={[
+            { title: 'File', dataIndex: 'fileName' },
+            { title: 'Kết quả', render: (_, item) => item.media && deletedMediaIds.has(item.media.mediaAssetId) ? <Tag>Đã xoá</Tag>
+              : <Tag color={item.status === 'Completed' ? 'success' : item.status === 'Failed' ? 'error' : 'default'}>{mediaUploadStatusLabels[item.status] ?? item.status}</Tag> },
+            { title: 'Chi tiết', render: (_, item) => item.media ? fileSizeLabel(item.media.fileSizeBytes) : item.errorMessage ?? '—' },
+            ...(canDeleteMedia ? [{ title: 'Thao tác', render: (_: unknown, item: MediaUploadItemResult) => item.media && !deletedMediaIds.has(item.media.mediaAssetId)
+              ? <Popconfirm title={`Xoá ${item.fileName}?`} description="Không khôi phục được." okText="Xoá" cancelText="Huỷ" okButtonProps={{ danger: true }}
+                onConfirm={() => deleteMediaMutation.mutateAsync({ ids: [item.media!.mediaAssetId], source: 'library' }).catch(() => undefined)}>
+                <Button size="small" danger disabled={deleteMediaMutation.isPending}>Xoá</Button>
+              </Popconfirm> : null }] : []),
+          ]} /> : null}
+        </>
+      })() : null}
+      {deleteMediaMutation.error ? <Alert type="error" showIcon closable message={missionError(deleteMediaMutation.error)} onClose={() => deleteMediaMutation.reset()} /> : null}
       <Divider />
-      <div className="resource-panel-heading"><div><strong>Media đã upload</strong>{mediaQuery.data ? <span>{mediaQuery.data.totalCount} file</span> : null}</div><Button onClick={() => setShowAllMedia(value => !value)}>{showAllMedia ? 'Ẩn danh sách' : 'Xem toàn bộ'}</Button></div>
-      {showAllMedia ? (mediaQuery.isError ? <CommonState type="error" description={missionError(mediaQuery.error)} retry={() => mediaQuery.refetch()} /> : <Table<MissionMedia> size="small" rowKey="mediaId" loading={mediaQuery.isPending} dataSource={mediaQuery.data?.items ?? []} pagination={false} locale={{ emptyText: 'Chưa có media nào.' }} columns={[
+      <div className="resource-panel-heading">
+        <div><strong>Media đã upload</strong>{mediaQuery.data ? <span>{mediaQuery.data.totalCount} file</span> : null}</div>
+        <Space wrap>
+          {showAllMedia && canDeleteMedia && selectedMediaIds.length > 0 ? <Popconfirm title={`Xoá ${selectedMediaIds.length} tệp đã chọn?`} description="Tệp sẽ bị xoá vĩnh viễn khỏi nhiệm vụ và không khôi phục được."
+            okText="Xoá" cancelText="Huỷ" okButtonProps={{ danger: true }}
+            onConfirm={() => deleteMediaMutation.mutateAsync({ ids: selectedMediaIds, source: 'library' }).catch(() => undefined)}>
+            <Button danger loading={deleteMediaMutation.isPending && deleteMediaMutation.variables?.source === 'library'} disabled={deleteMediaMutation.isPending}>Xoá đã chọn ({selectedMediaIds.length})</Button>
+          </Popconfirm> : null}
+          <Button onClick={() => setShowAllMedia(value => !value)}>{showAllMedia ? 'Ẩn danh sách' : 'Xem toàn bộ'}</Button>
+        </Space>
+      </div>
+      {showAllMedia ? (mediaQuery.isError ? <CommonState type="error" description={missionError(mediaQuery.error)} retry={() => mediaQuery.refetch()} /> : <Table<MissionMedia> size="small" rowKey="mediaId" loading={mediaQuery.isPending || mediaQuery.isPlaceholderData} dataSource={mediaQuery.data?.items ?? []} locale={{ emptyText: 'Chưa có media nào.' }}
+        rowSelection={canDeleteMedia ? { selectedRowKeys: selectedMediaIds, preserveSelectedRowKeys: true, onChange: keys => setSelectedMediaIds(keys as string[]), getCheckboxProps: () => ({ disabled: deleteMediaMutation.isPending }) } : undefined}
+        pagination={{ current: mediaPage.current, pageSize: mediaPage.pageSize, total: mediaQuery.data?.totalCount ?? 0, showSizeChanger: true, pageSizeOptions: [20, 50, 100], size: 'small',
+          onChange: (current, pageSize) => setMediaPage({ current: pageSize === mediaPage.pageSize ? current : 1, pageSize }) }}
+        columns={[
         { title: 'Loại', render: (_, media) => mediaTypeLabels[media.mediaType] ?? media.mediaType },
         { title: 'Vai trò', render: (_, media) => mediaRoleLabels[media.mediaRole] ?? media.mediaRole },
         { title: 'Kích thước', render: (_, media) => fileSizeLabel(media.fileSizeBytes) },
         { title: 'Tải lên lúc', render: (_, media) => dateTime(media.createdAt) },
-        { title: 'Thao tác', render: (_, media) => <Button size="small" onClick={() => { void openMediaDownloadUrl(media.mediaId) }}>Xem / tải</Button> },
+        { title: 'Thao tác', render: (_, media) => <Space size="small">
+          <Button size="small" onClick={() => { void openMediaDownloadUrl(media.mediaId) }}>Xem / tải</Button>
+          {canDeleteMedia ? <Popconfirm title="Xoá tệp này?" description="Không khôi phục được." okText="Xoá" cancelText="Huỷ" okButtonProps={{ danger: true }}
+            onConfirm={() => deleteMediaMutation.mutateAsync({ ids: [media.mediaId], source: 'library' }).catch(() => undefined)}>
+            <Button size="small" danger disabled={deleteMediaMutation.isPending}>Xoá</Button>
+          </Popconfirm> : null}
+        </Space> },
       ]} />) : null}
     </StepSection> : null}
     {telemetryEligible || orthophotoEligible ? <StepSection title="Decode & Import Telemetry" status={telemetryEligible ? 'active' : 'done'} summary={importResult ? `${importResult.pointCount} điểm đã import.` : undefined}>
       <p className="form-hint">Giải mã file log bay Blackbox (TXT/BBL), chọn (các) segment hợp lệ rồi import. Import thay toàn bộ dữ liệu telemetry hiện có của nhiệm vụ, không cộng dồn.</p>
-      <input type="file" accept=".txt,.bbl,.csv" disabled={normalizeMutation.isPending} onChange={event => setLogFile(event.target.files?.[0] ?? null)} />
-      <div><Button disabled={!logFile} loading={normalizeMutation.isPending} onClick={() => normalizeMutation.mutate()}>Giải mã (Decode)</Button></div>
+      <Flex wrap align="center" gap="middle">
+        <input type="file" accept=".txt,.bbl,.csv" disabled={normalizeMutation.isPending} onChange={event => setLogFile(event.target.files?.[0] ?? null)} />
+        <Button disabled={!logFile} loading={normalizeMutation.isPending} onClick={() => normalizeMutation.mutate()}>Giải mã (Decode)</Button>
+      </Flex>
       {normalizeMutation.error ? <Alert type="error" showIcon message={missionError(normalizeMutation.error)} /> : null}
       {normalized ? <>
-        {normalized.warnings.length > 0 ? <Alert type="warning" showIcon message="Cảnh báo khi giải mã" description={normalized.warnings.join('; ')} /> : null}
         <Table<TelemetrySegment> size="small" rowKey="segmentIndex" dataSource={normalized.segments} pagination={false}
           rowSelection={{ selectedRowKeys: selectedSegmentIndexes, onChange: keys => setSelectedSegmentIndexes(keys as number[]), getCheckboxProps: segment => ({ disabled: !segment.fitsPointCountLimit }) }}
           columns={[
@@ -750,7 +917,11 @@ export function ManagerMissionDetailPage() {
         {!v3Capture || telemetryEligible ? <Button type="primary" disabled={selectedSegmentIndexes.length === 0 || (v3Capture && uploadMutation.isPending)} loading={importMutation.isPending} onClick={() => importMutation.mutate()}>Import telemetry đã chọn</Button> : null}
       </> : null}
     </StepSection> : null}
-    {v3Capture && postFlight ? <StepSection title="Chốt & duyệt dữ liệu đầu vào" status={orthophotoEligible ? 'done' : 'active'} summary="Đã duyệt bộ dữ liệu đầu vào.">
+    {v3Capture && postFlight ? <StepSection title="Chốt & duyệt dữ liệu đầu vào" status={orthophotoEligible || diseaseInputApproved ? 'done' : 'active'} summary="Đã duyệt bộ dữ liệu đầu vào."
+      actions={canReplaceApprovedInput && captureOrder.data && captureAttempt ? <CaptureInputReview key={captureAttempt.captureAttemptId}
+        token={token} orderId={captureOrderId} orderVersion={captureOrder.data.orderVersion} attempt={captureAttempt} replaceApprovedInput
+        refreshing={captureRefreshing} refresh={refreshReplacementUpload}
+        onReopened={() => { setConfirmFreeze(null); freezeMutation.reset(); freezeOperation.current = null }} /> : null}>
       {!readCapture ? <Alert showIcon type="info" title="Mở nhiệm vụ từ đơn khảo sát để tải dữ liệu lần bay." action={<Link to="/manager/orders">Đơn khảo sát được giao</Link>} />
         : captureOrder.isError || captureAttempts.isError ? <SurveyMutationError error={captureOrder.error ?? captureAttempts.error} />
         : captureOrder.isPending || captureAttempts.isPending ? <CommonState type="loading" />
@@ -763,18 +934,22 @@ export function ManagerMissionDetailPage() {
               orderVersion={captureOrder.data.orderVersion} attempt={captureAttempt}
               refreshing={freezeMutation.isPending || captureOrder.isFetching || captureAttempts.isFetching}
               refresh={async () => { await refreshCaptureInput(); setLatest(null) }}
-              onReopened={() => { freezeMutation.reset(); freezeOperation.current = null }} />
+              onReopened={() => {
+                freezeMutation.reset(); freezeOperation.current = null
+                setUploadResults(null); setSelectedMediaIds([]); setDeletedMediaIds(new Set()); setMediaPage(page => ({ ...page, current: 1 }))
+                void client.invalidateQueries({ queryKey: ['mission-media', farmId, missionId] })
+              }} />
             : <Space><Button icon={<ReloadOutlined />} loading={captureOrder.isFetching || captureAttempts.isFetching}
               onClick={() => { void refreshCaptureInput() }}>Kiểm tra lại</Button></Space>}
         </Flex>
         : captureFrozen ? <Flex vertical gap="middle">
           <Alert showIcon type="success" title="Đã duyệt bộ dữ liệu đầu vào" />
-          {captureCanProcess && !orthophotoEligible ? <>
-            <Alert showIcon type="info" title="Chờ nhiệm vụ sẵn sàng ghép bản đồ"
+          {captureCanProcess && !orthophotoEligible && !diseaseReady ? <>
+            <Alert showIcon type="info" title={diseaseCapture ? 'Chờ nhiệm vụ sẵn sàng nhận diện bệnh' : 'Chờ nhiệm vụ sẵn sàng ghép bản đồ'}
               description={`Trạng thái nhiệm vụ: ${missionStatusLabel(status ?? mission.status)}.`} />
             <Space wrap>
               {canRecoverCaptureMission ? <Button type="primary" loading={recoverCaptureMutation.isPending} disabled={captureRefreshing}
-                onClick={() => recoverCaptureMutation.mutate()}>Khôi phục để ghép bản đồ</Button> : null}
+                onClick={() => recoverCaptureMutation.mutate()}>{diseaseCapture ? 'Khôi phục để nhận diện bệnh' : 'Khôi phục để ghép bản đồ'}</Button> : null}
               <Button icon={<ReloadOutlined />} loading={captureRefreshing} disabled={recoverCaptureMutation.isPending}
                 onClick={async () => {
                   recoverCaptureMutation.reset()
@@ -795,7 +970,7 @@ export function ManagerMissionDetailPage() {
               <div><dt>Điểm telemetry</dt><dd>{readiness.telemetryPointCount}</dd></div>
             </dl>
             {readiness.hasActiveUploadSessions ? <Alert showIcon type="warning" title="Còn phiên tải tệp đang mở. Tải lại sau khi các tệp được xử lý." /> : null}
-            {readiness.rawImageCount === 0 ? <p className="form-hint">Tải ảnh gốc của lần bay để làm bản đồ.</p> : null}
+            {readiness.rawImageCount === 0 ? <p className="form-hint">{diseaseCapture ? 'Tải ảnh gốc của chuyến bay bệnh để chạy nhận diện.' : 'Tải ảnh gốc của lần bay để làm bản đồ.'}</p> : null}
             {readiness.telemetryPointCount < 2 ? <Alert showIcon type="warning" title="Cần nhập telemetry trước khi chốt"
               description="Giải mã log Blackbox của lần bay, chọn segment hợp lệ và bấm Import telemetry đã chọn." /> : null}
           </> : null}
@@ -876,14 +1051,15 @@ export function ManagerMissionDetailPage() {
           </> : null}
       </> : null}
     </StepSection> : null}
-    {!isPlantHealth && orthophotoStatusQuery.data?.status === 'COMPLETED' && orthophotoStatusQuery.data.previewUrl && orthophotoStatusQuery.data.bounds ? <StepSection title="Vẽ ranh giới vườn + cắt tiles" status={sliceResult ? 'done' : 'active'} summary={sliceResult ? `${sliceResult.totalTiles} tile đã cắt.` : undefined}>
-      <p className="form-hint">Click lên ảnh để thêm điểm ranh giới. Từ 3 điểm trở lên tự khép kín. Khóa viền trước khi cắt tiles.</p>
-      <BoundaryTilingPanel key={`${missionId}:${tilingJob?.jobId ?? 'new'}`} previewUrl={orthophotoStatusQuery.data.previewUrl} bounds={orthophotoStatusQuery.data.bounds}
+    {!diseaseCapture && !isPlantHealth && orthophotoStatusQuery.data?.status === 'COMPLETED' && orthophotoStatusQuery.data.previewUrl && orthophotoStatusQuery.data.bounds ? <StepSection title={followUpCapture ? 'Ranh giới vườn + cắt tiles' : 'Vẽ ranh giới vườn + cắt tiles'} status={sliceResult && !followUpTilingStale ? 'done' : 'active'} summary={sliceResult ? `${sliceResult.totalTiles} tile đã cắt.` : undefined}>
+      <p className="form-hint">{followUpCapture ? 'Dùng ranh giới đã duyệt của vườn để cắt tiles. Ranh giới không chỉnh sửa ở bước này.' : 'Click lên ảnh để thêm điểm ranh giới. Từ 3 điểm trở lên tự khép kín. Khóa viền trước khi cắt tiles.'}</p>
+      <BoundaryTilingPanel key={`${missionId}:${tilingJob?.jobId ?? 'new'}:${followUpBoundary?.id ?? ''}`} previewUrl={orthophotoStatusQuery.data.previewUrl} bounds={orthophotoStatusQuery.data.bounds}
         job={tilingJob} editing={editingTiling} loading={tilingQuery.isPending}
         submitting={sliceMutation.isPending} submitError={sliceMutation.error}
         statusError={tilingQuery.error} checking={tilingQuery.isFetching} onRefresh={() => { sliceMutation.reset(); void tilingQuery.refetch() }}
         disabled={publishPlantGpsMutation.isPending || markCaptureBoundaryMutation.isPending || detectMutation.isPending || isMissionYoloActive(yoloJob)}
         approvedBoundary={v3Capture ? farmContextQuery.data?.approvedBoundary?.geometry?.coordinates : undefined}
+        prefillFromApproved={followUpCapture && !farmContextQuery.isPending}
         onSlice={polygon => sliceMutation.mutate(polygon)}
         onUnlock={() => {
           setTilingEditJobId(tilingJob?.jobId ?? null)
@@ -930,6 +1106,10 @@ export function ManagerMissionDetailPage() {
           <SurveyMutationError error={markCaptureBoundaryMutation.error ?? farmContextQuery.error} />
         </Flex> : null}
         {v3Capture && !captureMayMarkBoundary && !captureBoundaryBound ? <Alert showIcon type="warning" title="Đơn khảo sát chưa có ranh giới đã gắn với lần bay." /> : null}
+        {followUpTilingStale ? <Alert showIcon type="warning" title="Kết quả YOLO đang dựa trên vùng cắt khác ranh giới đã duyệt"
+          description="Cắt lại tiles theo ranh giới đã duyệt ở bước trên và chạy YOLO lại trước khi gửi GPS." /> : null}
+        {followUpCapture && captureBoundaryBound ? <Alert showIcon type="success" title="Đang dùng ranh giới đã duyệt của vườn"
+          description={`Đơn khảo sát lần sau dùng ranh giới đã duyệt${followUpBoundary ? ` (phiên bản ${followUpBoundary.versionNumber})` : ''}, không cần xác nhận ranh giới mới. Gửi GPS để duyệt bản đồ.`} /> : null}
         <Flex className="workflow-section" vertical gap="small">
           <strong>{savedGrid ? 'Thông số đã lưu trên bản nháp' : 'Thông số gợi ý từ YOLO'}</strong>
           <Space wrap size="large">
@@ -962,6 +1142,7 @@ export function ManagerMissionDetailPage() {
         {publishResult ? <Alert type="success" showIcon message={v3Capture ? 'Đã gửi GPS để duyệt bản đồ' : `Đã gửi yêu cầu (${publishResult.status})`}
           description={v3Capture ? <Link to={`/manager/farms/${encodeURIComponent(farmId)}/base-map-drafts?surveyOrderId=${encodeURIComponent(captureOrderId)}`}>Mở trang duyệt bản đồ →</Link> :
             `messageId: ${publishResult.messageId} — hệ thống xử lý không đồng bộ, kiểm tra lại sau ít phút.`} /> : null}
+        {v3Capture && savedGrid && !publishResult ? <Link className="workflow-detail-link" to={`/manager/farms/${encodeURIComponent(farmId)}/base-map-drafts?surveyOrderId=${encodeURIComponent(captureOrderId)}`}>Đã gửi GPS — mở trang duyệt bản đồ →</Link> : null}
         {boundaryUpdateResult?.boundaryId ? <Alert type="success" showIcon message="Đã set ranh giới nông trại." description={`boundaryId: ${boundaryUpdateResult.boundaryId} · phiên bản ${boundaryUpdateResult.boundaryVersionNumber} · ${boundaryUpdateResult.boundaryPointCount} điểm.`} /> : null}
         <Button type="primary" disabled={v3Capture && (!canPublishCaptureGps || markCaptureBoundaryMutation.isPending)}
           loading={publishPlantGpsMutation.isPending} onClick={() => publishPlantGpsMutation.mutate()}>
@@ -969,20 +1150,27 @@ export function ManagerMissionDetailPage() {
         </Button>
       </> : null}
     </StepSection> : null}
-    {!isPlantHealth ? <section className="resource-panel workflow-section">
-      <div className="resource-panel-heading"><div><strong>GPS cây (lưu nháp)</strong><span>Bước lưu nháp trước khi đưa vào hệ thống chính thức (xem mục Publish ở màn kết quả nhận diện cây). Lưu sẽ thay toàn bộ danh sách hiện có, không cộng dồn.</span></div>
+    {diseaseReady ? <StepSection title="Nhận diện bệnh" status="active">
+      <p className="form-hint">Dùng ảnh đã duyệt của chuyến bay bệnh và bản đồ từ chuyến bay map.</p>
+      <Link className="workflow-detail-link" to={`/manager/orders/${encodeURIComponent(captureOrderId)}/result-review`}>Mở bước nhận diện và duyệt bệnh →</Link>
+    </StepSection> : null}
+    {!diseaseCapture && !isPlantHealth ? <section className="resource-panel workflow-section">
+      <div className="resource-panel-heading"><div><strong>GPS cây</strong><span>Lưu sẽ thay toàn bộ danh sách hiện có, không cộng dồn.</span></div>
         <Button disabled={publishPlantGpsMutation.isPending} onClick={() => setPastingPlantGps(true)}>Dán danh sách cây</Button>
       </div>
       {plantGpsQuery.isError && isNotFound(plantGpsQuery.error) ? <CommonState type="empty" title="Nhiệm vụ này không áp dụng GPS cây" />
         : plantGpsQuery.isError ? <CommonState type="error" description={missionError(plantGpsQuery.error)} retry={() => plantGpsQuery.refetch()} />
-        : <Table<PlantGpsTree> size="small" rowKey="treeId" loading={plantGpsQuery.isPending} dataSource={plantGpsQuery.data?.trees ?? []} pagination={false} locale={{ emptyText: 'Chưa có cây nào được lưu.' }} columns={[
+        : <details>
+          <summary>{plantGpsQuery.isPending ? 'Đang tải danh sách cây…' : `Xem danh sách (${plantGpsQuery.data?.trees.length ?? 0} cây)`}</summary>
+          <Table<PlantGpsTree> size="small" rowKey="treeId" loading={plantGpsQuery.isPending} dataSource={plantGpsQuery.data?.trees ?? []} pagination={false} locale={{ emptyText: 'Chưa có cây nào được lưu.' }} columns={[
           { title: 'Mã cây', dataIndex: 'treeId' },
           { title: 'Hàng · Cột', render: (_, tree) => `${tree.row} · ${tree.col}` },
           { title: 'Tọa độ', render: (_, tree) => `${tree.latitude.toFixed(6)}, ${tree.longitude.toFixed(6)}` },
           { title: 'Độ tin cậy', render: (_, tree) => tree.confidence.toFixed(2) },
           { title: 'Trạng thái', render: (_, tree) => <Tag color={tree.status === 'DETECTED' ? 'success' : 'default'}>{tree.status === 'DETECTED' ? 'Phát hiện' : 'Thiếu'}</Tag> },
           { title: 'Nguồn', dataIndex: 'source' },
-        ]} />}
+        ]} />
+        </details>}
     </section> : null}
     {canDetectDiseases && status !== 'COMPLETED' ? <PlantHealthProcessingPanel key={missionId} token={token} farmId={farmId} missionId={missionId} missionCode={mission.missionCode} surveyOrderId={latest?.surveyOrderId} boundary={farmContextQuery.data?.approvedBoundary?.geometry ?? null} disabled={farmContextQuery.isPending || farmContextQuery.isFetching || farmContextQuery.isError} /> : null}
     {!v3Capture && (draft || scheduled || inFlight || flightFailed) ? <section className="resource-panel">
@@ -995,7 +1183,7 @@ export function ManagerMissionDetailPage() {
     </section> : null}
     {rescheduling && version !== undefined ? <RescheduleMissionModal token={token} farmId={farmId} missionId={missionId} currentVersion={version} currentDroneId={mission.droneId}
       close={() => setRescheduling(false)} onRescheduled={async result => { await refreshAfter(result); void message.success('Đã lên lịch lại nhiệm vụ bay.') }} /> : null}
-    {!isPlantHealth && pastingPlantGps ? <PlantGpsPasteModal token={token} farmId={farmId} missionId={missionId} close={() => setPastingPlantGps(false)}
+    {!diseaseCapture && !isPlantHealth && pastingPlantGps ? <PlantGpsPasteModal token={token} farmId={farmId} missionId={missionId} close={() => setPastingPlantGps(false)}
       onSaved={async result => { gpsDraftOperation.current = null; await client.invalidateQueries({ queryKey: ['mission-plant-gps', farmId, missionId] }); void message.success(`Đã lưu ${result.savedCount} cây.`) }} /> : null}
     {action ? <ActionModal action={action} close={() => setAction(null)} /> : null}
   </>

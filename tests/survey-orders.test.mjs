@@ -101,8 +101,9 @@ test('V3 proposal refuses mismatched contexts and malformed or past dates, using
   assert.throws(() => workflow.captureAppointmentBody(order, scope, '2026-11-16', now), /hôm nay/)
   assert.equal(workflow.captureAppointmentBody(order, scope, '2026-11-17', now).scheduledDate, '2026-11-17')
   const nearlyMidnight = Date.parse('2026-11-17T16:56:00Z')
-  assert.throws(() => workflow.captureAppointmentBody(order, scope, '2026-11-17', nearlyMidnight), /hôm nay/)
+  assert.equal(workflow.captureAppointmentBody(order, scope, '2026-11-17', nearlyMidnight).scheduledDate, '2026-11-17')
   assert.equal(workflow.captureAppointmentBody(order, scope, '2026-11-18', nearlyMidnight).scheduledDate, '2026-11-18')
+  assert.throws(() => workflow.captureAppointmentBody(order, scope, '2026-11-17', Date.parse('2026-11-17T16:59:00Z')), /hôm nay/)
 })
 
 test('appointmentScheduleLabel prefers BE-resolved ScheduledDate/ScheduledStartDate/ScheduledEndDate over deriving the day from raw UTC timestamps', () => {

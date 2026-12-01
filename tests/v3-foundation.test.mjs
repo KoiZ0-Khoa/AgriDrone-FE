@@ -113,6 +113,35 @@ test('getCaptureAttempts calls the V3 manager route with bearer, sorts by attemp
   await assert.rejects(v3Api.getCaptureAttempts('manager', 'order'), error => error.code === 'CaptureAttempts.ManagerForbidden')
 })
 
+test('separate COMBO disease capture uses the existing drone, schedule and reschedule routes', async () => {
+  const path = '/api/v3/system-manager/survey-orders/order%2F1'
+  const schedule = { scheduledDate: '2026-11-30', droneId: 'drone', expectedOrderVersion: 55 }
+  const create = { ...schedule, operationId: 'schedule-operation' }
+  const receipt = { success: true, attemptId: 'attempt/1', missionId: 'disease-mission', status: 'Planned', version: 1 }
+  const controller = new AbortController()
+  globalThis.fetch = async (url, options) => {
+    assert.equal(new URL(url).pathname, `${path}/drones/available`)
+    assert.equal(new URL(url).search, '?scheduledDate=2026-11-30')
+    assert.equal(options.headers.Authorization, 'Bearer manager')
+    assert.equal(options.signal, controller.signal)
+    return Response.json({ surveyOrderId: 'order/1', farmId: 'farm', drones: [] })
+  }
+  assert.deepEqual((await v3Api.getV3DiseaseCaptureDrones('manager', 'order/1', schedule.scheduledDate, controller.signal)).drones, [])
+  for (const [method, route, body, send] of [
+    ['POST', '/disease-capture-attempts', create, () => v3Api.scheduleDiseaseCapture('manager', 'order/1', create)],
+    ['PUT', '/disease-capture-attempts/attempt%2F1/appointment', schedule, () => v3Api.rescheduleDiseaseCapture('manager', 'order/1', 'attempt/1', schedule)],
+  ]) {
+    globalThis.fetch = async (url, options) => {
+      assert.equal(new URL(url).pathname, path + route)
+      assert.equal(options.headers.Authorization, 'Bearer manager')
+      assert.equal(options.method, method)
+      assert.deepEqual(JSON.parse(options.body), body)
+      return Response.json(receipt, { status: method === 'POST' ? 201 : 200 })
+    }
+    assert.deepEqual(await send(), receipt)
+  }
+})
+
 test('V3 flight mutations send the attempt and order versions with exact action evidence', async () => {
   const expected = { expectedOrderVersion: 54, expectedAttemptVersion: 4, operationId: 'flight-operation', payloadFingerprint: 'f'.repeat(64) }
   const at = '2026-11-26T02:03:04.000Z'
@@ -159,6 +188,9 @@ test('V3 capture review sends the current manifest and versions to reopen or app
       { status: 'AwaitingUpload', missionId: 'mission', supersededManifestId: 'manifest', orderVersion: 57 }],
     [v3Api.approveCaptureInput, 'input-approval', { ...base, manifestFingerprint: 'A'.repeat(64), processingJobId: 'job', notes: 'Đã kiểm tra ảnh và log' },
       { status: 'Processing', approvalId: 'approval' }],
+    [v3Api.reopenCaptureInput, 'input-manifest/reopen', { ...base, expectedOrderVersion: 57, expectedAttemptVersion: 7,
+      reason: 'Thay ảnh chuyến bay bệnh', replaceApprovedInput: true },
+      { status: 'AwaitingUpload', missionId: 'mission', supersededManifestId: 'manifest', orderVersion: 58, version: 8 }],
   ]
   for (const [send, route, body, response] of actions) {
     const receipt = { success: true, attemptId: 'attempt/1', version: 7, ...response }

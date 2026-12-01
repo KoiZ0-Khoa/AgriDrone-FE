@@ -70,6 +70,22 @@ test('survey screens render real BE response shapes for public, Admin, Owner and
     assert.match(configured, /7 ngày lịch/)
     assert.match(configured, /Đăng ký công khai đang mở/)
     assert.match(configured, /Cập nhật trạng thái hoạt động/)
+    const comboPolicy = {
+      ...commercial,
+      services: [...commercial.services, { id: 'v3-combo', code: 'COMBO', name: 'COMBO', status: 'ACTIVE' }],
+      prices: [...commercial.prices, { ...version, id: 'combo-price', surveyServiceId: 'v3-combo', pricePerPole: 1100, currency: 'VND' }],
+    }
+    const comboPrices = render(ServicesPage, 'SYSTEM_ADMIN', [
+      [policyKey, comboPolicy],
+      [['combo-price-history', 'v3-combo'], [
+        { priceVersionId: 'old-combo-price', mappingPricePerPole: 100, plantHealthPricePerPole: 500 },
+        { priceVersionId: 'combo-price', mappingPricePerPole: 800, plantHealthPricePerPole: 300 },
+      ]],
+    ])
+    assert.match(comboPrices, /Tổng 1\.100/)
+    assert.match(comboPrices, /Bản đồ · 800/)
+    assert.match(comboPrices, /Sàng lọc bệnh · 300/)
+    assert.doesNotMatch(comboPrices, /Sàng lọc bệnh · 500/)
     const expiredBundle = { ...commercial, bundles: [{ ...commercial.bundles[0], effectiveTo: '2020-10-17T00:00:00Z' }] }
     assert.match(render(ServicesPage, 'SYSTEM_ADMIN', [[policyKey, expiredBundle]]), /Đăng ký công khai đang đóng/)
     const policyError = render(ServicesPage, 'SYSTEM_ADMIN', [[policyKey, new ApiError(405, 'Method Not Allowed')]])
@@ -170,6 +186,34 @@ test('survey screens render real BE response shapes for public, Admin, Owner and
     const readyScope = { ...scope, orderStatus: 'READY_FOR_CAPTURE' }
     const firstCapture = { ...ready, surveyServiceCode: 'COMBO', currentAppointmentStartAt: '2099-01-01T00:00:00Z', currentAppointmentEndAt: '2099-01-01T17:00:00Z' }
     const noAttempts = [[['capture-attempts', 'order'], []]]
+    const mapAttempt = { attemptIndex: 1, captureAttemptId: 'map-attempt', status: 'PROCESSING', missionId: 'map-mission', history: [] }
+    const mapping = { ...firstCapture, status: 'PROCESSING' }
+    const mappingScope = { ...scope, orderStatus: 'PROCESSING' }
+    const approvedMap = { sourceSurveyOrderId: 'order', sourceMissionId: 'map-mission', status: 'INTERNAL_APPROVED' }
+    const mapData = [[['capture-attempts', 'order'], [mapAttempt]], [['combo-mapping-versions', 'farm', 'order', 51], [approvedMap]]]
+    assert.match(renderOrder(mapping, mappingScope, mapData), /<span>Tạo chuyến bay bệnh<\/span>/)
+    assert.doesNotMatch(renderOrder({ ...mapping, surveyServiceCode: 'MAP' }, mappingScope, mapData), /Tạo chuyến bay bệnh/)
+    const pendingMapData = [mapData[0], [mapData[1][0], [{ ...approvedMap, status: 'DRAFT' }]]]
+    assert.doesNotMatch(renderOrder(mapping, mappingScope, pendingMapData), /Tạo chuyến bay bệnh/)
+    const followUp = { ...mapping, requiresBaselineMapping: false }
+    const followUpScope = { ...mappingScope, requiresBaselineMapping: false }
+    const publishedBaseline = { ...approvedMap, sourceSurveyOrderId: 'previous-order', sourceMissionId: 'previous-mission', status: 'PUBLISHED' }
+    const baselineOnly = [mapData[0], [mapData[1][0], [publishedBaseline]]]
+    assert.doesNotMatch(renderOrder(followUp, followUpScope, baselineOnly), /Tạo chuyến bay bệnh/)
+    const approvedFollowUp = [mapData[0], [mapData[1][0], [publishedBaseline, approvedMap]]]
+    assert.match(renderOrder(followUp, followUpScope, approvedFollowUp), /<span>Tạo chuyến bay bệnh<\/span>/)
+    const scheduledDisease = { ...firstCapture, currentAppointmentPurpose: 'DISEASE_CAPTURE' }
+    const diseaseData = [[['capture-attempts', 'order'], [
+      { ...mapAttempt, status: 'ACCEPTED' },
+      { attemptIndex: 2, captureAttemptId: 'disease-attempt', status: 'PLANNED', missionId: 'disease-mission', mappingSourceAttemptId: 'map-attempt', history: [] },
+    ]]]
+    const diseasePage = renderOrder(scheduledDisease, readyScope, diseaseData)
+    assert.match(diseasePage, /<span>Đổi lịch bay bệnh<\/span>/)
+    assert.match(diseasePage, /Bay bệnh · Dùng bản đồ lần 1/)
+    assert.doesNotMatch(diseasePage, /Báo khách vắng mặt|Tạo chuyến bay bệnh|Chuẩn bị lần bay/)
+    const followUpDiseasePage = renderOrder({ ...scheduledDisease, requiresBaselineMapping: false }, { ...readyScope, requiresBaselineMapping: false }, diseaseData)
+    assert.match(followUpDiseasePage, /<span>Đổi lịch bay bệnh<\/span>/)
+    assert.doesNotMatch(followUpDiseasePage, /Báo khách vắng mặt|Tạo chuyến bay bệnh|Chuẩn bị lần bay/)
     assert.match(renderOrder(firstCapture, readyScope, noAttempts), /<span>Chuẩn bị lần bay<\/span>/)
     const missingCaptureWindow = renderOrder({ ...firstCapture, currentAppointmentEndAt: null }, readyScope, noAttempts)
     assert.doesNotMatch(missingCaptureWindow, /<span>Chuẩn bị lần bay<\/span>/)

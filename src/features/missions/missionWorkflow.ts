@@ -20,7 +20,7 @@ export function isBaselineMappingMissionCode(missionCode: string): boolean {
 
 export function surveyOrderIdFromMissionCode(missionCode: string): string | null {
   // V3 Capture and reflight codes also embed the order ID in the N format.
-  const match = /^ORD-([0-9a-f]{32})-/i.exec(missionCode) ?? /^V3(?:CAP|R\d+)-([0-9a-f]{32})$/i.exec(missionCode)
+  const match = /^ORD-([0-9a-f]{32})-/i.exec(missionCode) ?? /^V3(?:CAP|DIS|R\d+)-([0-9a-f]{32})$/i.exec(missionCode)
   if (!match) return null
   const hex = match[1].toLowerCase()
   return `${hex.slice(0, 8)}-${hex.slice(8, 12)}-${hex.slice(12, 16)}-${hex.slice(16, 20)}-${hex.slice(20)}`
@@ -103,6 +103,27 @@ export function closedBoundaryPolygon(points: [number, number][]) {
   if (points.length < 3) throw new Error('Cần tối thiểu 3 điểm để tạo ranh giới.')
   const coordinates = [...points, points[0]] as [number, number][]
   return { type: 'Polygon' as const, coordinates: [coordinates] }
+}
+// Chuyển vòng ngoài GeoJSON (đã khép kín) của ranh giới đã duyệt thành danh sách điểm mở [lng, lat] để chỉnh trên bản đồ cắt tiles.
+export function boundaryRingPoints(coordinates: number[][][] | null | undefined): [number, number][] {
+  const ring = (coordinates?.[0] ?? [])
+    .filter(point => point.length >= 2 && Number.isFinite(point[0]) && Number.isFinite(point[1]))
+    .map(point => [point[0], point[1]] as [number, number])
+  const last = ring.at(-1)
+  if (ring.length > 1 && last && last[0] === ring[0][0] && last[1] === ring[0][1]) ring.pop()
+  return ring.length >= 3 ? ring : []
+}
+export function sameBoundaryPoints(a: number[][], b: number[][]) {
+  return a.length === b.length && a.every((point, i) => Math.abs(point[0] - b[i][0]) < 1e-9 && Math.abs(point[1] - b[i][1]) < 1e-9)
+}
+// Lượt cắt tiles có đúng theo ranh giới đã duyệt không (so vòng ngoài, bỏ điểm khép kín).
+export function tilingMatchesBoundary(polygon: GeoJsonPolygon | null | undefined, approved: number[][][] | null | undefined) {
+  const expected = boundaryRingPoints(approved)
+  const actual = boundaryRingPoints(polygon?.coordinates)
+  return expected.length >= 3 && sameBoundaryPoints(actual, expected)
+}
+export function countPointsOutsideBounds(points: [number, number][], bounds: OrthophotoBounds) {
+  return points.filter(([lon, lat]) => !isWithinOrthophotoBounds(lat, lon, bounds)).length
 }
 export function captureBoundaryVertices(polygon: GeoJsonPolygon | null) {
   if (!polygon || polygon.coordinates.length !== 1) return null

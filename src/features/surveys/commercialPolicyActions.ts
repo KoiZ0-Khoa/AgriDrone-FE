@@ -18,7 +18,7 @@ const detailsFields = (name: string, description: string, max: number): Field[] 
 ]
 const details = (v: Values) => ({ name: text(v, 'name'), description: text(v, 'description') })
 
-function integerField(key: string, label: string, value?: number): Field {
+function integerField(key: string, label: string, value?: number | null): Field {
   return { key, label, kind: 'number', value: value?.toString() }
 }
 function integer(v: Values, key: string, label: string, min: number, max: number) {
@@ -64,13 +64,28 @@ export function revisionAction(token: string, service: CommercialService, revisi
 }
 
 export function priceAction(token: string, service: CommercialService, price?: Price): Action {
+  const combo = service.code === 'COMBO'
+  const maxPrice = 1_000_000_000
+  const fields = combo ? [
+    integerField('mappingPrice', 'Đơn giá bản đồ (VND/trụ)', price?.mappingPricePerPole),
+    integerField('plantHealthPrice', 'Đơn giá sàng lọc bệnh (VND/trụ)', price?.plantHealthPricePerPole),
+  ] : [integerField('price', 'Đơn giá (VND/trụ)', price?.pricePerPole)]
+
   return {
     title: `Đặt đơn giá · ${service.code}`,
-    fields: [integerField('price', 'Đơn giá (VND/trụ)', price?.pricePerPole), ...auditFields],
-    run: v => writeCommercialPolicy('prices', token, {
-      surveyServiceId: service.id, pricePerPole: integer(v, 'price', 'Đơn giá', 1, 1_000_000_000), currency: 'VND',
-      expectedLatestPriceVersion: price?.versionNumber ?? 0, ...audit(v),
-    }),
+    description: combo ? 'Hệ thống cộng hai đơn giá để lưu tổng đơn giá COMBO. Hóa đơn tính theo số trụ thực tế của từng dịch vụ.' : undefined,
+    fields: [...fields, ...auditFields],
+    run: v => {
+      const request = { surveyServiceId: service.id, currency: 'VND' as const, expectedLatestPriceVersion: price?.versionNumber ?? 0, ...audit(v) }
+      if (!combo) {
+        return writeCommercialPolicy('prices', token, { ...request, pricePerPole: integer(v, 'price', 'Đơn giá', 1, maxPrice) })
+      }
+      const mappingPricePerPole = integer(v, 'mappingPrice', 'Đơn giá bản đồ', 1, maxPrice)
+      const plantHealthPricePerPole = integer(v, 'plantHealthPrice', 'Đơn giá sàng lọc bệnh', 1, maxPrice)
+      const pricePerPole = mappingPricePerPole + plantHealthPricePerPole
+      if (pricePerPole > maxPrice) throw new Error('Tổng đơn giá COMBO tối đa 1.000.000.000 VND/trụ.')
+      return writeCommercialPolicy('prices', token, { ...request, pricePerPole, mappingPricePerPole, plantHealthPricePerPole })
+    },
   }
 }
 

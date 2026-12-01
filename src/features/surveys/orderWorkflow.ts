@@ -33,7 +33,7 @@ export function canProposeCaptureAppointment(order: AssignedOrder, scope: OrderS
 // Báo khách vắng mặt: đơn đã sẵn sàng bay và lịch đã được Owner xác nhận. BE kiểm thêm giờ vắng mặt nằm sau giờ bắt đầu lịch.
 export function canRecordCaptureNoShow(order: AssignedOrder, scope: OrderScope) {
   const current = currentAppointment(order)
-  return matchingOrderSnapshot(order, scope) && scope.orderStatus === 'READY_FOR_CAPTURE' && !!current && current.status === 'CONFIRMED' && validVersion(current.version)
+  return matchingOrderSnapshot(order, scope) && scope.orderStatus === 'READY_FOR_CAPTURE' && order.currentAppointmentPurpose !== 'DISEASE_CAPTURE' && !!current && current.status === 'CONFIRMED' && validVersion(current.version)
 }
 
 export function capturePreparationWindow(order: AssignedOrder, scope: OrderScope, attempts: readonly V3CaptureAttempt[], now = Date.now()) {
@@ -55,15 +55,29 @@ function isValidScheduledDate(value: string): boolean {
   return date.getUTCFullYear() === year && date.getUTCMonth() === month - 1 && date.getUTCDate() === day
 }
 
-// Sends the chosen day as-is; BE (SurveyAppointmentWindow.TryResolveForDate) resolves it to the
-// full Asia/Ho_Chi_Minh day Prepare Mission Set expects, so FE no longer does its own UTC/timezone math.
 export const operationsDate = (now = Date.now()) => new Date(now + 7 * 60 * 60 * 1000).toISOString().slice(0, 10)
+
+// Mirrors SurveyAppointmentWindow.TryResolveForDate for validation and drone availability.
+export function captureScheduleWindowForDate(date: string, now = Date.now()) {
+  if (!isValidScheduledDate(date)) return null
+  const dayStart = Date.parse(`${date}T00:00:00+07:00`)
+  const dayEnd = dayStart + 24 * 60 * 60_000
+  const start = dayStart <= now ? now + 60_000 : dayStart
+  return start < dayEnd ? { startAt: new Date(start).toISOString(), endAt: new Date(dayEnd).toISOString() } : null
+}
+
+// Ngày bay bệnh: BE tự tính khung giờ theo ngày (TryResolveForDate), FE chỉ chặn ngày sai định dạng hoặc đã qua.
+export function diseaseCaptureDateError(date: string | undefined, now = Date.now()) {
+  if (!date) return undefined
+  if (!isValidScheduledDate(date)) return 'Ngày bay không hợp lệ.'
+  return captureScheduleWindowForDate(date, now) ? undefined : `Chọn ngày bay từ hôm nay (${operationsDate(now)}) trở đi theo giờ Việt Nam.`
+}
+
 export function captureAppointmentBody(order: AssignedOrder, scope: OrderScope, scheduledDate: string, now = Date.now()): CaptureAppointmentBody {
   if (!matchingOrderSnapshot(order, scope)) throw new Error('Dữ liệu đơn không đồng nhất hoặc thiếu version. Tải lại trước khi đề xuất lịch.')
   if (!canProposeCaptureAppointment(order, scope)) throw new Error('Đơn chưa ở bước chốt lịch bay hoặc đang có lịch chờ Owner xác nhận. Tải lại để kiểm tra.')
   if (!isValidScheduledDate(scheduledDate)) throw new Error('Chọn ngày bay hợp lệ.')
-  // BE (SurveyAppointmentWindow.TryResolveForDate) từ chối ngày đã qua; hôm nay thì bắt đầu từ hiện tại + 5 phút.
-  if (scheduledDate < operationsDate(now) || Date.parse(`${scheduledDate}T23:55:00+07:00`) <= now) throw new Error('Chọn ngày bay từ hôm nay trở đi, còn thời gian thực hiện theo giờ Việt Nam.')
+  if (!captureScheduleWindowForDate(scheduledDate, now)) throw new Error('Chọn ngày bay từ hôm nay trở đi, còn thời gian thực hiện theo giờ Việt Nam.')
   const current = currentAppointment(order)
   return { scheduledDate, expectedOrderVersion: scope.orderVersion, expectedCurrentAppointmentId: current?.id ?? null, expectedCurrentAppointmentVersion: current?.version ?? null }
 }
@@ -90,7 +104,7 @@ export function qualityReflightBody(order: AssignedOrder, scope: OrderScope, att
   if (!canCreateQualityReflight(scope.orderStatus, attempts) || !parent) throw new Error('Đơn không còn chờ quyết định bay lại hoặc lần bay trước đã thay đổi. Tải lại để kiểm tra.')
   if (!values.droneId) throw new Error('Chọn drone cho lần bay lại.')
   if (!isValidScheduledDate(values.scheduledDate)) throw new Error('Chọn ngày bay lại hợp lệ.')
-  if (values.scheduledDate < operationsDate(now) || Date.parse(`${values.scheduledDate}T23:55:00+07:00`) <= now) throw new Error('Chọn ngày bay lại từ hôm nay trở đi, còn thời gian thực hiện theo giờ Việt Nam.')
+  if (!captureScheduleWindowForDate(values.scheduledDate, now)) throw new Error('Chọn ngày bay lại từ hôm nay trở đi, còn thời gian thực hiện theo giờ Việt Nam.')
   const reason = values.reason.trim(), technicalQualityEvidence = values.technicalQualityEvidence.trim()
   if (!reason || reason.length > 500) throw new Error('Nhập lý do bay lại từ 1 đến 500 ký tự.')
   if (!technicalQualityEvidence || technicalQualityEvidence.length > 500) throw new Error('Nhập bằng chứng kỹ thuật từ 1 đến 500 ký tự.')
