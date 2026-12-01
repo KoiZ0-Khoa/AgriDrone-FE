@@ -15,10 +15,10 @@ import { getAssignedOrder } from './orderApi'
 import { ownerGuid } from './ownerOrderWorkflow'
 import { orderStatusLabels } from './orderWorkflow'
 import {
-  acceptNearBoundaryGroups, blockerItems, blockerResolutionLabels, blockingComboProblems, canAcceptNearBoundaryGroup, canExcludeComboGroup, comboBlockerDecision, comboBlockerGroups, comboBlockerLabel, comboFindingLabel, comboReviewBody, comboReviewProblems, comboZoneName,
+  acceptNearBoundaryGroups, blockerItems, blockerResolutionLabels, blockingComboProblems, canAcceptNearBoundaryGroup, canExcludeComboGroup, comboBlockerDecision, comboBlockerGroups, comboBlockerLabel, comboFindingHandling, comboFindingHandlingOptions, isDerivedComboBlocker, setComboFindingHandling, comboFindingLabel, comboReviewBody, comboReviewProblems, comboZoneName,
   defaultFreezeDecision, excludeComboGroups, findingDecisionLabels, freezeBlocker,
   freezeDecisionLabels, freezeResultBody, initialComboReviewDraft, isCombo, isFrozen, isStaleReviewError, outcomeLabels, zoneDecisionLabels,
-  type ComboBlockerGroup, type ComboReviewDraft, type ComboReviewProblem,
+  type BlockerItem, type ComboBlockerGroup, type ComboReviewDraft, type ComboReviewProblem,
 } from './resultReviewWorkflow'
 import { freezeResultReview, getCaptureAttempts, getResultReview, recordComboReview } from './v3Api'
 import type { ComboBlockerResolutionValue, ComboFindingDecisionValue, ComboPendingFinding, ComboPendingZone, ComboZoneDecisionValue, FreezeResult, FreezeResultReviewDecision, ResultReview } from './v3Types'
@@ -223,6 +223,8 @@ function ComboReviewSection({ token, review, reload, checkHandoff }: { token: st
     return { ...value, findings: { ...value.findings, [id]: next } }
   })
   const setZone = (id: string, change: Partial<ComboReviewDraft['zones'][string]>) => setDraft(value => value && ({ ...value, zones: { ...value.zones, [id]: { ...value.zones[id], ...change } } }))
+  const setHandling = (findingId: string, items: BlockerItem[], change: { resolution?: ComboBlockerResolutionValue; reason?: string }) =>
+    setDraft(value => value && setComboFindingHandling(batch, value, findingId, items, change))
   const setBlockers = (keys: string[], change: Partial<ComboReviewDraft['blockers'][string]>) => setDraft(value => {
     if (!value) return value
     const blockers = { ...value.blockers }
@@ -235,7 +237,8 @@ function ComboReviewSection({ token, review, reload, checkHandoff }: { token: st
   const groups = comboBlockerGroups(batch, blockers)
   const groupPending = (group: ComboBlockerGroup) => group.items.some(item => {
     const decision = comboBlockerDecision(draft, item)
-    return !decision || decision.resolution === 'Unresolved' || !decision.reason.trim()
+    // Giải trình để trống sẽ lấy lý do duyệt chung khi gửi, nên nhóm chỉ còn chờ khi chưa chọn cách xử lý.
+    return !decision || decision.resolution === 'Unresolved'
   })
   const pendingGroups = groups.filter(groupPending).length
   const visibleGroups = groupFilter === 'all' ? groups : groups.filter(group => groupFilter === 'pending' ? groupPending(group)
@@ -269,7 +272,7 @@ function ComboReviewSection({ token, review, reload, checkHandoff }: { token: st
 
     <div ref={mapAnchor} className="combo-review-map-anchor">
       <ComboReviewVisuals token={token} review={review} batch={batch} draft={draft} blockers={blockers} disabled={disabled}
-        selection={selection} onSelect={setSelection} onFindingChange={setFinding} onZoneChange={setZone} onBlockerChange={(key, change) => setBlockers([key], change)} problems={problems} />
+        selection={selection} onSelect={setSelection} onFindingChange={setFinding} onZoneChange={setZone} onBlockerChange={(key, change) => setBlockers([key], change)} onFindingHandlingChange={setHandling} problems={problems} />
     </div>
 
     <details className="combo-review-list">
@@ -326,10 +329,24 @@ function ComboReviewSection({ token, review, reload, checkHandoff }: { token: st
         return target ? <Button size="small" onClick={() => locate(target)}>Mở trên bản đồ</Button> : null
       } },
       { title: 'Xử lý và giải trình', render: (_, group) => {
+        // Mỗi phát hiện chỉ một ô xử lý; các mục chặn trùng của cùng phát hiện vẫn được gửi đủ 1-1 khi lưu.
+        if (group.finding) {
+          const findingId = group.finding.findingId
+          const handling = comboFindingHandling(batch, draft, findingId, group.items)
+          if (handling.locked) return <Tag color="red">Tự động loại (ngoài ranh giới)</Tag>
+          return <div className="combo-review-fields">
+            <Select aria-label={`Xử lý phát hiện ${findingId}`} disabled={disabled} value={handling.resolution}
+              onChange={(resolution: ComboBlockerResolutionValue) => setHandling(findingId, group.items, { resolution })}
+              options={comboFindingHandlingOptions.map(value => ({ value, label: blockerResolutionLabels[value] }))} />
+            {handling.resolution !== 'Unresolved' ? <Input aria-label={`Giải trình phát hiện ${findingId}`} placeholder="Để trống sẽ dùng lý do duyệt chung"
+              disabled={disabled} maxLength={500} value={handling.reason} onChange={event => setHandling(findingId, group.items, { reason: event.target.value })} /> : null}
+            {handling.snapped ? <Tag>Đã gắn trụ (SNAP)</Tag> : null}
+          </div>
+        }
         const first = comboBlockerDecision(draft, group.items[0])
         const shared = group.items.every(item => {
           const value = comboBlockerDecision(draft, item)
-          return value === draft.blockers[item.key] && value?.resolution === first?.resolution && value?.reason === first?.reason
+          return !isDerivedComboBlocker(draft, item) && value?.resolution === first?.resolution && value?.reason === first?.reason
         })
         const selections = shared ? [group.items] : group.items.map(item => [item])
         return <Space orientation="vertical" size={8} style={{ width: '100%' }}>{selections.map(items => {
@@ -338,7 +355,7 @@ function ComboReviewSection({ token, review, reload, checkHandoff }: { token: st
           const value = comboBlockerDecision(draft, item)
           return <div key={item.key} className="combo-review-fields">
             {shared ? null : <small>{comboBlockerLabel(item.reasonCode)}</small>}
-            {value !== draft.blockers[item.key] ? <Tag>Đã gắn trụ (SNAP)</Tag> : <><Select aria-label={`Xử lý mục chặn ${item.key}`} disabled={disabled} value={value?.resolution}
+            {isDerivedComboBlocker(draft, item) ? <Tag>Đã gắn trụ (SNAP)</Tag> : <><Select aria-label={`Xử lý mục chặn ${item.key}`} disabled={disabled} value={value?.resolution}
               onChange={(resolution: ComboBlockerResolutionValue) => setBlockers(keys, { resolution })} options={Object.entries(blockerResolutionLabels).map(([value, label]) => ({ value, label }))} />
             {value?.resolution !== 'Unresolved' ? <Input aria-label={`Giải trình ${item.key}`} placeholder="Nhập giải trình" disabled={disabled} maxLength={500}
               value={value?.reason} onChange={event => setBlockers(keys, { reason: event.target.value })} /> : null}</>}

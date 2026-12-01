@@ -8,7 +8,7 @@ import { getMissionMediaDownloadUrl } from '../missions/missionApi'
 import { plantsByDistance } from './healthReviewWorkflow'
 import { polygonWithin, shrinkZoneToPoints, type ZoneVertex } from './zoneGeometry'
 import {
-  blockerResolutionLabels, canSnapComboFinding, comboBlockerDecision, comboBlockerLabel, comboFindingLabel, comboFindingPosition, comboReviewPlantLinks, comboZoneMemberIssue, comboZoneMemberIssueLabels, comboZoneShape, findingDecisionLabels, zoneDecisionLabels,
+  blockerResolutionLabels, canSnapComboFinding, comboBlockerDecision, comboBlockerLabel, comboFindingHandling, isDerivedComboBlocker, comboFindingHandlingOptions, comboFindingLabel, comboFindingPosition, comboReviewPlantLinks, comboZoneMemberIssue, comboZoneMemberIssueLabels, comboZoneShape, findingDecisionLabels, zoneDecisionLabels,
   type BlockerDraft, type BlockerItem, type ComboReviewDraft, type ComboReviewProblem, type FindingDraft, type ZoneDraft,
 } from './resultReviewWorkflow'
 import type { ComboPendingBatch, ResultReview } from './v3Types'
@@ -33,10 +33,11 @@ type Props = {
   onFindingChange: (id: string, change: Partial<FindingDraft>) => void
   onZoneChange: (id: string, change: Partial<ZoneDraft>) => void
   onBlockerChange: (key: string, change: Partial<BlockerDraft>) => void
+  onFindingHandlingChange: (findingId: string, items: BlockerItem[], change: { resolution?: BlockerDraft['resolution']; reason?: string }) => void
   problems?: ComboReviewProblem[]
 }
 
-export function ComboReviewVisuals({ token, review, batch, draft, blockers, disabled, selection: requestedSelection, onSelect, onFindingChange, onZoneChange, onBlockerChange, problems = [] }: Props) {
+export function ComboReviewVisuals({ token, review, batch, draft, blockers, disabled, selection: requestedSelection, onSelect, onFindingChange, onZoneChange, onBlockerChange, onFindingHandlingChange, problems = [] }: Props) {
   const [editingZone, setEditingZone] = useState<string | null>(null)
   const [shrinkError, setShrinkError] = useState<{ zoneId: string; message: string } | null>(null)
   const mapVersionId = batch.farmBaseMapVersionId ?? review.farmBaseMapVersionId
@@ -135,7 +136,10 @@ export function ComboReviewVisuals({ token, review, batch, draft, blockers, disa
       ? [...batch.boundaryExceptions.map(item => ({ value: item.sourceReferenceId, label: comboBlockerLabel(item.boundaryClassification) })),
         ...links.gpsFindings.map(item => ({ value: item.findingId, label: findingLabel(item) }))].map((item, index) => ({ ...item, label: `${index + 1}. ${item.label}` }))
       : batch.diseaseZones.map((item, index) => ({ value: item.sourceProposalId, label: `${index + 1}. ${comboFindingLabel(item.suspectedClassCode)}` }))
-  const matchingBlockers = blockers.filter(item => item.sourceId === selection.id)
+  // Mục chặn của phát hiện đang chọn gộp thành một ô (xem comboFindingHandling); mục chặn không gắn phát hiện vẫn hiện riêng.
+  const findingBlockers = finding ? blockers.filter(item => item.sourceId === finding.findingId) : []
+  const handling = finding && findingBlockers.length ? comboFindingHandling(batch, draft, finding.findingId, findingBlockers) : undefined
+  const matchingBlockers = blockers.filter(item => item.sourceId === selection.id && !findingBlockers.includes(item))
   const mediaIds = [...new Set([...(boundary?.evidenceMediaIds ?? []), ...(finding?.evidenceMediaIds ?? []), ...(zone?.evidenceMediaIds ?? [])])]
 
   return <section className="combo-review-visuals" aria-label="Bản đồ và ảnh minh chứng">
@@ -177,7 +181,7 @@ export function ComboReviewVisuals({ token, review, batch, draft, blockers, disa
           <ComboEvidenceImage key={`${selection.kind}:${selection.id}`} token={token} farmId={review.farmId} missionId={review.missionId} mediaIds={mediaIds} />
           {finding ? <div className="combo-review-fields">
             <strong>Quyết định phát hiện</strong>
-            <Select aria-label="Quyết định phát hiện đang chọn" disabled={disabled} value={draft.findings[finding.findingId]?.decision}
+            <Select aria-label="Quyết định phát hiện đang chọn" disabled={disabled || handling?.locked} value={draft.findings[finding.findingId]?.decision}
               options={Object.entries(findingDecisionLabels).map(([value, label]) => ({ value, label }))}
               onChange={decision => onFindingChange(finding.findingId, { decision })} />
             {snapOptions.length ? <>
@@ -189,7 +193,7 @@ export function ComboReviewVisuals({ token, review, batch, draft, blockers, disa
             </> : null}
             {findingDraft?.decision === 'Exclude' || findingDraft?.reviewedPlantProfileId ? <Input.TextArea
               aria-label={findingDraft.decision === 'Exclude' ? 'Lý do loại phát hiện' : 'Lý do gắn lại trụ'}
-              placeholder={findingDraft.decision === 'Exclude' ? 'Nhập lý do loại' : 'Nhập lý do gắn lại trụ'} autoSize maxLength={500} disabled={disabled}
+              placeholder={findingDraft.decision === 'Exclude' ? 'Để trống sẽ dùng lý do duyệt chung' : 'Nhập lý do gắn lại trụ'} autoSize maxLength={500} disabled={disabled}
               value={findingDraft.reason} onChange={event => onFindingChange(finding.findingId, { reason: event.target.value })} /> : null}
           </div> : null}
           {zone && zoneDraft ? <div className="combo-review-fields">
@@ -224,11 +228,25 @@ export function ComboReviewVisuals({ token, review, batch, draft, blockers, disa
               </Button> : null}
             </> : null}
           </div> : null}
+          {finding && handling ? <div className="combo-review-fields">
+            <strong>Xử lý và giải trình</strong>
+            <Space wrap size={4}>{findingBlockers.map(item => <Tag key={item.key}>{comboBlockerLabel(item.reasonCode)}</Tag>)}</Space>
+            {handling.locked ? <p className="form-hint">Điểm nằm ngoài ranh vườn nên tự động loại khỏi kết quả. Máy chủ không cho chấp nhận điểm này.</p>
+              : handling.resolution === 'Excluded' ? <p className="form-hint">Tự động loại theo quyết định phát hiện.</p>
+              : <>
+                <Select aria-label="Xử lý mục chặn của phát hiện đang chọn" disabled={disabled} value={handling.resolution}
+                  options={comboFindingHandlingOptions.map(value => ({ value, label: blockerResolutionLabels[value] }))}
+                  onChange={resolution => onFindingHandlingChange(finding.findingId, findingBlockers, { resolution })} />
+                {handling.resolution !== 'Unresolved' ? <Input.TextArea aria-label="Giải trình mục chặn của phát hiện đang chọn" placeholder="Để trống sẽ dùng lý do duyệt chung" autoSize maxLength={500} disabled={disabled}
+                  value={handling.reason} onChange={event => onFindingHandlingChange(finding.findingId, findingBlockers, { reason: event.target.value })} /> : null}
+                {handling.snapped ? <Tag>Đã gắn trụ (SNAP)</Tag> : null}
+              </>}
+          </div> : null}
           {matchingBlockers.map(item => {
             const value = comboBlockerDecision(draft, item)
             return <div key={item.key} className="combo-review-fields">
             <strong>{comboBlockerLabel(item.reasonCode)}</strong>
-            {value !== draft.blockers[item.key] ? <Tag>Đã gắn trụ (SNAP)</Tag> : <><Select aria-label={`Xử lý ${comboBlockerLabel(item.reasonCode)}`} disabled={disabled} value={value?.resolution}
+            {isDerivedComboBlocker(draft, item) ? <Tag>Đã gắn trụ (SNAP)</Tag> : <><Select aria-label={`Xử lý ${comboBlockerLabel(item.reasonCode)}`} disabled={disabled} value={value?.resolution}
               options={Object.entries(blockerResolutionLabels).map(([value, label]) => ({ value, label }))}
               onChange={resolution => onBlockerChange(item.key, { resolution })} />
             {value?.resolution !== 'Unresolved' ? <Input.TextArea aria-label={`Giải trình ${comboBlockerLabel(item.reasonCode)}`} placeholder="Nhập giải trình" autoSize maxLength={500} disabled={disabled}

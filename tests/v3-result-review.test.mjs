@@ -44,23 +44,25 @@ test('grouped exclusion updates the finding and its blockers while retaining sep
   const groups = flow.comboBlockerGroups(review.comboPendingBatch, flow.blockerItems(review.comboPendingBatch))
   assert.equal(groups.length, 2)
   assert.equal(groups[0].items.length, 2)
+  // Điểm ngoài ranh tự loại ngay từ bản nháp nên không còn trong diện loại hàng loạt.
+  assert.deepEqual(original.findings.f1, { decision: 'Exclude', reason: '' })
+  assert.equal(flow.canExcludeComboGroup(original, groups[0]), false)
   assert.equal(flow.excludeComboGroups(original, groups, ' '), original)
-  const partial = flow.excludeComboGroups(original, [groups[0]], ' Nằm ngoài vườn ')
-  assert.deepEqual(partial.findings.f1, { decision: 'Exclude', reason: 'Nằm ngoài vườn' })
-  assert.equal(partial.findings.f2, original.findings.f2)
-  assert.equal(flow.canExcludeComboGroup(partial, groups[0]), false)
-  const draft = flow.excludeComboGroups(partial, [groups[1]], 'Nhận diện nhầm')
+  const draft = flow.excludeComboGroups(original, groups, ' Nhận diện nhầm ')
+  assert.equal(draft.findings.f1, original.findings.f1)
+  assert.deepEqual(draft.findings.f2, { decision: 'Exclude', reason: 'Nhận diện nhầm' })
   draft.confirmNoDiseaseObserved = true
   draft.negativeEvidence = 'Đã rà soát ảnh'
   const body = flow.comboReviewBody(review, draft)
+  assert.equal(body.findingDecisions[0].reason, 'Đã đối chiếu ảnh') // lý do duyệt chung
   assert.deepEqual(body.blockerResolutions.map(item => [item.sourceType, item.sourceId, item.resolution, item.reason, item.evidenceMediaIds]), [
-    ['BOUNDARY_EXCEPTION', 'f1', 'Excluded', 'Nằm ngoài vườn', ['img-f1']],
-    ['FINDING_UNCERTAINTY', 'f1', 'Excluded', 'Nằm ngoài vườn', ['img-f1']],
+    ['BOUNDARY_EXCEPTION', 'f1', 'Excluded', 'Đã đối chiếu ảnh', ['img-f1']],
+    ['FINDING_UNCERTAINTY', 'f1', 'Excluded', 'Đã đối chiếu ảnh', ['img-f1']],
     ['FINDING_UNCERTAINTY', 'f2', 'Excluded', 'Nhận diện nhầm', ['img-f2']],
   ])
 })
 
-test('grouped acceptance requires linked near-boundary points and leaves outside or unlinked findings unresolved', () => {
+test('grouped acceptance only rewrites linked near-boundary points; outside points stay excluded', () => {
   const pending = { ...batch, findings: [
     finding('f1', { mappingCandidateId: 'candidate-1' }), finding('f2', { mappingCandidateId: 'candidate-2' }), finding('f3'),
   ], blockingReasons: [
@@ -70,9 +72,11 @@ test('grouped acceptance requires linked near-boundary points and leaves outside
   const draft = flow.initialComboReviewDraft({ ...comboReview, comboPendingBatch: pending })
   const groups = flow.comboBlockerGroups(pending, flow.blockerItems(pending))
   assert.deepEqual(groups.map(group => flow.canAcceptNearBoundaryGroup(draft, group)), [true, false, false])
-  const revised = flow.acceptNearBoundaryGroups(draft, groups, 'Đã đối chiếu ảnh và trụ')
-  assert.deepEqual(Object.values(revised.blockers).map(item => item.resolution),
-    ['AcceptedWithJustification', 'AcceptedWithJustification', 'Unresolved', 'Unresolved'])
+  const revised = { ...flow.acceptNearBoundaryGroups(draft, groups, 'Đã đối chiếu ảnh và trụ'), reviewReason: 'Lý do chung' }
+  const decisions = flow.blockerItems(pending).map(item => flow.comboBlockerDecision(revised, item))
+  assert.deepEqual(decisions.map(item => item.resolution), ['AcceptedWithJustification', 'AcceptedWithJustification', 'Excluded', 'AcceptedWithJustification'])
+  assert.deepEqual(decisions.map(item => item.reason),
+    ['Đã đối chiếu ảnh và trụ', 'Đã đối chiếu ảnh và trụ', 'Lý do chung', 'Lý do chung'])
 })
 
 test('SNAP saves the selected verified profile and the original finding evidence, and resolves the identity blocker', () => {
@@ -97,10 +101,10 @@ test('SNAP saves the selected verified profile and the original finding evidence
   assert.equal(flow.comboReviewPlantLinks(review.comboPendingBatch, [plant], refreshed.findings, [target]).findingsByPlant.get('p2')[0].findingId, 'f1')
   assert.throws(() => flow.comboReviewBody({ ...review, comboSnapTargets: [] }, draft), /phải thuộc bản đồ/)
   const outside = { ...review, comboPendingBatch: { ...review.comboPendingBatch, blockingReasons: ['FINDING_SPATIAL:f1:OUT_OF_BOUNDARY'] } }
-  assert.throws(() => flow.comboReviewBody(outside, draft), /GPS trong ranh giới/)
+  assert.throws(() => flow.comboReviewBody(outside, draft), /nằm ngoài ranh vườn/)
 })
 
-test('COMBO preselects a verified pole for nearby points and leaves boundary and certainty decisions pending', () => {
+test('COMBO preselects a verified pole for nearby points, prefills blocker handling and excludes outside points', () => {
   const verified = { plantProfileId: 'p1', mappingCandidateId: 'c1', sourceCandidateId: 's1', latitude: 10.4, longitude: 106.10001, row: 5, column: 3 }
   const review = { ...comboReview, comboSnapTargets: [verified], comboPendingBatch: {
     ...batch, diseaseZones: [],
@@ -127,7 +131,8 @@ test('COMBO preselects a verified pole for nearby points and leaves boundary and
     assert.equal(draft.findings[id].reviewedPlantProfileId, undefined, id)
   }
   const resolutions = flow.blockerItems(review.comboPendingBatch).map(item => flow.comboBlockerDecision(draft, item)?.resolution)
-  assert.deepEqual(resolutions, ['Unresolved', 'Unresolved', 'Unresolved', 'Corrected'])
+  assert.deepEqual(resolutions, ['AcceptedWithJustification', 'AcceptedWithJustification', 'Excluded', 'Corrected'])
+  assert.equal(draft.findings.outside.decision, 'Exclude')
   const ambiguous = flow.initialComboReviewDraft({ ...review, comboSnapTargets: [verified, { ...verified, plantProfileId: 'p2', mappingCandidateId: 'c2', sourceCandidateId: 's2' }] })
   assert.equal(ambiguous.findings.unlinked.reviewedPlantProfileId, undefined)
   assert.equal(ambiguous.findings.near.reviewedPlantProfileId, 'p1')
@@ -225,10 +230,14 @@ test('COMBO review body carries every decision, the exact batch tokens and the e
 
 test('COMBO review refuses missing reasons, zones with excluded members and an unconfirmed negative result', () => {
   const base = ready(flow.initialComboReviewDraft(comboReview))
-  assert.throws(() => flow.comboReviewBody(comboReview, { ...base, findings: { ...base.findings, f2: { decision: 'Exclude', reason: ' ' } } }), /lý do loại/)
+  // Lý do loại / giải trình để trống thì lấy "Lý do duyệt" chung; cả hai đều trống thì chỉ báo thiếu lý do duyệt.
+  const blankExclude = { ...base, findings: { ...base.findings, f2: { decision: 'Exclude', reason: ' ' } } }
+  assert.equal(flow.comboReviewBody(comboReview, blankExclude).findingDecisions[1].reason, base.reviewReason)
+  assert.throws(() => flow.comboReviewBody(comboReview, { ...blankExclude, reviewReason: '' }), /lý do duyệt/)
   assert.throws(() => flow.comboReviewBody(comboReview, { ...base, zones: { 'zone-1': { decision: 'Reject', guidanceId: null, reason: '' } } }), /từ chối vùng/)
   assert.throws(() => flow.comboReviewBody(comboReview, { ...base, findings: { ...base.findings, f1: { decision: 'Exclude', reason: 'sai' } } }), /đã bị loại/)
-  assert.throws(() => flow.comboReviewBody(comboReview, { ...base, blockers: { 'BoundaryException:edge-1:OUTSIDE_BOUNDARY': { resolution: 'Resolved', reason: '' } } }), /giải trình/)
+  const blankBlocker = { ...base, blockers: { 'BoundaryException:edge-1:OUTSIDE_BOUNDARY': { resolution: 'Resolved', reason: '' } } }
+  assert.equal(flow.comboReviewBody(comboReview, blankBlocker).blockerResolutions[0].reason, base.reviewReason)
   // Loại hết phát hiện + từ chối vùng: phải xác nhận không ghi nhận nghi bệnh và có bằng chứng.
   const none = { ...base, findings: { f1: { decision: 'Exclude', reason: 'sai' }, f2: { decision: 'Exclude', reason: 'sai' } }, zones: { 'zone-1': { decision: 'Reject', guidanceId: null, reason: 'Không có bệnh' } } }
   assert.throws(() => flow.comboReviewBody(comboReview, none), /Không ghi nhận nghi bệnh/)
@@ -345,4 +354,34 @@ test('zone shape follows the decision: approve keeps the proposal, adjust uses t
   assert.equal(flow.comboZoneShape(zone, { decision: 'Adjust', geometry: drawn }), drawn)
   assert.equal(flow.comboZoneShape(zone, { decision: 'Adjust', geometry: null }), zone.geometry)
   assert.equal(flow.comboZoneShape(zone, undefined), zone.geometry)
+})
+
+test('one handling control per finding: shared value, Excluded switches the finding, outside points stay locked', () => {
+  const pending = { ...batch, diseaseZones: [], findings: [finding('f1'), finding('f2')], boundaryExceptions: [], blockingReasons: [
+    'BOUNDARY_EXCEPTION:f1:NEEDS_REVIEW', 'FINDING_UNCERTAINTY:f1:REQUIRES_REVIEW', 'BOUNDARY_EXCEPTION:f2:OUT_OF_BOUNDARY', 'FINDING_UNCERTAINTY:f2:REQUIRES_REVIEW',
+  ] }
+  const review = { ...comboReview, comboPendingBatch: pending }
+  const items = id => flow.blockerItems(pending).filter(item => item.sourceId === id)
+  let draft = flow.initialComboReviewDraft(review)
+  assert.deepEqual(flow.comboFindingHandling(pending, draft, 'f1', items('f1')), {
+    resolution: 'AcceptedWithJustification', reason: '', locked: false, snapped: false, editable: items('f1') })
+  draft = flow.setComboFindingHandling(pending, draft, 'f1', items('f1'), { reason: 'Đã xem ảnh' })
+  assert.deepEqual(items('f1').map(item => draft.blockers[item.key]), [
+    { resolution: 'AcceptedWithJustification', reason: 'Đã xem ảnh' }, { resolution: 'AcceptedWithJustification', reason: 'Đã xem ảnh' }])
+  draft = flow.setComboFindingHandling(pending, draft, 'f1', items('f1'), { resolution: 'Excluded' })
+  assert.equal(draft.findings.f1.decision, 'Exclude')
+  draft = flow.setComboFindingHandling(pending, draft, 'f1', items('f1'), { reason: 'Nhận diện nhầm' })
+  assert.deepEqual(draft.findings.f1, { decision: 'Exclude', reason: 'Nhận diện nhầm', reviewedPlantProfileId: null, autoSnapped: false })
+  draft = flow.setComboFindingHandling(pending, draft, 'f1', items('f1'), { resolution: 'Resolved' })
+  assert.equal(draft.findings.f1.decision, 'Accept')
+  assert.deepEqual(items('f1').map(item => flow.comboBlockerDecision(draft, item).resolution), ['Resolved', 'Resolved'])
+  // f2 ngoài ranh: luôn Loại, không đổi được sang Chấp nhận.
+  assert.equal(flow.comboFindingHandling(pending, draft, 'f2', items('f2')).locked, true)
+  assert.equal(flow.setComboFindingHandling(pending, draft, 'f2', items('f2'), { resolution: 'AcceptedWithJustification' }).findings.f2.decision, 'Exclude')
+  const body = flow.comboReviewBody(review, { ...draft, reviewReason: 'Đã duyệt' })
+  assert.deepEqual(body.blockerResolutions.map(item => `${item.sourceType}:${item.sourceId}:${item.reasonCode}=${item.resolution}`), [
+    'BOUNDARY_EXCEPTION:f1:NEEDS_REVIEW=Resolved', 'FINDING_UNCERTAINTY:f1:REQUIRES_REVIEW=Resolved',
+    'BOUNDARY_EXCEPTION:f2:OUT_OF_BOUNDARY=Excluded', 'FINDING_UNCERTAINTY:f2:REQUIRES_REVIEW=Excluded',
+  ])
+  assert.deepEqual(body.findingDecisions.map(item => item.decision), ['Accept', 'Exclude'])
 })

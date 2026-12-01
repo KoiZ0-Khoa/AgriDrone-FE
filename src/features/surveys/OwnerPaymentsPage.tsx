@@ -98,6 +98,7 @@ function OwnerOrderDetail({ token, tenantId, orderId }: { token: string; tenantI
         operation = await v3OperationFor(operation, body)
         const { operationId, payloadFingerprint } = operation
         const result = await cancelOwnerOrder(token, orderId, { ...body, operationId, payloadFingerprint })
+        if (result.requestId && !result.success) throw new Error('Đơn vừa chuyển sang bước bay nên không hủy trực tiếp được. Hệ thống đã ghi nhận yêu cầu hủy để System Admin xem xét.')
         if (!result.success || result.orderId.toLowerCase() !== orderId) throw new Error('Chưa xác nhận được kết quả hủy. Hãy tải lại đơn khảo sát.')
       },
       after: refresh,

@@ -8,8 +8,11 @@ export const createOwnerBalanceCheckout = (token: string, orderId: string, check
   apiRequest<OwnerBalanceCheckout>(`${base}/${encodeURIComponent(orderId)}/balance-checkouts`, {
     token, method: 'POST', body: { checkoutToken, idempotencyKey },
   })
+// 200: đơn đã hủy ({ success, orderId }). 202: đơn đã bay nên BE chỉ ghi nhận yêu cầu hủy chờ System Admin
+// ({ orderId, requestId, ... }). Web chỉ cho hủy trước khi bay, nên 202 chỉ xảy ra khi đơn vừa chuyển bước lúc đang mở trang.
+export type OwnerCancellationResult = { success?: boolean; orderId: string; requestId?: string }
 export const cancelOwnerOrder = (token: string, orderId: string, body: OwnerCancellationBody) =>
-  apiRequest<{ success: boolean; orderId: string }>(`${base}/${encodeURIComponent(orderId)}/cancellation`, { token, method: 'POST', body })
+  apiRequest<OwnerCancellationResult>(`${base}/${encodeURIComponent(orderId)}/cancellation`, { token, method: 'POST', body })
 export function getOwnerOrders(token: string, pageNumber = 1, status = '', signal?: AbortSignal) {
   const params = new URLSearchParams({ pageNumber: String(pageNumber), pageSize: '20' })
   if (status) {
