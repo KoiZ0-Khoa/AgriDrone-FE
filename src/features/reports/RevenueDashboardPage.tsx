@@ -99,8 +99,9 @@ export function RevenueDashboardPage() {
       </div>
       <p className="revenue-applied">
         Đang xem: <strong>{periodLabel(applied)} · {serviceFilterLabel(applied.service)}</strong>
-        {dirty ? <span className="revenue-dirty"> — Bộ lọc mới chưa được áp dụng. Nhấn “Xem báo cáo”; Xuất Excel dùng bộ lọc đang xem.</span> : null}
       </p>
+      {dirty ? <Alert className="revenue-alert revenue-dirty-alert" type="warning" showIcon
+        title="Bộ lọc mới chưa được áp dụng. Nhấn “Xem báo cáo”; Xuất Excel dùng bộ lọc đang xem." /> : null}
     </section>
 
     {report.isPending ? <section className="resource-panel"><CommonState type="loading" title="Đang lập báo cáo doanh thu" /></section>
@@ -129,16 +130,27 @@ function MetricCard({ metric, kind }: { metric: Metric; kind: 'flow' | 'balance'
   return <div className={`revenue-metric is-${kind}`}>
     <span className="revenue-metric-label">{metric.label}</span>
     <strong className={metric.value < 0 ? 'is-negative' : undefined}>{money ? revenueMoney(metric.value) : revenueCount(metric.value)}</strong>
-    <small>{metric.hint}</small>
+    <small title={metric.hint}>{metric.hint}</small>
+  </div>
+}
+
+function HeroMetric({ metric, kind }: { metric: Metric; kind: 'revenue' | 'cash' | 'balance' }) {
+  return <div className={`revenue-hero-card is-${kind}`}>
+    <span className="revenue-metric-label">{metric.label}</span>
+    <strong className={metric.value < 0 ? 'is-negative' : undefined}>{revenueMoney(metric.value)}</strong>
+    <small title={metric.hint}>{metric.hint}</small>
   </div>
 }
 
 function ReportBody({ report }: { report: MonthlyFinancialReport }) {
   const reasons = incompleteReasons(report)
   const empty = report.lines.length === 0
+  const hero: { metric: Metric; kind: 'revenue' | 'cash' | 'balance' }[] = [
+    { kind: 'revenue', metric: { label: 'Doanh thu thuần', value: report.netRevenue ?? report.netServiceRevenue, hint: report.netRevenue == null ? 'Giá trị công bố trừ hoàn giá trị dịch vụ' : 'Giá trị công bố trừ các khoản hoàn đã hoàn tất' } },
+    { kind: 'cash', metric: { label: 'Dòng tiền thuần', value: report.netCash, hint: 'Tiền thực thu trừ tiền đã hoàn' } },
+    { kind: 'balance', metric: { label: 'Dư nợ', value: report.outstandingBalances, hint: 'Còn phải thu tại mốc báo cáo' } },
+  ]
   const flows: Metric[] = [
-    { label: 'Doanh thu thuần', value: report.netRevenue ?? report.netServiceRevenue, hint: report.netRevenue == null ? 'Giá trị công bố trừ hoàn giá trị dịch vụ' : 'Giá trị công bố trừ các khoản hoàn đã hoàn tất' },
-    { label: 'Dòng tiền thuần', value: report.netCash, hint: 'Tiền thực thu trừ tiền đã hoàn' },
     { label: 'Giá trị dịch vụ công bố', value: report.publishedServiceValue, hint: 'Sale gốc ghi nhận một lần mỗi đơn' },
     { label: 'Hoàn giá trị dịch vụ', value: report.serviceRefunds, hint: 'Khoản hoàn thuộc doanh thu dịch vụ' },
     { label: 'Tiền thực thu', value: report.cashReceipts, hint: 'Khoản nhận thực tế trong kỳ' },
@@ -146,7 +158,6 @@ function ReportBody({ report }: { report: MonthlyFinancialReport }) {
     { label: 'Cọc giữ lại do hủy', value: report.cancellationRetention, hint: 'Phân loại riêng, không phải doanh thu dịch vụ' },
   ]
   const balances: Metric[] = [
-    { label: 'Dư nợ', value: report.outstandingBalances, hint: 'Còn phải thu tại mốc báo cáo' },
     { label: 'Cọc đang giữ', value: report.depositsHeld, hint: 'Đơn đang hoạt động, chưa công bố' },
     { label: 'Tiền thừa cần hoàn', value: report.refundableExcess, hint: 'Phần vượt giá trị hóa đơn' },
     { label: 'Nghĩa vụ hoàn tiền', value: report.refundPayable, hint: 'Đang chờ hoàn, chưa tính vào tiền đã hoàn' },
@@ -171,6 +182,10 @@ function ReportBody({ report }: { report: MonthlyFinancialReport }) {
     {!report.historicalBalancesComplete ? <Alert className="revenue-alert" type="warning" showIcon title={INCOMPLETE_BANNER}
       description={reasons.length ? <ul className="revenue-reasons">{reasons.map(reason => <li key={reason}>{reason}</li>)}</ul> : undefined} /> : null}
     {report.service ? <Alert className="revenue-alert" type="info" showIcon title={`Đang lọc ${revenueServiceLabels[report.service]}. Đơn chưa phân loại không thuộc bộ lọc này, nên tổng MAP + COMBO có thể nhỏ hơn “Tất cả dịch vụ”.`} /> : null}
+
+    <section className="revenue-hero" aria-label="Chỉ số chính">
+      {hero.map(({ metric, kind }) => <HeroMetric key={metric.label} metric={metric} kind={kind} />)}
+    </section>
 
     <section className="resource-panel revenue-info" aria-label="Thông tin báo cáo">
       <dl>
@@ -229,21 +244,24 @@ function ReportLines({ lines }: { lines: FinancialReportLine[] }) {
     { title: 'Dịch vụ', key: 'service', width: 150, filters: (['MAP', 'COMBO', 'UNKNOWN'] as const).map(value => ({ value, text: revenueServiceLabels[value] })),
       onFilter: (value, line) => line.service === value,
       render: (_, line) => <Tag color={line.service === 'UNKNOWN' ? 'default' : 'green'}>{revenueServiceLabels[line.service] ?? line.service}</Tag> },
-    moneyColumn('Giá trị DV công bố', 'publishedServiceValue'),
-    moneyColumn('Hoàn giá trị DV', 'serviceRefunds'),
+    moneyColumn('Giá trị dịch vụ công bố', 'publishedServiceValue'),
+    moneyColumn('Hoàn giá trị dịch vụ', 'serviceRefunds'),
     moneyColumn('Tiền thực thu', 'cashReceipts'),
     moneyColumn('Tiền đã hoàn', 'cashRefunds'),
-    ...(hasRefundBreakdown ? [
-      moneyColumn('Hoàn đã hoàn tất', 'completedRefunds'),
-      moneyColumn('Đảo giao dịch', 'fundingReversals'),
-      moneyColumn('Doanh thu thuần', 'netRevenue'),
-    ] : []),
+    ...(hasRefundBreakdown ? [{
+      title: 'Chi tiết hoàn tiền',
+      children: [
+        moneyColumn('Hoàn đã hoàn tất', 'completedRefunds'),
+        moneyColumn('Đảo giao dịch', 'fundingReversals'),
+        moneyColumn('Doanh thu thuần', 'netRevenue'),
+      ],
+    }] : []),
     moneyColumn('Cọc giữ lại do hủy', 'cancellationRetention'),
     moneyColumn('Dư nợ', 'outstandingBalance'),
     moneyColumn('Cọc đang giữ', 'depositsHeld'),
     moneyColumn('Tiền thừa cần hoàn', 'refundableExcess'),
     moneyColumn('Nghĩa vụ hoàn', 'refundPayable'),
-    moneyColumn('TT đang chờ', 'pendingPayments'),
+    moneyColumn('Thanh toán đang chờ', 'pendingPayments'),
     { title: 'Ghi chú', key: 'flags', width: 190, render: (_, line) => <div className="revenue-flags">
       {line.publishedInPeriod ? <Tag color="blue">Công bố trong kỳ</Tag> : null}
       {line.unpriced ? <Tag color="gold">Chưa chốt giá</Tag> : null}
