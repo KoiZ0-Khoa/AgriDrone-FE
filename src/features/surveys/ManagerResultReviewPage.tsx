@@ -15,9 +15,9 @@ import { getAssignedOrder } from './orderApi'
 import { ownerGuid } from './ownerOrderWorkflow'
 import { orderStatusLabels } from './orderWorkflow'
 import {
-  acceptNearBoundaryGroups, blockerItems, blockerResolutionLabels, blockingComboProblems, canAcceptNearBoundaryGroup, canExcludeComboGroup, comboBlockerDecision, comboBlockerGroups, comboBlockerLabel, comboFindingLabel, comboReviewBody, comboReviewProblems, comboZoneName,
-  defaultFreezeDecision, excludeComboGroups, findingDecisionLabels, freezeBlocker,
-  freezeDecisionLabels, freezeResultBody, initialComboReviewDraft, isCombo, isFrozen, isStaleReviewError, outcomeLabels, zoneDecisionLabels,
+  acceptNearBoundaryGroups, blockerItems, blockerResolutionLabels, canAcceptNearBoundaryGroup, canExcludeComboGroup, comboBlockerDecision, comboBlockerGroups, comboBlockerLabel, comboFindingLabel, comboReviewBody, comboReviewProblems, comboZoneDecisionOptions, comboZoneName,
+  defaultFreezeDecision, enforceOutsideComboExclusions, excludeComboGroups, findingDecisionLabels, freezeBlocker,
+  freezeDecisionLabels, freezeResultBody, initialComboReviewDraft, isCombo, isFrozen, isStaleReviewError, outcomeLabels, outsideComboFindingIds, outsideComboFindingLabel,
   type ComboBlockerGroup, type ComboReviewDraft, type ComboReviewProblem,
 } from './resultReviewWorkflow'
 import { freezeResultReview, getCaptureAttempts, getResultReview, recordComboReview } from './v3Api'
@@ -190,7 +190,7 @@ function ComboReviewSection({ token, review, reload, checkHandoff }: { token: st
   const operation = useRef<V3Operation | null>(null)
   useEffect(() => { operation.current = null }, [review.orderVersion])
   const mutation = useMutation({ retry: false, mutationFn: async () => {
-    const body = comboReviewBody(review, draft!)
+    const body = comboReviewBody(review, draft!, farmBoundary)
     operation.current = await v3OperationFor(operation.current, body)
     return recordComboReview(token, review.orderId, { ...body, operationId: operation.current.operationId })
   }, onSuccess: async () => { await reload() } })
@@ -206,14 +206,18 @@ function ComboReviewSection({ token, review, reload, checkHandoff }: { token: st
   if (!draft) return null
   const editable = !isFrozen(review) && review.orderStatus.toUpperCase() === 'PROCESSING'
   const problems = comboReviewProblems(review, draft, farmBoundary)
-  const blocking = blockingComboProblems(problems)
-  const advisories = problems.filter(problem => problem.severity === 'advisory')
+  const blockers = blockerItems(batch)
+  const outsideIds = outsideComboFindingIds(batch, blockers)
   const zoneProblems = (zoneId: string) => problems.filter(problem => problem.sourceProposalId === zoneId)
   const zoneBoundaryError = mutation.error instanceof ApiError && mutation.error.code === 'ComboReview.ZoneOutOfBoundary' ? mutation.error : null
   const accepted = batch.findings.filter(finding => draft.findings[finding.findingId]?.decision === 'Accept').length
   const setFinding = (id: string, change: Partial<ComboReviewDraft['findings'][string]>) => setDraft(value => {
     if (!value) return value
     const previous = value.findings[id]
+    if (outsideIds.has(id.toLowerCase())) {
+      if (change.reason === undefined) return value
+      return enforceOutsideComboExclusions(batch, { ...value, findings: { ...value.findings, [id]: { ...previous, reason: change.reason } } })
+    }
     const next = { ...previous, ...change }
     if (next.decision === 'Exclude') next.reviewedPlantProfileId = null
     if (previous.autoSnapped && next.reviewedPlantProfileId !== previous.reviewedPlantProfileId) {
@@ -227,11 +231,10 @@ function ComboReviewSection({ token, review, reload, checkHandoff }: { token: st
     if (!value) return value
     const blockers = { ...value.blockers }
     for (const key of keys) blockers[key] = { ...blockers[key], ...change }
-    return { ...value, blockers }
+    return enforceOutsideComboExclusions(batch, { ...value, blockers })
   })
   const current = review.currentComboReview
   const disabled = !editable || mutation.isPending
-  const blockers = blockerItems(batch)
   const groups = comboBlockerGroups(batch, blockers)
   const groupPending = (group: ComboBlockerGroup) => group.items.some(item => {
     const decision = comboBlockerDecision(draft, item)
@@ -239,8 +242,8 @@ function ComboReviewSection({ token, review, reload, checkHandoff }: { token: st
   })
   const pendingGroups = groups.filter(groupPending).length
   const visibleGroups = groupFilter === 'all' ? groups : groups.filter(group => groupFilter === 'pending' ? groupPending(group)
-    : group.items.some(item => ['BOUNDARY_EXCEPTION', 'FINDING_SPATIAL'].includes(item.sourceType)
-      && (groupFilter === 'outside' ? ['OUT_OF_BOUNDARY', 'OUTSIDE_BOUNDARY'].includes(item.reasonCode) : item.reasonCode === 'NEEDS_REVIEW')))
+    : groupFilter === 'outside' ? group.items.some(item => outsideIds.has(item.sourceId.toLowerCase()))
+    : group.items.some(item => ['BOUNDARY_EXCEPTION', 'FINDING_SPATIAL'].includes(item.sourceType) && item.reasonCode === 'NEEDS_REVIEW'))
   const eligible = visibleGroups.filter(group => canExcludeComboGroup(draft, group))
   const selected = eligible.filter(group => selectedGroups.includes(group.key))
   const allSelected = eligible.length > 0 && selected.length === eligible.length
@@ -279,7 +282,9 @@ function ComboReviewSection({ token, review, reload, checkHandoff }: { token: st
       { title: 'Độ tin cậy', render: (_, item) => `${Math.round(item.confidence * 100)}%` },
       { title: 'Vị trí', render: (_, item) => `${item.latitude.toFixed(6)}, ${item.longitude.toFixed(6)}` },
       { title: 'Bản đồ', render: (_, item) => <Button size="small" onClick={() => locate({ kind: 'finding', id: item.findingId })}>Mở trên bản đồ</Button> },
-      { title: 'Quyết định', render: (_, item) => <Select aria-label={`Quyết định phát hiện ${item.findingId}`} disabled={disabled} value={draft.findings[item.findingId]?.decision} onChange={(decision: ComboFindingDecisionValue) => setFinding(item.findingId, { decision })} options={Object.entries(findingDecisionLabels).map(([value, label]) => ({ value, label }))} style={{ minWidth: 120 }} /> },
+      { title: 'Quyết định', render: (_, item) => outsideIds.has(item.findingId.toLowerCase())
+        ? <Tag color="error">{outsideComboFindingLabel}</Tag>
+        : <Select aria-label={`Quyết định phát hiện ${item.findingId}`} disabled={disabled} value={draft.findings[item.findingId]?.decision} onChange={(decision: ComboFindingDecisionValue) => setFinding(item.findingId, { decision })} options={Object.entries(findingDecisionLabels).map(([value, label]) => ({ value, label }))} style={{ minWidth: 120 }} /> },
       { title: 'Lý do loại hoặc gắn lại trụ', render: (_, item) => <Input disabled={disabled} maxLength={500} value={draft.findings[item.findingId]?.reason} onChange={event => setFinding(item.findingId, { reason: event.target.value })} /> },
     ]} />
     </details>
@@ -288,10 +293,16 @@ function ComboReviewSection({ token, review, reload, checkHandoff }: { token: st
     <summary>Danh sách vùng nghi bệnh ({batch.diseaseZones.length})</summary>
     <Table<ComboPendingZone> rowKey="sourceProposalId" size="small" dataSource={batch.diseaseZones} pagination={false} scroll={{ x: 900 }} locale={{ emptyText: 'Không có vùng bệnh đề xuất.' }} columns={[
       { title: 'Vùng', render: (_, zone) => <><strong>{comboZoneName(batch, zone)}</strong><div className="form-hint">{zone.memberships.length} phát hiện trong vùng</div>
-        {zoneProblems(zone.sourceProposalId).map(problem => <div key={problem.key} className="form-hint" style={{ color: problem.severity === 'blocking' ? 'var(--ant-color-error, #b42318)' : 'var(--ant-color-warning, #ae620e)' }}>{problem.message}</div>)}</> },
+        {zoneProblems(zone.sourceProposalId).map(problem => <div key={problem.key} className="form-hint" style={{ color: 'var(--ant-color-error, #b42318)' }}>{problem.message}</div>)}</> },
       { title: 'Bản đồ', render: (_, zone) => <Button size="small" onClick={() => locate({ kind: 'zone', id: zone.sourceProposalId })}>Mở trên bản đồ</Button> },
-      { title: 'Quyết định', render: (_, zone) => <Select aria-label={`Quyết định vùng ${zone.sourceProposalId}`} disabled={disabled} value={draft.zones[zone.sourceProposalId]?.decision}
-        onChange={(decision: ComboZoneDecisionValue) => { setZone(zone.sourceProposalId, { decision }); if (decision === 'Adjust') locate({ kind: 'zone', id: zone.sourceProposalId }) }} options={Object.entries(zoneDecisionLabels).map(([value, label]) => ({ value, label }))} style={{ minWidth: 130 }} /> },
+      { title: 'Quyết định', render: (_, zone) => {
+        const options = comboZoneDecisionOptions(zone, draft, farmBoundary)
+        const decision = draft.zones[zone.sourceProposalId]?.decision
+        return <Select aria-label={`Quyết định vùng ${zone.sourceProposalId}`} disabled={disabled}
+          value={options.some(option => option.value === decision) ? decision : undefined} placeholder="Chỉnh hoặc từ chối"
+          onChange={(decision: ComboZoneDecisionValue) => { setZone(zone.sourceProposalId, { decision }); if (decision === 'Adjust') locate({ kind: 'zone', id: zone.sourceProposalId }) }}
+          options={options} style={{ minWidth: 130 }} />
+      } },
       { title: 'Hướng dẫn xử lý', render: (_, zone) => zone.guidanceCandidates.length === 0 ? <span className="form-hint">Không có</span>
         : <Select aria-label={`Hướng dẫn vùng ${zone.sourceProposalId}`} disabled={disabled || draft.zones[zone.sourceProposalId]?.decision === 'Reject'} value={draft.zones[zone.sourceProposalId]?.guidanceId ?? undefined} placeholder="Chọn hướng dẫn" onChange={(guidanceId: string) => setZone(zone.sourceProposalId, { guidanceId })} options={zone.guidanceCandidates.map(candidate => ({ value: candidate.guidanceId, label: `${candidate.code} · v${candidate.versionNumber}` }))} style={{ minWidth: 160 }} /> },
       { title: 'Lý do chỉnh hoặc từ chối', render: (_, zone) => <Input disabled={disabled} maxLength={500} value={draft.zones[zone.sourceProposalId]?.reason} onChange={event => setZone(zone.sourceProposalId, { reason: event.target.value })} /> },
@@ -326,6 +337,7 @@ function ComboReviewSection({ token, review, reload, checkHandoff }: { token: st
         return target ? <Button size="small" onClick={() => locate(target)}>Mở trên bản đồ</Button> : null
       } },
       { title: 'Xử lý và giải trình', render: (_, group) => {
+        if (group.finding && outsideIds.has(group.finding.findingId.toLowerCase())) return <Tag color="error">{outsideComboFindingLabel}</Tag>
         const first = comboBlockerDecision(draft, group.items[0])
         const shared = group.items.every(item => {
           const value = comboBlockerDecision(draft, item)
@@ -366,11 +378,9 @@ function ComboReviewSection({ token, review, reload, checkHandoff }: { token: st
         {batch.findings.length > 0 ? <Form.Item label="Bằng chứng kết luận không ghi nhận nghi bệnh"><Input disabled={disabled} maxLength={500} value={draft.negativeEvidence} onChange={event => setDraft(value => value && ({ ...value, negativeEvidence: event.target.value }))} /></Form.Item> : null}
       </> : null}
       <Form.Item label="Lý do duyệt" required><Input.TextArea disabled={disabled} rows={2} maxLength={500} showCount value={draft.reviewReason} onChange={event => setDraft(value => value && ({ ...value, reviewReason: event.target.value }))} /></Form.Item>
-      {blocking.length ? <Alert className="workflow-notice" showIcon type="warning" title="Cần hoàn tất trước khi gửi"
-        description={<ProblemList problems={blocking.slice(0, 6)} openZone={id => locate({ kind: 'zone', id })} />} /> : null}
-      {advisories.length ? <Alert className="workflow-notice" showIcon type="info" title="Cảnh báo tham khảo, không chặn gửi"
-        description={<ProblemList problems={advisories} openZone={id => locate({ kind: 'zone', id })} />} /> : null}
-      <Space wrap><Button type="primary" disabled={blocking.length > 0 || isStaleReviewError(mutation.error)} loading={mutation.isPending} onClick={() => { if (!mutation.isPending) mutation.mutate() }}>Gửi kết quả duyệt</Button>
+      {problems.length ? <Alert className="workflow-notice" showIcon type="warning" title="Cần hoàn tất trước khi gửi"
+        description={<ProblemList problems={problems.slice(0, 6)} openZone={id => locate({ kind: 'zone', id })} />} /> : null}
+      <Space wrap><Button type="primary" disabled={problems.length > 0 || isStaleReviewError(mutation.error)} loading={mutation.isPending} onClick={() => { if (!mutation.isPending) mutation.mutate() }}>Gửi kết quả duyệt</Button>
         {mutation.isSuccess ? <Tag color="success">Đã lưu lần duyệt {mutation.data.reviewRevisionNumber}</Tag> : null}</Space>
       {zoneBoundaryError ? <ZoneBoundaryError error={zoneBoundaryError} zones={batch.diseaseZones} open={id => locate({ kind: 'zone', id })} />
         : <MutationError error={mutation.error} reload={() => { operation.current = null; mutation.reset(); void reload() }} />}
