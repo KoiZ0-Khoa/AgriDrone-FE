@@ -1,5 +1,5 @@
 import 'leaflet/dist/leaflet.css'
-import { Alert, App, Button, Flex, Slider, Space } from 'antd'
+import { Alert, App, Button, Flex, Popconfirm, Slider, Space } from 'antd'
 import { divIcon, type Marker as LeafletMarker } from 'leaflet'
 import { useState } from 'react'
 import { CircleMarker, ImageOverlay, MapContainer, Marker, Polygon, Polyline, useMapEvents } from 'react-leaflet'
@@ -81,8 +81,10 @@ export function BoundaryTilingPanel({
     {savedDiffers && completed ? <Alert style={{ marginBottom: 12 }} showIcon type="warning" message="Lượt cắt tiles trước dùng vùng khác ranh giới đã duyệt"
       description="Cắt lại tiles theo ranh giới đã duyệt rồi chạy YOLO lại trước khi gửi GPS." /> : null}
     {fixedToApproved ? null : <Space wrap>
-      <Button disabled={!canEdit || points.length === 0} onClick={() => setPoints(previous => previous.slice(0, -1))}>↩ Xóa điểm cuối</Button>
-      <Button disabled={!canEdit || points.length === 0} onClick={() => setPoints([])}>🗑️ Xóa hết</Button>
+      <Button disabled={!canEdit || points.length === 0} onClick={() => setPoints(previous => previous.slice(0, -1))}>Xóa điểm cuối</Button>
+      <Popconfirm title="Xóa hết điểm đã vẽ?" onConfirm={() => setPoints([])} okText="Xóa" cancelText="Hủy" disabled={!canEdit || points.length === 0}>
+        <Button disabled={!canEdit || points.length === 0}>Xóa hết</Button>
+      </Popconfirm>
       <span className="form-hint">{locked ? 'Đã khóa ranh giới.' : editHint}</span>
       {approvedBoundary ? <span className="form-hint">Nét đứt là ranh giới đã duyệt của nông trại.</span> : null}
     </Space>}

@@ -120,12 +120,14 @@ test('V3 result review page renders MAP count and freeze, COMBO decisions, and t
     assert.match(combo, /82%/)
     assert.match(combo, /SPRAY-A/) // chỉ một hướng dẫn: chọn sẵn
     assert.match(combo, /Ngoài ranh giới — Bắt buộc loại khi duyệt/)
+    // Điểm ngoài ranh tự loại ngay trong bản nháp: một ô duy nhất cho cả hai mục chặn của phát hiện, không còn nhóm chờ xử lý.
     assert.match(combo, /Mục cần xử lý \(0\/1 nhóm\)/)
     assert.match(combo, /Ngoài ranh giới · Phát hiện cần xem lại/)
     assert.doesNotMatch(combo, /aria-label="Quyết định phát hiện f1"|aria-label="Xử lý mục chặn /)
     assert.doesNotMatch(combo, /Chọn tất cả|Loại phát hiện đã chọn/)
     assert.equal((combo.match(/Mở trên bản đồ/g) ?? []).length, 3) // phát hiện, vùng và mục chặn
     assert.ok(combo.indexOf('Bản đồ và ảnh minh chứng') < combo.indexOf('Danh sách phát hiện'))
+    assert.doesNotMatch(combo, /Còn mục chặn chưa xử lý/)
     assert.match(combo, /Không ghi nhận nghi bệnh trong phạm vi khảo sát/)
     assert.match(combo, /Bằng chứng kết luận không ghi nhận nghi bệnh/)
     assert.match(combo, /có phát hiện đã bị loại/)

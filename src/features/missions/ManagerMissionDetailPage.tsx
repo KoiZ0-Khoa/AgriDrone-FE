@@ -745,7 +745,7 @@ export function ManagerMissionDetailPage() {
   return <>
     {back}
     <section className="resource-page-heading">
-      <div><span className="page-kicker">NHIỆM VỤ BAY</span><h1>{diseaseCapture ? 'Nhiệm vụ bay bệnh COMBO' : latest?.purpose ? missionPurposeLabel(latest.purpose) : 'Nhiệm vụ bay'}</h1>{droneQuery.data ? <p>{droneQuery.data.name}</p> : null}<CopyReference value={mission.missionCode} label="Sao chép mã nhiệm vụ" /></div>
+      <div><span className="page-kicker">Nhiệm vụ bay</span><h1>{diseaseCapture ? 'Nhiệm vụ bay bệnh COMBO' : latest?.purpose ? missionPurposeLabel(latest.purpose) : 'Nhiệm vụ bay'}</h1>{droneQuery.data ? <p>{droneQuery.data.name}</p> : null}<CopyReference value={mission.missionCode} label="Sao chép mã nhiệm vụ" /></div>
       <Space wrap><Tag color="blue">{missionStatusLabel(status ?? mission.status)}</Tag>
         {canRejectQuality ? <Button danger disabled={captureRefreshing} onClick={openRejectQuality}>Từ chối chất lượng</Button> : null}
         <Button icon={<ReloadOutlined />} onClick={() => {

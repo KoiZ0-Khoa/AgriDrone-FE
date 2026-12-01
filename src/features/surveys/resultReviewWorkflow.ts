@@ -44,6 +44,20 @@ export function parseBlockingReason(value: string): BlockerItem | null {
   return { key: value, sourceType, sourceId, reasonCode }
 }
 export const blockerItems = (batch: ComboPendingBatch) => batch.blockingReasons.map(parseBlockingReason).filter((item): item is BlockerItem => item !== null)
+const isOutsideBoundaryCode = (code: string) => ['OUTSIDE_BOUNDARY', 'OUT_OF_BOUNDARY'].includes(code.toUpperCase())
+// BE không cho Chấp nhận phát hiện ngoài ranh (ComboReview.OutOfBoundaryCannotAccept) nên phát hiện này luôn bị loại.
+export function isComboFindingOutside(batch: ComboPendingBatch, findingId: string) {
+  return batch.boundaryExceptions.some(item => item.sourceReferenceId === findingId && isOutsideBoundaryCode(item.boundaryClassification))
+    || blockerItems(batch).some(item => item.sourceId === findingId && isOutsideBoundaryCode(item.reasonCode))
+}
+// Lý do không viết sẵn trong code: để trống thì lấy lý do của phát hiện, rồi tới "Lý do duyệt" chung người duyệt đã nhập.
+export const comboFallbackReason = (draft: Pick<ComboReviewDraft, 'reviewReason'>, ...reasons: (string | null | undefined)[]) =>
+  reasons.map(reason => reason?.trim() ?? '').find(Boolean) ?? draft.reviewReason.trim()
+// Mục chặn có giá trị tự tính (theo phát hiện bị loại hoặc đã gắn trụ), không lấy từ lựa chọn riêng trong draft.blockers.
+export function isDerivedComboBlocker(draft: ComboReviewDraft, blocker: BlockerItem) {
+  const finding = draft.findings[blocker.sourceId]
+  return finding?.decision === 'Exclude' || (blocker.sourceType === 'FINDING_IDENTITY' && finding?.decision === 'Accept' && !!finding.reviewedPlantProfileId)
+}
 
 export function comboReviewPlantLinks(batch: ComboPendingBatch, plants: MapPlant[], findings?: ComboReviewDraft['findings'], targets: ComboSnapTarget[] = []) {
   const boundaryIds = new Set(batch.boundaryExceptions.map(item => item.sourceReferenceId.toLowerCase()))
@@ -218,11 +232,51 @@ export const comboZoneMemberIssueLabels: Record<ComboZoneMemberIssue, string> = 
   NotAccepted: 'phát hiện chưa được chấp nhận', ClassMismatch: 'khác loại bệnh với vùng', DuplicatePole: 'trùng trụ với thành viên khác', Outside: 'nằm ngoài viền',
 }
 
+// Mục chặn của một phát hiện đi theo quyết định phát hiện: phát hiện bị loại thì mọi mục chặn của nó là "Loại khỏi kết quả"
+// (BE chặn Excluded khi phát hiện vẫn Chấp nhận); đã gắn trụ (SNAP) thì mục chặn trụ là "Đã sửa".
+// Giải trình để trống thì lấy lý do của phát hiện, rồi tới lý do duyệt chung (comboFallbackReason).
 export function comboBlockerDecision(draft: ComboReviewDraft, blocker: BlockerItem): BlockerDraft | undefined {
   const finding = draft.findings[blocker.sourceId]
-  return blocker.sourceType === 'FINDING_IDENTITY' && finding?.decision === 'Accept' && finding.reviewedPlantProfileId
-    ? { resolution: 'Corrected', reason: finding.reason }
-    : draft.blockers[blocker.key]
+  if (finding?.decision === 'Exclude') return { resolution: 'Excluded', reason: comboFallbackReason(draft, finding.reason) }
+  if (blocker.sourceType === 'FINDING_IDENTITY' && finding?.decision === 'Accept' && finding.reviewedPlantProfileId) return { resolution: 'Corrected', reason: finding.reason }
+  const stored = draft.blockers[blocker.key]
+  if (!stored || stored.resolution === 'Unresolved') return stored
+  return { resolution: stored.resolution, reason: comboFallbackReason(draft, stored.reason, finding?.reason) }
+}
+
+// Một ô xử lý cho mỗi phát hiện thay cho từng mục chặn trùng nhau (BOUNDARY_EXCEPTION + FINDING_UNCERTAINTY cùng findingId).
+// "Loại khỏi kết quả" chuyển phát hiện sang Loại; các lựa chọn khác giữ Chấp nhận. Payload vẫn gửi đủ từng mục chặn 1-1.
+export const comboFindingHandlingOptions: ComboBlockerResolutionValue[] = ['AcceptedWithJustification', 'Resolved', 'Unresolved', 'Excluded']
+export type ComboFindingHandling = {
+  resolution: ComboBlockerResolutionValue; reason: string; locked: boolean; snapped: boolean; editable: BlockerItem[]
+}
+export function comboFindingHandling(batch: ComboPendingBatch, draft: ComboReviewDraft, findingId: string, items: BlockerItem[]): ComboFindingHandling {
+  const finding = draft.findings[findingId]
+  const locked = isComboFindingOutside(batch, findingId)
+  if (!finding || finding.decision === 'Exclude') return { resolution: 'Excluded', reason: finding?.reason ?? '', locked, snapped: false, editable: [] }
+  const editable = items.filter(item => !isDerivedComboBlocker(draft, item))
+  const snapped = items.some(item => item.sourceType === 'FINDING_IDENTITY' && comboBlockerDecision(draft, item)?.resolution === 'Corrected')
+  const first = editable[0] ? draft.blockers[editable[0].key] : undefined
+  const resolution = editable.some(item => draft.blockers[item.key]?.resolution === 'Unresolved') ? 'Unresolved' : first?.resolution ?? 'Resolved'
+  return { resolution, reason: first?.reason ?? '', locked, snapped, editable }
+}
+export function setComboFindingHandling(batch: ComboPendingBatch, draft: ComboReviewDraft, findingId: string, items: BlockerItem[],
+  change: { resolution?: ComboBlockerResolutionValue; reason?: string }): ComboReviewDraft {
+  const finding = draft.findings[findingId]
+  if (!finding) return draft
+  const current = comboFindingHandling(batch, draft, findingId, items)
+  const resolution = current.locked ? 'Excluded' : change.resolution ?? current.resolution
+  if (resolution === 'Excluded') {
+    const reason = change.reason ?? (finding.decision === 'Exclude' ? finding.reason : '')
+    return { ...draft, findings: { ...draft.findings, [findingId]: { ...finding, decision: 'Exclude', reviewedPlantProfileId: null, autoSnapped: false, reason } } }
+  }
+  // Từ Loại quay lại Chấp nhận: mở lại các mục chặn của phát hiện để điền theo lựa chọn mới.
+  const accepted = finding.decision === 'Exclude' ? { ...draft, findings: { ...draft.findings, [findingId]: { ...finding, decision: 'Accept' as const, reason: '' } } } : draft
+  const editable = items.filter(item => !isDerivedComboBlocker(accepted, item))
+  const reason = change.reason ?? (current.resolution === 'Excluded' ? '' : current.reason)
+  const blockers = { ...accepted.blockers }
+  for (const item of editable) blockers[item.key] = { resolution, reason }
+  return { ...accepted, blockers }
 }
 
 export type ComboBlockerGroup = { key: string; finding?: ComboPendingFinding; items: BlockerItem[] }
@@ -241,7 +295,7 @@ export function comboBlockerGroups(batch: ComboPendingBatch, blockers: BlockerIt
 }
 
 export function canExcludeComboGroup(draft: ComboReviewDraft, group: ComboBlockerGroup): group is ComboBlockerGroup & { finding: ComboPendingFinding } {
-  return !!group.finding?.evidenceMediaIds.length && group.items.every(item => comboBlockerDecision(draft, item)?.resolution === 'Unresolved')
+  return !!group.finding?.evidenceMediaIds.length && draft.findings[group.finding.findingId]?.decision === 'Accept'
 }
 
 export function canAcceptNearBoundaryGroup(draft: ComboReviewDraft, group: ComboBlockerGroup) {
@@ -287,6 +341,7 @@ export function initialComboReviewDraft(review: ResultReview): ComboReviewDraft 
   for (const finding of batch.findings) {
     const old = previous?.findingDecisions.find(item => item.findingId === finding.findingId)
     findings[finding.findingId] = { decision: old?.decision === 'Exclude' ? 'Exclude' : 'Accept', reason: old?.reason ?? '' }
+    if (isComboFindingOutside(batch, finding.findingId)) continue
     if (old?.reviewedPlantProfileId) findings[finding.findingId].reviewedPlantProfileId = old.reviewedPlantProfileId
     if (!old && (!finding.plantProfileId || !finding.mappingCandidateId || nearBoundaryIds.has(finding.findingId))) {
       Object.assign(findings[finding.findingId], autoSnapFinding(batch, finding, targets))
@@ -305,7 +360,11 @@ export function initialComboReviewDraft(review: ResultReview): ComboReviewDraft 
   for (const blocker of items) {
     const old = previous?.blockerResolutions.find(item => item.sourceType === blocker.sourceType && item.sourceId === blocker.sourceId && item.reasonCode === blocker.reasonCode)
     const snappedIdentity = blocker.sourceType === 'FINDING_IDENTITY' && findings[blocker.sourceId]?.reviewedPlantProfileId
+    const ofFinding = batch.findings.some(finding => finding.findingId === blocker.sourceId)
+    // Mục chặn của phát hiện được điền sẵn "Chấp nhận có giải trình"; mục chặn không gắn với phát hiện nào vẫn để người duyệt chọn.
     blockers[blocker.key] = snappedIdentity ? { resolution: 'Unresolved', reason: '' }
+      : old && old.resolution !== 'Excluded' ? { resolution: old.resolution, reason: old.reason ?? '' }
+      : ofFinding ? { resolution: 'AcceptedWithJustification', reason: '' }
       : { resolution: old?.resolution ?? 'Unresolved', reason: old?.reason ?? '' }
   }
   return enforceOutsideComboExclusions(batch, {
@@ -347,8 +406,10 @@ export function comboReviewProblems(review: ResultReview, draft: ComboReviewDraf
     const item = draft.findings[finding.findingId]
     const key = (kind: string) => `finding:${finding.findingId}:${kind}`
     if (!item) block(key('missing'), `Chưa quyết định phát hiện ${finding.suspectedClassCode}.`)
+    else if (item.decision === 'Accept' && isComboFindingOutside(batch, finding.findingId)) block(key('outside-accept'), `Phát hiện ${comboFindingLabel(finding.suspectedClassCode)} nằm ngoài ranh vườn nên phải loại khỏi kết quả.`)
     else if (outsideIds.has(finding.findingId.toLowerCase()) && !finding.evidenceMediaIds.length) block(key('outside-evidence'), 'Phát hiện ngoài ranh thiếu ảnh minh chứng của chính phát hiện. Tải lại kết quả để kiểm tra.')
-    else if (item.decision === 'Exclude' && !item.reason.trim()) block(key('exclude-reason'), `Nhập lý do loại phát hiện ${finding.suspectedClassCode}.`)
+    // Lý do duyệt chung còn trống thì chỉ báo một lần ở review:reason, không báo lặp cho từng phát hiện.
+    else if (item.decision === 'Exclude' && draft.reviewReason.trim() && !comboFallbackReason(draft, item.reason)) block(key('exclude-reason'), `Nhập lý do loại phát hiện ${finding.suspectedClassCode} hoặc lý do duyệt chung.`)
     else if (tooLong(item.reason)) block(key('reason-too-long'), 'Lý do của mỗi phát hiện tối đa 500 ký tự.')
     else if (item.reviewedPlantProfileId) {
       const savedSnap = review.currentComboReview?.findingDecisions.some(old => old.findingId === finding.findingId &&
@@ -397,7 +458,7 @@ export function comboReviewProblems(review: ResultReview, draft: ComboReviewDraf
     const item = comboBlockerDecision(draft, blocker)
     const key = (kind: string) => `blocker:${blocker.key}:${kind}`
     if (!item) { block(key('missing'), `Chưa xử lý mục chặn ${blocker.reasonCode}.`); continue }
-    if (resolvedStatuses.includes(item.resolution) && !item.reason.trim()) block(key('reason'), `Nhập giải trình cho mục chặn ${blocker.reasonCode}.`)
+    if (resolvedStatuses.includes(item.resolution) && !item.reason.trim() && draft.reviewReason.trim()) block(key('reason'), `Nhập giải trình cho mục chặn ${blocker.reasonCode}.`)
     if (item.resolution === 'Excluded' && draft.findings[blocker.sourceId] && draft.findings[blocker.sourceId].decision !== 'Exclude') block(key('excluded-finding'), `Mục chặn ${blocker.reasonCode} được loại nên phát hiện liên quan cũng phải bị loại.`)
     if (tooLong(item.reason)) block(key('reason-too-long'), 'Giải trình mỗi mục chặn tối đa 500 ký tự.')
   }
@@ -439,7 +500,7 @@ export function comboReviewBody(review: ResultReview, requestedDraft: ComboRevie
     reviewReason: draft.reviewReason.trim(),
     findingDecisions: batch.findings.map(finding => {
       const item = draft.findings[finding.findingId]
-      return { findingId: finding.findingId, decision: item.decision, reason: text(item.reason),
+      return { findingId: finding.findingId, decision: item.decision, reason: text(item.decision === 'Exclude' ? comboFallbackReason(draft, item.reason) : item.reason),
         evidenceMediaIds: item.reviewedPlantProfileId ? finding.evidenceMediaIds
           : item.decision === 'Exclude' ? (outsideFindings.has(finding.findingId.toLowerCase()) || finding.evidenceMediaIds.length ? finding.evidenceMediaIds : allBatchEvidence(batch)) : [],
         ...(item.reviewedPlantProfileId ? { reviewedPlantProfileId: item.reviewedPlantProfileId } : {}),
