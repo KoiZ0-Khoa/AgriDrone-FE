@@ -83,8 +83,11 @@ test('Owner maps keep the plant inspection off the map and highlight only matchi
     const repeatedFinding = { ...finding, findingId: 'finding-3', confidence: 0.91, evidenceMediaIds: ['finding-crop', 'other-crop'] }
     const findings = [finding, repeatedFinding]
     assert.deepEqual(groupPublishedFindings(findings), [{
-      label: 'Thối mềm', count: 2, confidence: 0.91, imageIds: ['finding-crop', 'finding-source', 'other-crop'],
+      label: 'Thối mềm', count: 2, confidence: 0.91, imageIds: ['finding-crop', 'finding-source', 'other-crop'], media: [],
     }])
+    // BE trả kèm loại ảnh: gom theo nhóm bệnh để cửa sổ ảnh đặt tên "Ảnh cắt vùng bệnh", "Ảnh gốc"...
+    const withRoles = [{ ...finding, evidenceMedia: [{ mediaAssetId: 'finding-crop', role: 'crop_image' }, { mediaAssetId: 'finding-source', role: 'source_image' }] }]
+    assert.deepEqual(groupPublishedFindings(withRoles)[0].media.map(item => item.role), ['crop_image', 'source_image'])
     const details = { plants: [{ id: profileId, label: 'P01', suspected: true }], selectedId: profileId,
       findings, onSelect() {}, onViewEvidence() {} }
     const inspection = render(h(OwnerPlantMapLayout, details))

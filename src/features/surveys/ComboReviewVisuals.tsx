@@ -1,5 +1,7 @@
+import { EvidenceGallery } from '../../components/EvidenceGallery'
+import { evidenceMediaLabels, evidenceMediaRoles } from './evidenceMedia'
 import { useQuery } from '@tanstack/react-query'
-import { Alert, Button, Image, Input, Select, Space, Tag } from 'antd'
+import { Alert, Button, Input, Select, Space, Tag } from 'antd'
 import { lazy, Suspense, useState } from 'react'
 import { getMapVersion } from '../baseMaps/api'
 import { useBaseMapOrthophoto } from '../baseMaps/useBaseMapOrthophoto'
@@ -186,7 +188,8 @@ export function ComboReviewVisuals({ token, review, batch, draft, blockers, disa
             : nearest?.distance != null ? <p className="form-hint">Trụ gần GPS nhất trên bản đồ là hàng {nearest.plant.row}, cột {nearest.plant.col}, cách {nearest.distance.toFixed(2)} m.</p> : null}
           {!disabled && selection.kind === 'boundary' && canSnap && review.comboSnapTargets == null
             ? <p className="form-hint">Máy chủ chưa trả danh sách trụ đã xác minh để gắn điểm này.</p> : null}
-          <ComboEvidenceImage key={`${selection.kind}:${selection.id}`} token={token} farmId={review.farmId} missionId={review.missionId} mediaIds={mediaIds} />
+          <ComboEvidenceImage key={`${selection.kind}:${selection.id}`} token={token} farmId={review.farmId} missionId={review.missionId} mediaIds={mediaIds}
+            roles={evidenceMediaRoles(boundary?.evidenceMedia, finding?.evidenceMedia, zone?.evidenceMedia)} />
           {finding ? <div className="combo-review-fields">
             <strong>Quyết định phát hiện</strong>
             {outsideFinding ? <Tag color="error">{outsideComboFindingLabel}</Tag> : <Select aria-label="Quyết định phát hiện đang chọn" disabled={disabled || handling?.locked} value={findingDraft?.decision}
@@ -275,23 +278,11 @@ export function ComboReviewVisuals({ token, review, batch, draft, blockers, disa
   </section>
 }
 
-function ComboEvidenceImage({ token, farmId, missionId, mediaIds }: { token: string; farmId: string; missionId: string; mediaIds: string[] }) {
-  const [selectedMediaId, setSelectedMediaId] = useState<string | null>(null)
-  const mediaId = selectedMediaId ?? mediaIds[0]
-  const [failedUrl, setFailedUrl] = useState<string | null>(null)
-  const imageQuery = useQuery({
-    queryKey: ['combo-review-evidence-image', farmId, missionId, mediaId],
-    queryFn: ({ signal }) => getMissionMediaDownloadUrl(token, farmId, missionId, mediaId!, signal),
-    enabled: Boolean(mediaId && missionId), staleTime: 60_000, gcTime: 60_000, retry: false, refetchOnWindowFocus: false,
-  })
-  const image = previewUrl(imageQuery.data?.downloadUrl ?? null)
+function ComboEvidenceImage({ token, farmId, missionId, mediaIds, roles }: { token: string; farmId: string; missionId: string; mediaIds: string[]; roles: Map<string, string> }) {
+  // Hiện sẵn ảnh đầu để người duyệt quyết định ngay; mũi tên chuyển ảnh, bấm ảnh để phóng to.
   return <div className="combo-review-fields">
-    {mediaIds.length > 1 ? <Select aria-label="Chọn ảnh minh chứng" value={mediaId} onChange={setSelectedMediaId}
-      options={mediaIds.map((id, index) => ({ value: id, label: `Ảnh minh chứng ${index + 1}` }))} /> : null}
-    {!mediaId ? <p className="form-hint">Mục này chưa có ảnh minh chứng.</p>
-      : imageQuery.isPending ? <p className="form-hint" role="status">Đang tải ảnh minh chứng…</p>
-      : imageQuery.isError || !image || failedUrl === image ? <Alert type="warning" showIcon title="Chưa tải được ảnh minh chứng"
-        action={<Button size="small" onClick={() => { setFailedUrl(null); void imageQuery.refetch() }}>Tải lại ảnh</Button>} />
-      : <Image src={image} alt="Ảnh minh chứng của mục đang chọn" width="100%" onError={() => setFailedUrl(image)} />}
+    <EvidenceGallery cacheKey={['combo-review-evidence-image', farmId, missionId]} mediaIds={missionId ? mediaIds : []}
+      labels={evidenceMediaLabels(mediaIds, roles)} alt="Ảnh minh chứng của mục đang chọn"
+      load={async (mediaId, signal) => ({ url: previewUrl((await getMissionMediaDownloadUrl(token, farmId, missionId, mediaId, signal)).downloadUrl) })} />
   </div>
 }

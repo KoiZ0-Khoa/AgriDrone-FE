@@ -1,3 +1,4 @@
+import type { EvidenceMediaRef } from './evidenceMedia'
 // Types của luồng V3 — khớp contract BE (JSON SCREAMING_SNAKE_CASE cho enum).
 
 export type V3OrderStatus =
@@ -149,17 +150,17 @@ export type GeoJsonPolygonV3 = { type: 'Polygon'; coordinates: number[][][] }
 export type ComboPendingFinding = {
   findingId: string; findingVersion: number; plantProfileId: string | null; mappingCandidateId: string | null
   longitude: number; latitude: number; observedAt: string; suspectedClassCode: string; classificationNature: string
-  confidence: number; uncertainty: string; limitations: string[]; evidenceMediaIds: string[]
+  confidence: number; uncertainty: string; limitations: string[]; evidenceMediaIds: string[]; evidenceMedia?: EvidenceMediaRef[] | null
 }
 export type ComboPendingBoundaryException = {
   sourceReferenceId: string; longitude: number; latitude: number; boundaryClassification: string
-  measuredBoundaryDistanceM: number; boundaryThresholdM: number; evidenceMediaIds: string[]
+  measuredBoundaryDistanceM: number; boundaryThresholdM: number; evidenceMediaIds: string[]; evidenceMedia?: EvidenceMediaRef[] | null
 }
 export type ComboPendingGuidanceCandidate = { guidanceId: string; versionNumber: number; code: string; sourceReference: string }
 export type ComboPendingZone = {
   sourceProposalId: string; geometry: GeoJsonPolygonV3; suspectedClassCode: string; membershipVersion: number
   memberships: { findingId: string; plantProfileId: string | null; mappingCandidateId: string | null; confidence: number }[]
-  guidanceCandidates: ComboPendingGuidanceCandidate[]; evidenceMediaIds: string[]
+  guidanceCandidates: ComboPendingGuidanceCandidate[]; evidenceMediaIds: string[]; evidenceMedia?: EvidenceMediaRef[] | null
 }
 export type ComboPendingBatch = {
   batchId: string; jobId: string; sourceRevision: number; canonicalFingerprint: string; producedAt: string; importedAt: string

@@ -1,4 +1,5 @@
 import { ApiError, apiRequest, apiRequestFile } from '../../api/client'
+import type { EvidenceMediaRef } from './evidenceMedia'
 import type { GeoJsonPolygonV3 } from './v3Types'
 
 export type PublishedSurveySummary = {
@@ -12,6 +13,8 @@ export type PublishedSurveyFinding = {
   findingId: string; plantProfileId: string; position: { type: 'Point'; coordinates: number[] }
   observedAt: string; suspectedClassCode: string; confidence: number; uncertainty: string; limitations: string[]
   evidenceMediaIds?: string[]
+  // Cùng thứ tự với evidenceMediaIds, kèm loại ảnh để đặt tên (BE cũ có thể chưa trả).
+  evidenceMedia?: EvidenceMediaRef[] | null
 }
 export type PublishedSurveyResult = {
   summary: PublishedSurveySummary; verifiedPoleCount: number; boundaryGeoJson: string | null; poles: SurveyPole[]

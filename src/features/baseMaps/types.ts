@@ -1,3 +1,4 @@
+import type { EvidenceMediaRef } from '../surveys/evidenceMedia'
 import type { OrthophotoBounds } from '../missions/missionTypes'
 
 export type MapVersion = {
@@ -32,7 +33,7 @@ export type PlantLifecycle = {
 }
 export type PlantLifecycleDiseaseFinding = {
   findingId: string; suspectedClassCode: string; confidence: number; uncertainty?: string | null; limitations: string[]
-  observedAt: string; evidenceMediaIds: string[]; notes?: string | null
+  observedAt: string; evidenceMediaIds: string[]; notes?: string | null; evidenceMedia?: EvidenceMediaRef[] | null
 }
 // NOT_ASSESSED: đợt MAP không tầm soát bệnh, không được hiểu là cây khỏe.
 export type PlantLifecycleAssessment = 'DISEASE_DETECTED' | 'NO_DISEASE_DETECTED' | 'NOT_ASSESSED'

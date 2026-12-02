@@ -1,9 +1,10 @@
 import { useQuery } from '@tanstack/react-query'
-import { Alert, Button, Drawer, Empty, Select, Space, Tag, Timeline } from 'antd'
-import { useEffect, useState } from 'react'
+import { Drawer, Empty, Space, Tag, Timeline } from 'antd'
+import { EvidenceGallery } from '../../components/EvidenceGallery'
 import { readableCode } from '../../components/RecordReference'
 import { getMissionMediaDownloadUrl } from '../missions/missionApi'
 import { getPublishedSurveyImage } from '../surveys/ownerSurveyResultApi'
+import { evidenceMediaLabels, evidenceMediaRoles } from '../surveys/evidenceMedia'
 import { comboFindingLabel } from '../surveys/resultReviewWorkflow'
 import { dateTime } from '../surveys/workflow'
 import { getPlantLifecycle } from './api'
@@ -65,9 +66,8 @@ function DiseaseVersion({ token, farmId, owner, version }: { token: string; farm
 }
 
 function DiseaseFinding({ token, farmId, owner, version, finding }: { token: string; farmId: string; owner: boolean; version: PlantLifecycleDiseaseVersion; finding: PlantLifecycleDiseaseFinding }) {
-  const [showImages, setShowImages] = useState(false)
   // Owner xem ảnh qua kết quả đã phát hành của đơn; Manager qua link tải của chuyến bay chứa ảnh.
-  const canLoad = owner ? !!version.surveyOrderId : !!version.missionId
+  const source = owner ? version.surveyOrderId : version.missionId
   return <div className="combo-review-fields">
     <Space wrap size={4}>
       <Tag color="red">{comboFindingLabel(finding.suspectedClassCode)}</Tag>
@@ -75,36 +75,11 @@ function DiseaseFinding({ token, farmId, owner, version, finding }: { token: str
       <span className="form-hint">{dateTime(finding.observedAt)}</span>
     </Space>
     {finding.notes ? <p>{finding.notes}</p> : null}
-    {finding.evidenceMediaIds.length && canLoad ? (showImages
-      ? <EvidenceImage token={token} farmId={farmId} owner={owner} version={version} mediaIds={finding.evidenceMediaIds} />
-      : <Button size="small" onClick={() => setShowImages(true)}>Xem ảnh minh chứng ({finding.evidenceMediaIds.length})</Button>) : null}
+    {finding.evidenceMediaIds.length && source ? <EvidenceGallery mode="button" mediaIds={finding.evidenceMediaIds}
+      cacheKey={['plant-lifecycle-evidence', owner ? 'owner' : 'manager', source]} alt="Ảnh minh chứng bệnh của trụ"
+      labels={evidenceMediaLabels(finding.evidenceMediaIds, evidenceMediaRoles(finding.evidenceMedia))}
+      load={async (mediaId, signal) => owner
+        ? { blob: await getPublishedSurveyImage(token, source, mediaId, signal) }
+        : { url: previewUrl((await getMissionMediaDownloadUrl(token, farmId, source, mediaId, signal)).downloadUrl) }} /> : null}
   </div>
-}
-
-function EvidenceImage({ token, farmId, owner, version, mediaIds }: { token: string; farmId: string; owner: boolean; version: PlantLifecycleDiseaseVersion; mediaIds: string[] }) {
-  const [mediaId, setMediaId] = useState(mediaIds[0])
-  const [blobUrl, setBlobUrl] = useState<{ mediaId: string; url: string } | null>(null)
-  const [failedUrl, setFailedUrl] = useState<string | null>(null)
-  const image = useQuery({
-    queryKey: ['plant-lifecycle-evidence', owner ? 'owner' : 'manager', owner ? version.surveyOrderId : version.missionId, mediaId],
-    queryFn: async ({ signal }) => owner
-      ? { blob: await getPublishedSurveyImage(token, version.surveyOrderId!, mediaId, signal) }
-      : { url: previewUrl((await getMissionMediaDownloadUrl(token, farmId, version.missionId!, mediaId, signal)).downloadUrl) },
-    staleTime: 60_000, gcTime: 60_000, retry: false, refetchOnWindowFocus: false,
-  })
-  useEffect(() => {
-    if (!image.data || !('blob' in image.data) || !image.data.blob) return
-    const url = URL.createObjectURL(image.data.blob)
-    setBlobUrl({ mediaId, url })
-    return () => URL.revokeObjectURL(url)
-  }, [image.data, mediaId])
-  const src = image.data && 'url' in image.data ? image.data.url : blobUrl?.mediaId === mediaId ? blobUrl.url : null
-  return <>
-    {mediaIds.length > 1 ? <Select aria-label="Chọn ảnh minh chứng" size="small" value={mediaId} onChange={setMediaId} style={{ minWidth: 160 }}
-      options={mediaIds.map((id, index) => ({ value: id, label: `Ảnh minh chứng ${index + 1}` }))} /> : null}
-    {image.isPending ? <p className="form-hint" role="status">Đang tải ảnh minh chứng…</p>
-      : image.isError || !src || failedUrl === src ? <Alert type="warning" showIcon title="Chưa tải được ảnh minh chứng"
-        action={<Button size="small" onClick={() => { setFailedUrl(null); void image.refetch() }}>Tải lại ảnh</Button>} />
-      : <img src={src} alt="Ảnh minh chứng bệnh của trụ" onError={() => setFailedUrl(src)} style={{ display: 'block', maxWidth: '100%', maxHeight: 320, borderRadius: 6 }} />}
-  </>
 }

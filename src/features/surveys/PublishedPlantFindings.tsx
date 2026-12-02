@@ -1,11 +1,12 @@
 import { Button, Modal, Select, Tag } from 'antd'
 import type { ReactNode } from 'react'
+import { evidenceMediaLabels, evidenceMediaRoles, type EvidenceMediaRef } from './evidenceMedia'
 import type { PublishedSurveyFinding, PublishedSurveyResult, PublishedSurveySummary } from './ownerSurveyResultApi'
 import { PublishedSurveyImagePicker } from './PublishedSurveyImagePicker'
 import { comboFindingLabel } from './resultReviewWorkflow'
 import './ownerPlantMap.css'
 
-export type PublishedPlantEvidence = { label: string; imageIds: string[] }
+export type PublishedPlantEvidence = { label: string; imageIds: string[]; media?: EvidenceMediaRef[] }
 const confidencePercent = new Intl.NumberFormat('vi-VN', { style: 'percent', maximumFractionDigits: 1 })
 
 export function publishedFindingsByProfile(result: PublishedSurveyResult | null | undefined) {
@@ -22,14 +23,15 @@ export function publishedFindingsByProfile(result: PublishedSurveyResult | null 
 }
 
 export function groupPublishedFindings(findings: PublishedSurveyFinding[]) {
-  const groups = new Map<string, { label: string; count: number; confidence: number; imageIds: Set<string> }>()
+  const groups = new Map<string, { label: string; count: number; confidence: number; imageIds: Set<string>; media: EvidenceMediaRef[] }>()
   for (const finding of findings) {
     const label = comboFindingLabel(finding.suspectedClassCode.trim())
     const key = label.toUpperCase()
-    const group = groups.get(key) ?? { label, count: 0, confidence: 0, imageIds: new Set<string>() }
+    const group = groups.get(key) ?? { label, count: 0, confidence: 0, imageIds: new Set<string>(), media: [] }
     group.count += 1
     group.confidence = Math.max(group.confidence, finding.confidence)
     for (const imageId of finding.evidenceMediaIds ?? []) group.imageIds.add(imageId)
+    group.media.push(...(finding.evidenceMedia ?? []))
     groups.set(key, group)
   }
   return Array.from(groups.values(), group => ({ ...group, imageIds: [...group.imageIds] }))
@@ -78,6 +80,7 @@ export function PublishedFindingEvidenceDialog({ token, tenantId, summary, evide
   const title = `Ảnh minh chứng · ${evidence.label}`
   return <Modal open title={title} footer={null} width={820} onCancel={close}>
     <PublishedSurveyImagePicker token={token} tenantId={tenantId} summary={summary}
-      imageIds={evidence.imageIds} label={title} initialImageId={evidence.imageIds[0]} />
+      imageIds={evidence.imageIds} label={title} initialImageId={evidence.imageIds[0]}
+      labels={evidenceMediaLabels(evidence.imageIds, evidenceMediaRoles(evidence.media))} />
   </Modal>
 }

@@ -74,7 +74,7 @@ function PublishedResult({ token, tenantId, scopeKey, orderId }: { token: string
           { title: 'Giới hạn', render: (_, finding) => finding.limitations.join(', ') || '—' },
           { title: 'Ảnh minh chứng', render: (_, finding) => {
             const imageIds = finding.evidenceMediaIds ?? []
-            return imageIds.length ? <Button type="link" onClick={() => setEvidence({ label: comboFindingLabel(finding.suspectedClassCode), imageIds })}>Xem ảnh minh chứng</Button> : '—'
+            return imageIds.length ? <Button type="link" onClick={() => setEvidence({ label: comboFindingLabel(finding.suspectedClassCode), imageIds, media: finding.evidenceMedia ?? [] })}>Xem ảnh minh chứng</Button> : '—'
           } },
         ]} />
     </section> : null}
