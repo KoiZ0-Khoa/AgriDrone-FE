@@ -7,9 +7,9 @@ import { ApiError } from '../../api/client'
 import { getAvailableDrones } from '../missions/missionApi'
 import { verifyOrderBoundary } from './orderApi'
 import type { Appointment, AssignedOrder, OrderScope } from './orderTypes'
-import { captureAppointmentBody, captureNoShowBody, captureScheduleWindowForDate, operationsDate, polygonFromPoints, qualityReflightBody, type NoShowValues, type QualityReflightValues } from './orderWorkflow'
-import { createQualityReflight, getV3CaptureDrones, proposeCaptureAppointment, recordCaptureNoShow } from './v3Api'
-import type { CaptureNoShowResult, QualityReflightResult, V3CaptureAttempt } from './v3Types'
+import { captureAppointmentBody, captureScheduleWindowForDate, operationsDate, polygonFromPoints, qualityReflightBody, type QualityReflightValues } from './orderWorkflow'
+import { createQualityReflight, getV3CaptureDrones, proposeCaptureAppointment } from './v3Api'
+import type { QualityReflightResult, V3CaptureAttempt } from './v3Types'
 import { captureAttemptStatusLabels, droneSupportsService, reflightParentAttempt, v3OperationFor, v3ServiceKind, type V3Operation } from './v3Workflow'
 import { workflowError } from './workflow'
 import { intakeCoordinate } from './intakeNumbers'
@@ -30,31 +30,6 @@ export function AppointmentModal({ token, order, scope, close, done }: { token: 
     <Form form={form} layout="vertical" disabled={mutation.isPending || locked} onFinish={values => { if (!mutation.isPending && !locked) mutation.mutate(values) }}>
       <FormSubmit disabled={mutation.isPending || locked} />
       <Form.Item name="date" label="Ngày bay (giờ Việt Nam)" rules={[{ required: true }]}><Input type="date" min={operationsDate()} /></Form.Item>
-    </Form>
-    <MutationError error={mutation.error} />
-  </Modal>
-}
-
-// Giờ địa phương của trình duyệt cho <input type="datetime-local"> (không có múi giờ).
-const localDateTimeValue = (time: number) => { const date = new Date(time); date.setSeconds(0, 0); return new Date(date.getTime() - date.getTimezoneOffset() * 60_000).toISOString().slice(0, 16) }
-export function NoShowModal({ token, order, scope, close, done }: { token: string; order: AssignedOrder; scope: OrderScope; close: () => void; done: (result: CaptureNoShowResult) => Promise<void> }) {
-  const [snapshot] = useState(() => ({ order, scope }))
-  const [form] = Form.useForm<NoShowValues>()
-  const operation = useRef<V3Operation | null>(null)
-  const mutation = useMutation({ retry: false, mutationFn: async (values: NoShowValues) => {
-    const body = captureNoShowBody(snapshot.order, snapshot.scope, values)
-    operation.current = await v3OperationFor(operation.current, body)
-    return recordCaptureNoShow(token, snapshot.scope.surveyOrderId, { ...body, operationId: operation.current.operationId, payloadFingerprint: operation.current.payloadFingerprint })
-  }, onSuccess: done })
-  const locked = cannotRetry(mutation.error)
-  return <Modal open title="Báo khách vắng mặt" okText="Ghi nhận vắng mặt" okButtonProps={{ danger: true, disabled: locked }} cancelText={locked ? 'Đóng và tải lại' : 'Hủy'} confirmLoading={mutation.isPending} onOk={() => form.submit()} onCancel={() => { if (!mutation.isPending) close() }} closable={!mutation.isPending} mask={{ closable: !mutation.isPending }}>
-    <p><strong>{snapshot.order.farmName}</strong> · {snapshot.order.surveyServiceName}</p>
-    <p>Ghi nhận Owner không có mặt theo lịch bay đã xác nhận. Lịch hiện tại chuyển sang "đổi lịch" và đơn quay về bước chốt lịch bay. Nếu còn trong số lần vắng mặt được miễn phí, Manager đề xuất lịch mới ngay; nếu vượt, đơn cần System Admin xem xét.</p>
-    <Form form={form} layout="vertical" disabled={mutation.isPending || locked} initialValues={{ occurredAt: localDateTimeValue(Date.now()) }} onFinish={values => { if (!mutation.isPending && !locked) mutation.mutate(values) }}>
-      <FormSubmit disabled={mutation.isPending || locked} />
-      <Form.Item name="occurredAt" label="Thời điểm ghi nhận vắng mặt" extra="Phải sau giờ bắt đầu lịch hẹn và không ở tương lai." rules={[{ required: true, message: 'Chọn thời điểm.' }]}><Input type="datetime-local" max={localDateTimeValue(Date.now())} /></Form.Item>
-      <Form.Item name="reason" label="Lý do" rules={[{ required: true, whitespace: true, message: 'Nhập lý do.' }, { max: 500 }]}><Input.TextArea rows={3} maxLength={500} showCount /></Form.Item>
-      <Form.Item name="evidenceReference" label="Tham chiếu bằng chứng" extra="Ví dụ: mã cuộc gọi, ảnh chụp hiện trường, tin nhắn." rules={[{ required: true, whitespace: true, message: 'Nhập tham chiếu bằng chứng.' }, { max: 500 }]}><Input maxLength={500} /></Form.Item>
     </Form>
     <MutationError error={mutation.error} />
   </Modal>

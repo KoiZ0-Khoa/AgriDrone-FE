@@ -12,12 +12,12 @@ import { DiseaseCaptureScheduleModal } from './DiseaseCaptureScheduleModal'
 import { ManagerQualityRefundPanel } from './ManagerQualityRefundPanel'
 import { getAssignedOrder, getAssignedOrders, getOrderScope } from './orderApi'
 import type { Appointment, AssignedOrder } from './orderTypes'
-import { appointmentStatusLabels, orderStageNotices, matchingOrderSnapshot, orderStatusLabels, canOpenHealthReview, canProposeCaptureAppointment, canRecordCaptureNoShow, capturePreparationWindow } from './orderWorkflow'
+import { appointmentStatusLabels, orderStageNotices, matchingOrderSnapshot, orderStatusLabels, canOpenHealthReview, canProposeCaptureAppointment, capturePreparationWindow } from './orderWorkflow'
 import { appointmentScheduleLabel, dateTime, workflowError } from './workflow'
-import { AppointmentModal, BoundaryVerificationModal, NoShowModal, QualityReflightModal } from './OrderActionModals'
+import { AppointmentModal, BoundaryVerificationModal, QualityReflightModal } from './OrderActionModals'
 import { PrepareCaptureAttemptModal } from './PrepareCaptureAttemptModal'
 import { CaptureAttemptHistory } from './CaptureAttemptHistory'
-import type { CaptureNoShowResult, PrepareCaptureAttemptResult, QualityReflightResult } from './v3Types'
+import type { PrepareCaptureAttemptResult, QualityReflightResult } from './v3Types'
 import { getCaptureAttempts } from './v3Api'
 import { canCreateQualityReflight, v3ServiceKind } from './v3Workflow'
 import { BoundaryCapturePanel } from './BoundaryCapturePanel'
@@ -54,9 +54,8 @@ export function ManagerOrderDetailPage() {
   const token = session.accessToken
   const { orderId = '' } = useParams()
   const client = useQueryClient()
-  const [action, setAction] = useState<'appointment' | 'no-show' | 'reflight' | 'boundary' | 'corners' | 'prepare-mission' | 'prepare-capture' | 'schedule-disease' | 'reschedule-disease' | null>(null)
+  const [action, setAction] = useState<'appointment' | 'reflight' | 'boundary' | 'corners' | 'prepare-mission' | 'prepare-capture' | 'schedule-disease' | 'reschedule-disease' | null>(null)
   const [appointment, setAppointment] = useState<Appointment | null>(null)
-  const [noShow, setNoShow] = useState<CaptureNoShowResult | null>(null)
   const [prepared, setPrepared] = useState<(PrepareCaptureAttemptResult & { orderId: string }) | null>(null)
   const [diseaseSchedule, setDiseaseSchedule] = useState<(PrepareCaptureAttemptResult & { orderId: string; rescheduled: boolean }) | null>(null)
   const [reflight, setReflight] = useState<(QualityReflightResult & { orderId: string; disease: boolean }) | null>(null)
@@ -91,7 +90,6 @@ export function ManagerOrderDetailPage() {
       attempts.data?.some(item => item.status === 'PROCESSING' && !!item.missionId && item.missionId === map.sourceMissionId))
   const canRescheduleDisease = consistent && comboOrder && diseaseAppointment && scope.orderStatus === 'READY_FOR_CAPTURE' &&
     order.currentAppointmentStatus === 'CONFIRMED' && attempts.isSuccess && !!plannedDisease
-  const canNoShow = diseaseAttempts.length === 0 && canRecordCaptureNoShow(order, scope)
   const canReflight = consistent && v3Order && attempts.isSuccess && canCreateQualityReflight(scope.orderStatus, attempts.data)
   const preparingFirstFlight = consistent && v3Order && scope.orderStatus === 'READY_FOR_CAPTURE' && attempts.isSuccess && attempts.data.length === 0
   const captureWindow = preparingFirstFlight && attempts.data ? capturePreparationWindow(order, scope, attempts.data) : null
@@ -103,13 +101,11 @@ export function ManagerOrderDetailPage() {
       catch { void message.error('Không thể sao chép. Hãy cho phép truy cập bộ nhớ tạm của trình duyệt.') }
     }}>Sao chép liên kết thanh toán</Button><Button icon={<ReloadOutlined />} loading={busy} onClick={() => { setAppointment(null); void refresh() }}>Tải lại</Button></Space></section>
     {!consistent ? <Alert className="workflow-notice" type="warning" showIcon title="Dữ liệu đơn vừa thay đổi. Tải lại trước khi thao tác." /> : null}
-    {consistent && rescheduleRequested ? <Alert className="workflow-notice" type="warning" showIcon title="Cần đề xuất lịch bay mới" description="Owner đã yêu cầu đổi lịch hoặc đã ghi nhận vắng mặt. Đề xuất thời gian mới bằng nút bên dưới; Owner cần xác nhận lại lịch trước khi tiếp tục." /> : null}
-    {noShow?.orderId === orderId ? <Alert className="workflow-notice" showIcon type={noShow.disposition === 'FreeReschedule' ? 'success' : 'warning'} title={`Đã ghi nhận vắng mặt lần ${noShow.occurrenceIndex}`} description={noShow.disposition === 'FreeReschedule' ? 'Trong số lần được đổi lịch miễn phí. Đề xuất lịch bay mới cho Owner.' : 'Đã vượt số lần đổi lịch miễn phí theo chính sách của đơn. System Admin sẽ xem xét trước khi tiếp tục.'} /> : null}
+    {consistent && rescheduleRequested ? <Alert className="workflow-notice" type="warning" showIcon title="Cần đề xuất lịch bay mới" description="Owner đã yêu cầu đổi lịch. Đề xuất thời gian mới bằng nút bên dưới; Owner cần xác nhận lại lịch trước khi tiếp tục." /> : null}
     <section className="resource-panel"><div className="resource-panel-heading"><div><strong>Tiến độ khảo sát</strong><span>{orderStatusLabels[scope.orderStatus] ?? scope.orderStatus}</span></div><Tag>{scope.requiresBaselineMapping ? 'Cần bản đồ nền' : 'Đã có bản đồ nền'}</Tag></div>
       <dl className="detail-list"><div><dt>Nông trại</dt><dd><Link className="workflow-detail-link" to={`/manager/farms/${encodeURIComponent(order.farmId)}`}>{order.farmName}</Link></dd></div><div><dt>{diseaseAppointment ? 'Lịch bay bệnh' : 'Lịch bay'}</dt><dd>{order.currentAppointmentStatus ? appointmentStatusLabels[order.currentAppointmentStatus] ?? order.currentAppointmentStatus : 'Chưa có lịch hiện tại'}{diseaseAppointment && order.currentAppointmentStartAt && order.currentAppointmentEndAt ? <div>{appointmentScheduleLabel(null, null, null, order.currentAppointmentStartAt, order.currentAppointmentEndAt)}</div> : null}</dd></div><div><dt>Ranh giới đã xác minh</dt><dd>{scope.currentApprovedBoundary ? `Phiên bản ${scope.currentApprovedBoundary.versionNumber}` : 'Chưa có'}</dd></div><div><dt>Cập nhật</dt><dd>{dateTime(order.updatedAt)}</dd></div></dl>
-      <Space wrap>{canPropose ? <Button type="primary" disabled={busy} onClick={() => { setNoShow(null); setAction('appointment') }}>{rescheduleRequested ? 'Đề xuất lịch bay mới' : 'Đề xuất lịch bay'}</Button> : null}
+      <Space wrap>{canPropose ? <Button type="primary" disabled={busy} onClick={() => setAction('appointment')}>{rescheduleRequested ? 'Đề xuất lịch bay mới' : 'Đề xuất lịch bay'}</Button> : null}
         {captureWindow && prepared?.orderId !== orderId ? <Button type="primary" disabled={busy || attempts.isFetching} onClick={() => setAction('prepare-capture')}>Chuẩn bị lần bay</Button> : null}
-        {canNoShow ? <Button danger disabled={busy} onClick={() => { setAppointment(null); setAction('no-show') }}>Báo khách vắng mặt</Button> : null}
         {canScheduleDisease ? <Button type="primary" disabled={busy || attempts.isFetching || mappingVersions.isFetching} onClick={() => setAction('schedule-disease')}>Tạo chuyến bay bệnh</Button> : null}
         {canRescheduleDisease ? <Button disabled={busy || attempts.isFetching} onClick={() => setAction('reschedule-disease')}>Đổi lịch bay bệnh</Button> : null}
         {canReflight ? <Button type="primary" disabled={busy || attempts.isFetching} onClick={() => { setReflight(null); setAction('reflight') }}>Bay lại</Button> : null}
@@ -141,7 +137,6 @@ export function ManagerOrderDetailPage() {
     <section className="resource-panel workflow-section"><div className="resource-panel-heading"><div><strong>Phạm vi khu vực</strong><span>Các khu vực được trả về trong phạm vi đơn khảo sát</span></div></div><Table rowKey="zoneId" dataSource={scope.zones} pagination={false} scroll={{ x: 500 }} locale={{ emptyText: 'Chưa có khu vực trong phạm vi đơn.' }} columns={[{ title: 'Mã', dataIndex: 'code' }, { title: 'Khu vực', dataIndex: 'name' }, { title: 'Trạng thái', render: (_, zone) => zone.status === 'ACTIVE' ? 'Đang hoạt động' : zone.status }]} /></section>
     {action === 'appointment' ? <AppointmentModal token={token} order={order} scope={scope} close={() => { setAction(null); void refresh() }} done={async result => { setAppointment(result); setAction(null); await refresh() }} /> : null}
     {action === 'reflight' && attempts.data ? <QualityReflightModal token={token} order={order} scope={scope} attempts={attempts.data} close={() => { setAction(null); void refresh() }} done={async (result, disease) => { setReflight({ ...result, orderId, disease }); setAction(null); await refresh() }} /> : null}
-    {action === 'no-show' ? <NoShowModal token={token} order={order} scope={scope} close={() => { setAction(null); void refresh() }} done={async result => { setNoShow(result); setAction(null); await refresh() }} /> : null}
     {action === 'boundary' ? <BoundaryVerificationModal token={token} scope={scope} close={() => { setAction(null); void refresh() }} done={async () => { setAction(null); await refresh() }} /> : null}
     {action === 'corners' ? <OrthophotoCornersModal token={token} scope={scope} close={() => { setAction(null); void refresh() }} done={async () => { setAction(null); await refresh() }} /> : null}
     {action === 'prepare-capture' ? <PrepareCaptureAttemptModal key={orderId} token={token} order={order} captureWindow={captureWindow} close={() => { setAction(null); void refresh() }} done={async result => { setPrepared({ ...result, orderId }); setAction(null); await refresh() }} /> : null}

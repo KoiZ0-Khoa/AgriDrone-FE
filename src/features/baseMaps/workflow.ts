@@ -8,7 +8,17 @@ export const isReleasedMap = (status: string) => ['PUBLISHED', 'SUPERSEDED'].inc
 export const mapStatusLabel = (status: string) => ({ DRAFT: 'Bản nháp', INTERNALAPPROVED: 'Đã duyệt nội bộ', PUBLISHED: 'Đã phát hành', SUPERSEDED: 'Phiên bản cũ' }[mapState(status)] ?? status)
 const gridMeters = new Intl.NumberFormat('vi-VN', { maximumFractionDigits: 2 })
 export const formatGridMeters = (value: number | null | undefined) => typeof value === 'number' && Number.isFinite(value) ? `${gridMeters.format(value)} m` : '—'
-export const changeLabel = (value: string) => ({ CREATED: 'Thêm trụ', NEWPLANT: 'Thêm trụ', REMOVED: 'Loại bỏ trụ', REMOVEDPLANT: 'Loại bỏ trụ', RELOCATED: 'Dời trụ', MAPPINGDIFFERENCE: 'Điều chỉnh vị trí', REPLACED: 'Thay trụ', INITIALMAPPING: 'Lập bản đồ ban đầu' }[mapState(value)] ?? value)
+export const changeLabel = (value: string) => ({ CREATED: 'Thêm trụ', NEWPLANT: 'Thêm trụ', REMOVED: 'Loại bỏ trụ', REMOVEDPLANT: 'Loại bỏ trụ', RELOCATED: 'Dời trụ', MAPPINGDIFFERENCE: 'Điều chỉnh vị trí', REPLACED: 'Thay trụ', INITIALMAPPING: 'Lập bản đồ ban đầu', MATCHEXISTING: 'Giữ nguyên vị trí' }[mapState(value)] ?? value)
+export const assessmentLabel = (status: string, serviceCode: string) => ({
+  DISEASEDETECTED: 'Có ghi nhận bệnh', NODISEASEDETECTED: 'Không ghi nhận bệnh',
+  NOTASSESSED: mapState(serviceCode) === 'MAP' ? 'Không tầm soát bệnh (Gói MAP)' : 'Không tầm soát bệnh',
+}[mapState(status)] ?? status)
+// Mốc khớp trụ cũ (MATCH_EXISTING) hoặc vị trí không đổi thì không vẽ mũi tên dời vị trí.
+export function lifecycleMoved(event: { changeType: string; oldPosition: { lat: number; lon: number } | null; newPosition: { lat: number; lon: number } | null }) {
+  if (mapState(event.changeType) === 'MATCHEXISTING') return false
+  if (!event.oldPosition && !event.newPosition) return false
+  return !(event.oldPosition && event.newPosition && event.oldPosition.lat === event.newPosition.lat && event.oldPosition.lon === event.newPosition.lon)
+}
 export const lifecycleLabel = (value: string) => ({ ACTIVE: 'Đang sử dụng', REMOVED: 'Đã loại bỏ', REPLACED: 'Đã thay thế', MISSING: 'Chưa tìm thấy' }[mapState(value)] ?? value)
 export const isPaymentLocked = (error: unknown) => error instanceof ApiError && error.status === 409 && !!error.code?.endsWith('.PaymentRequired')
 export function previewUrl(value: string | null): string | null {

@@ -195,3 +195,15 @@ test('map summary rounds grid spacing and labels internally approved maps', () =
   assert.equal(workflow.mapStatusLabel('InternalApproved'), 'Đã duyệt nội bộ')
   assert.equal(workflow.mapStatusLabel('INTERNAL_APPROVED'), 'Đã duyệt nội bộ')
 })
+
+test('plant lifecycle: MATCH_EXISTING keeps position, disease assessment labels never call a MAP round healthy', () => {
+  const point = { lat: 10.1, lon: 106.2 }
+  assert.equal(workflow.changeLabel('MATCH_EXISTING'), 'Giữ nguyên vị trí')
+  assert.equal(workflow.lifecycleMoved({ changeType: 'MATCH_EXISTING', oldPosition: point, newPosition: { lat: 10.2, lon: 106.3 } }), false)
+  assert.equal(workflow.lifecycleMoved({ changeType: 'MAPPING_DIFFERENCE', oldPosition: point, newPosition: { ...point } }), false)
+  assert.equal(workflow.lifecycleMoved({ changeType: 'RELOCATED', oldPosition: point, newPosition: { lat: 10.2, lon: 106.3 } }), true)
+  assert.equal(workflow.lifecycleMoved({ changeType: 'NEW_PLANT', oldPosition: null, newPosition: point }), true)
+  assert.equal(workflow.assessmentLabel('NOT_ASSESSED', 'MAP'), 'Không tầm soát bệnh (Gói MAP)')
+  assert.equal(workflow.assessmentLabel('NO_DISEASE_DETECTED', 'COMBO'), 'Không ghi nhận bệnh')
+  assert.equal(workflow.assessmentLabel('DISEASE_DETECTED', 'COMBO'), 'Có ghi nhận bệnh')
+})

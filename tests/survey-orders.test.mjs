@@ -131,39 +131,6 @@ test('V3 proposal API posts to the capture-appointments route and propagates a c
   assert.equal((await v3Api.proposeCaptureAppointment('manager', 'o/1', body)).appointmentId, 'new')
 })
 
-test('no-show is open only for a confirmed appointment on a ready Order, and sends UTC time with trimmed evidence', () => {
-  const ready = { ...withAppointment('CONFIRMED', 9), status: 'READY_FOR_CAPTURE' }
-  const readyScope = { ...scope, orderStatus: 'READY_FOR_CAPTURE' }
-  assert.equal(workflow.canRecordCaptureNoShow(ready, readyScope), true)
-  for (const [changes, scopeChanges] of [[{ currentAppointmentStatus: 'PROPOSED' }, {}], [{ status: 'AWAITING_DEPOSIT' }, { orderStatus: 'AWAITING_DEPOSIT' }], [{ status: 'CAPTURING' }, { orderStatus: 'CAPTURING' }], [{ currentAppointmentVersion: null }, {}], [{ orderVersion: 50 }, {}]]) {
-    assert.equal(workflow.canRecordCaptureNoShow({ ...ready, ...changes }, { ...readyScope, ...scopeChanges }), false, JSON.stringify(changes))
-  }
-  const now = Date.parse('2026-11-21T03:00:00Z')
-  const body = workflow.captureNoShowBody(ready, readyScope, { occurredAt: '2026-11-20T09:30', reason: '  Gọi 3 lần không nghe  ', evidenceReference: ' CALL-123 ' }, now)
-  assert.equal(body.appointmentId, 'appointment')
-  assert.equal(body.expectedAppointmentVersion, 9)
-  assert.equal(body.expectedOrderVersion, 51)
-  assert.match(body.occurredAt, /Z$/)
-  assert.equal(body.reason, 'Gọi 3 lần không nghe')
-  assert.equal(body.evidenceReference, 'CALL-123')
-  assert.throws(() => workflow.captureNoShowBody(ready, readyScope, { occurredAt: '2099-01-01T00:00', reason: 'r', evidenceReference: 'e' }, now), /tương lai/)
-  for (const values of [{ reason: ' ', evidenceReference: 'e' }, { reason: 'r', evidenceReference: '' }, { reason: 'r'.repeat(501), evidenceReference: 'e' }]) assert.throws(() => workflow.captureNoShowBody(ready, readyScope, { occurredAt: '2026-11-20T09:30', ...values }, now))
-  assert.throws(() => workflow.captureNoShowBody({ ...ready, currentAppointmentStatus: 'PROPOSED' }, readyScope, { occurredAt: '2026-11-20T09:30', reason: 'r', evidenceReference: 'e' }, now))
-})
-
-test('no-show API sends the operation key and fingerprint and reads the coordinator conflict code from the title', async () => {
-  const body = { appointmentId: 'appointment', expectedOrderVersion: 51, expectedAppointmentVersion: 9, occurredAt: '2026-11-20T02:30:00.000Z', reason: 'r', evidenceReference: 'e', operationId: 'op', payloadFingerprint: 'f'.repeat(64) }
-  globalThis.fetch = async (url, options) => {
-    assert.equal(url, 'http://test.local/api/v3/system-manager/survey-orders/o%2F1/capture-appointments/no-show')
-    assert.equal(options.method, 'POST')
-    assert.deepEqual(JSON.parse(options.body), body)
-    return Response.json({ success: true, orderId: 'o/1', appointmentId: 'appointment', noShowId: 'ns', occurrenceIndex: 2, disposition: 'AdminReviewRequired', orderStatus: 'AwaitingAppointment', appointmentStatus: 'RescheduleRequested' }, { status: 201 })
-  }
-  assert.equal((await v3Api.recordCaptureNoShow('manager', 'o/1', body)).disposition, 'AdminReviewRequired')
-  globalThis.fetch = async () => Response.json({ title: 'NO_SHOW_TIME_INVALID', detail: 'No-show evidence can only be recorded in UTC after the appointment starts.', status: 409 }, { status: 409 })
-  await assert.rejects(v3Api.recordCaptureNoShow('manager', 'o/1', body), error => error.code === 'NO_SHOW_TIME_INVALID' && /không hợp lệ/.test(surveyWorkflow.workflowError(error)))
-})
-
 test('boundary coordinate editor keeps longitude-first order, closes the ring and preserves interior rings', () => {
   const points = [{ longitude: 0, latitude: 0 }, { longitude: 1, latitude: 0 }, { longitude: 1, latitude: 1 }]
   const holes = [[[0.2, 0.2], [0.3, 0.2], [0.3, 0.3], [0.2, 0.2]]]

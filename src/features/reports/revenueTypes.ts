@@ -18,6 +18,10 @@ interface RefundBreakdown {
 export interface FinancialReportLine extends RefundBreakdown {
   orderId: string
   orderNumber: string
+  // BE 588901a+: thông tin hiển thị của đơn; BE cũ không có nên để optional.
+  farmName?: string
+  farmCode?: string | null
+  orderCreatedAt?: string | null
   service: RevenueLineService
   publishedServiceValue: number
   serviceRefunds: number
@@ -65,13 +69,3 @@ export interface MonthlyFinancialReport extends RefundBreakdown {
   reconciliationOrders: number
 }
 
-// Thông tin hiển thị của đơn (GET /api/system-admin/survey-orders) để thay mã đơn dạng hex bằng tên nông trại.
-export interface RevenueOrderInfo {
-  surveyOrderId: string
-  orderNumber: string
-  farmName: string
-  farmCode: string
-  status: string
-  createdAt: string
-}
-export type RevenueOrderPage = { items: RevenueOrderInfo[]; totalCount: number }

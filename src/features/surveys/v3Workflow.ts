@@ -170,11 +170,9 @@ export const v3ErrorMessages: Record<string, string> = {
   CAPTURE_INPUT_CONFLICT: 'Không thể duyệt dữ liệu đầu vào do dữ liệu vừa thay đổi. Tải lại và thử lại.',
   INPUT_VERSION_CONFLICT: 'Bộ dữ liệu đầu vào hoặc lần bay đã thay đổi. Tải lại và thử lại.',
   INPUT_APPROVAL_NOT_FOUND: 'Bằng chứng duyệt dữ liệu đầu vào không thuộc đơn này.',
-  // Lịch hẹn, vắng mặt, bay lại
+  // Lịch hẹn, bay lại
   APPOINTMENT_VERSION_CONFLICT: 'Lịch hẹn vừa được cập nhật. Tải lại và thử lại.',
   APPOINTMENT_WINDOW_INVALID: 'Cần chọn khung giờ hẹn hợp lệ trong tương lai.',
-  NO_SHOW_TIME_INVALID: 'Thời điểm báo vắng mặt không hợp lệ so với lịch hẹn.',
-  NO_SHOW_CONFLICT: 'Không thể ghi nhận vắng mặt do dữ liệu vừa thay đổi. Tải lại và thử lại.',
   DEPOSIT_NOT_SATISFIED: 'Khoản cọc ban đầu không còn đủ để bay lại. Kiểm tra thanh toán của đơn.',
   REFLIGHT_VERSION_CONFLICT: 'Lần bay trước hoặc đơn vừa được cập nhật. Tải lại và thử lại.',
   REFLIGHT_CONFLICT: 'Không thể tạo lần bay lại do dữ liệu vừa thay đổi. Tải lại và thử lại.',

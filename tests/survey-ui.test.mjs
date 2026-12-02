@@ -174,7 +174,7 @@ test('survey screens render real BE response shapes for public, Admin, Owner and
     const scope = { surveyOrderId: 'order', orderNumber: 'SO-TEST', tenantId: 'tenant', farmId: 'farm', orderStatus: order.status, orderVersion: 51, requiresBaselineMapping: true, currentApprovedBoundary: null, zones: [], serviceReviewedAt: null }
     const renderOrder = (nextOrder, nextScope, extra = []) => render(ManagerOrderDetailPage, 'SYSTEM_MANAGER', [[['manager-order-context', 'order'], nextOrder], [['manager-order-scope', 'order'], nextScope], ...extra], {}, '/manager/orders/order')
     assert.doesNotMatch(renderOrder(order, scope), />Xác nhận số trụ và giá<\/span>/)
-    // G2 — lịch bay V3 (CAPTURE): Manager đề xuất khi đơn chờ chốt lịch, báo vắng mặt khi đơn sẵn sàng bay.
+    // G2 — lịch bay V3 (CAPTURE): Manager đề xuất khi đơn chờ chốt lịch. Chức năng báo khách vắng mặt đã bỏ (02/12/2026).
     const firstProposal = renderOrder(order, scope)
     assert.match(firstProposal, /<button[^>]*><span>Đề xuất lịch bay<\/span><\/button>/)
     assert.doesNotMatch(firstProposal, />Xác minh ranh giới<|Lên lịch bay bệnh|Chốt lịch bay bệnh|Báo khách vắng mặt/)
@@ -222,7 +222,7 @@ test('survey screens render real BE response shapes for public, Admin, Owner and
     assert.doesNotMatch(hasAttempt, /<span>Chuẩn bị lần bay<\/span>/)
     assert.match(hasAttempt, /Mở nhiệm vụ của lần 1/)
     const readyPage = renderOrder(ready, readyScope)
-    assert.match(readyPage, /<button[^>]*><span>Báo khách vắng mặt<\/span><\/button>/)
+    assert.doesNotMatch(readyPage, /Báo khách vắng mặt/)
     assert.doesNotMatch(readyPage, /Đề xuất lịch bay/)
     const v3Flight = renderOrder({ ...ready, surveyServiceCode: 'MAP' }, readyScope, [[['capture-attempts', 'order'], [
       { captureAttemptId: 'a', attemptIndex: 1, status: 'PLANNED', missionId: 'capture-mission' },

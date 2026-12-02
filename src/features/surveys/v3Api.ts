@@ -1,6 +1,6 @@
 import { ApiError, apiRequest } from '../../api/client'
 import type { Appointment, PaymentSession } from './orderTypes'
-import type { CaptureAppointmentBody, CaptureAppointmentOwnerBody, CaptureNoShowBody, CaptureNoShowResult, CaptureRescheduleBody, V3CaptureAttempt } from './v3Types'
+import type { CaptureAppointmentBody, CaptureAppointmentOwnerBody, CaptureRescheduleBody, V3CaptureAttempt } from './v3Types'
 import type { FreezeCaptureInputBody, FrozenCaptureInput, V3CompleteFlightBody, V3FailFlightBody, V3FlightResult, V3StartFlightBody } from './v3Types'
 import type { ApproveCaptureInputBody, ApproveCaptureInputResult, RecoverCaptureMissionResult, ReopenCaptureInputBody, ReopenCaptureInputResult } from './v3Types'
 import type { MarkCaptureBoundaryBody, MarkCaptureBoundaryResult } from './v3Types'
@@ -98,8 +98,6 @@ export const confirmCaptureAppointment = (token: string, orderId: string, appoin
   apiRequest<Appointment>(`${ownerAppointmentPath(orderId, appointmentId)}/confirm`, { method: 'POST', token, body })
 export const requestCaptureReschedule = (token: string, orderId: string, appointmentId: string, body: CaptureRescheduleBody) =>
   apiRequest<Appointment>(`${ownerAppointmentPath(orderId, appointmentId)}/request-reschedule`, { method: 'POST', token, body })
-export const recordCaptureNoShow = (token: string, orderId: string, body: CaptureNoShowBody) =>
-  apiRequest<CaptureNoShowResult>(`${managerOrderPath(orderId)}/capture-appointments/no-show`, { method: 'POST', token, body })
 
 export async function initiateDepositCheckout(token: string, orderId: string, body: { expectedOrderVersion: number }): Promise<PaymentSession> {
   const payment = await apiRequest<PaymentSession>(`${ownerOrderPath(orderId)}/deposit-checkouts`, { method: 'POST', token, body })

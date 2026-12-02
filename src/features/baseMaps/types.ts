@@ -25,7 +25,21 @@ export type PlantLifecycle = {
   plantId: string; farmId: string; plantCode: string; currentLocation: GeoCoordinate | null
   currentRow: number | null; currentCol: number | null; lifecycleStatus: string
   currentMapVersionId: string | null; mappedAt: string | null; createdAt: string
-  timeline: { eventId: string; changeType: string; source: string; summary: string; oldPosition: GeoCoordinate | null; newPosition: GeoCoordinate | null; oldRow: number | null; newRow: number | null; oldCol: number | null; newCol: number | null; notes: string | null; missionId: string | null; missionCode: string | null; createdBy: string | null; createdAt: string; farmBaseMapVersionId: string | null }[]
+  timeline: { eventId: string; changeType: string; source: string; summary: string; oldPosition: GeoCoordinate | null; newPosition: GeoCoordinate | null; oldRow: number | null; newRow: number | null; oldCol: number | null; newCol: number | null; notes: string | null; missionId: string | null; missionCode: string | null; createdBy: string | null; createdAt: string; farmBaseMapVersionId: string | null
+    // BE 047bd92: phiên bản bản đồ của mốc và mã trụ tại mốc đó (trụ từng bị thay vẫn chung một lịch sử).
+    versionNumber?: number | null; plantId?: string | null; plantCode?: string | null }[]
+  diseaseHistory?: PlantLifecycleDiseaseVersion[] | null
+}
+export type PlantLifecycleDiseaseFinding = {
+  findingId: string; suspectedClassCode: string; confidence: number; uncertainty?: string | null; limitations: string[]
+  observedAt: string; evidenceMediaIds: string[]; notes?: string | null
+}
+// NOT_ASSESSED: đợt MAP không tầm soát bệnh, không được hiểu là cây khỏe.
+export type PlantLifecycleAssessment = 'DISEASE_DETECTED' | 'NO_DISEASE_DETECTED' | 'NOT_ASSESSED'
+export type PlantLifecycleDiseaseVersion = {
+  farmBaseMapVersionId?: string | null; versionNumber?: number | null; surveyOrderId?: string | null
+  missionId?: string | null; missionCode?: string | null; scope: string; serviceCode: string
+  assessmentStatus: PlantLifecycleAssessment | string; recordedAt?: string | null; findings: PlantLifecycleDiseaseFinding[]
 }
 export type MapComparison = {
   farmId: string; fromVersionNumber: number; fromVersionId: string; fromVersionDate: string

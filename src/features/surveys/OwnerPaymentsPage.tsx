@@ -121,7 +121,7 @@ function OwnerOrderDetail({ token, tenantId, orderId }: { token: string; tenantI
           {canRescheduleOwnerAppointment(order) ? <Button disabled={busy || !!action} onClick={() => { setNotice(''); setAction({ kind: 'reschedule', snapshot: order }) }}>Yêu cầu đổi lịch</Button> : null}
         </Space>
         {appointment.status === 'PROPOSED' && Date.parse(appointment.endAt) <= Date.now() ? <p className="form-hint">Lịch hẹn đã hết thời gian xác nhận. Hãy yêu cầu Manager đề xuất lại.</p> : null}
-        {appointment.status === 'RESCHEDULE_REQUESTED' ? <p className="form-hint">Lịch đang chờ đổi (bạn đã yêu cầu đổi lịch hoặc Manager ghi nhận vắng mặt). Chờ Manager đề xuất thời gian mới.</p> : null}
+        {appointment.status === 'RESCHEDULE_REQUESTED' ? <p className="form-hint">Lịch đang chờ đổi (bạn đã yêu cầu đổi lịch). Chờ Manager đề xuất thời gian mới.</p> : null}
       </> : <p>Chờ Manager đề xuất lịch bay. Lịch chỉ chính thức khi bạn xác nhận.</p>}
     </section>
     <div className="workflow-section"><SurveyPaymentPanel order={order} history={history} refreshOrder={refreshOrder} disabled={busy || !!action || !!cancelAction} /></div>

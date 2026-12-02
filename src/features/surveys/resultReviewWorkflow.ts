@@ -21,7 +21,8 @@ export const blockerResolutionLabels: Record<ComboBlockerResolutionValue, string
 export const outcomeLabels: Record<ComboReviewOutcome, string> = { Approved: 'Duyệt kết quả', Rejected: 'Từ chối kết quả' }
 export const comboFindingLabel = (code: string) => ({
   DISEASE_SOFT_ROT: 'Thối mềm', DISEASE_SUN_BURN: 'Cháy nắng', SUNBURN: 'Cháy nắng',
-  DISEASE_BROWN_SPOT: 'Đốm nâu', ANTHRACNOSE: 'Thán thư',
+  DISEASE_BROWN_SPOT: 'Đốm nâu', BROWN_SPOT: 'Đốm nâu', ANTHRACNOSE: 'Thán thư', DISEASE_ANTHRACNOSE: 'Thán thư',
+  SOFT_ROT: 'Thối mềm', WHITE_SPOT: 'Đốm trắng', DISEASE_WHITE_SPOT: 'Đốm trắng',
   HEALTHY_FRUIT_GREEN: 'Trái xanh khỏe', HEALTHY_FRUIT_RED: 'Trái đỏ khỏe', UNHEALTHY_FRUIT: 'Trái có dấu hiệu bất thường',
 }[code.toUpperCase()] ?? code)
 export const comboBlockerLabel = (code: string) => ({

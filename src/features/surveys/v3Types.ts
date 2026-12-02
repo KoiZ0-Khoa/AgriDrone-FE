@@ -22,30 +22,6 @@ export type CaptureAppointmentBody = {
 export type CaptureAppointmentOwnerBody = { expectedOrderVersion: number; expectedAppointmentVersion: number }
 export type CaptureRescheduleBody = CaptureAppointmentOwnerBody & { reason: string }
 
-// RecordV3CaptureNoShowRequest. occurredAt phải là UTC (BE từ chối offset khác 0), trong khoảng từ giờ bắt đầu lịch hẹn tới hiện tại.
-export type CaptureNoShowBody = {
-  appointmentId: string
-  expectedOrderVersion: number
-  expectedAppointmentVersion: number
-  occurredAt: string
-  reason: string
-  evidenceReference: string
-  operationId: string
-  payloadFingerprint: string
-}
-// RecordCaptureNoShowResult — giá trị enum là ToString() của C# (PascalCase), không phải SCREAMING_SNAKE_CASE.
-export type CaptureNoShowDisposition = 'FreeReschedule' | 'AdminReviewRequired'
-export type CaptureNoShowResult = {
-  success: boolean
-  orderId: string
-  appointmentId: string
-  noShowId: string
-  occurrenceIndex: number
-  disposition: CaptureNoShowDisposition | string
-  orderStatus: string
-  appointmentStatus: string
-}
-
 // V3CaptureAttemptHistoryApiResponse — sắp theo transitionSequence tăng dần.
 export type V3CaptureAttemptHistory = {
   transitionSequence: number

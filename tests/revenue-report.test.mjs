@@ -105,8 +105,8 @@ test('Order column hides generated hex ids, trend periods cross years and deltas
   const scale = workflow.niceScale([60500, -5000, 0])
   assert.ok(scale.min <= -5000 && scale.max >= 60500 && (scale.max - scale.min) / scale.step <= 8)
   assert.equal(workflow.niceScale([0, 0]).empty, true)
-  const line = { orderNumber: 'SO-01a2185e7a4e7cde884eb01628e40c54' }
-  assert.equal(workflow.lineMatchesQuery(line, 'Vườn Sầu Riêng Bà Tư', 'sầu riêng'), true)
-  assert.equal(workflow.lineMatchesQuery(line, undefined, 'e40c54'), true)
-  assert.equal(workflow.lineMatchesQuery(line, 'Vườn A', 'vườn b'), false)
+  const orderNumber = 'SO-01a2185e7a4e7cde884eb01628e40c54'
+  assert.equal(workflow.lineMatchesQuery({ orderNumber, farmName: 'Vườn Sầu Riêng Bà Tư' }, 'sầu riêng'), true)
+  assert.equal(workflow.lineMatchesQuery({ orderNumber }, 'e40c54'), true)
+  assert.equal(workflow.lineMatchesQuery({ orderNumber, farmName: 'Vườn A' }, 'vườn b'), false)
 })

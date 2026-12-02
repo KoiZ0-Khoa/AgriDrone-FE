@@ -86,7 +86,7 @@ test('Owner screens render paginated orders, appointment actions, payment eligib
     assert.match(v3Confirmed, /Đã xác nhận/)
     assert.ok(button(v3Confirmed, 'Yêu cầu đổi lịch'))
     assert.equal(button(v3Confirmed, 'Xác nhận lịch'), undefined)
-    // V3: đã yêu cầu đổi lịch / vắng mặt → chờ Manager đề xuất lại, không còn nút.
+    // V3: đã yêu cầu đổi lịch → chờ Manager đề xuất lại, không còn nút.
     const v3Reschedule = render('OWNER', [], { order: { ...v3Proposed, currentAppointment: { ...v3Proposed.currentAppointment, status: 'RESCHEDULE_REQUESTED' } } })
     assert.match(v3Reschedule, /Chờ Manager đề xuất thời gian mới/)
     assert.doesNotMatch(v3Reschedule, /<span>Xác nhận lịch<\/span>|<span>Yêu cầu đổi lịch<\/span>/)

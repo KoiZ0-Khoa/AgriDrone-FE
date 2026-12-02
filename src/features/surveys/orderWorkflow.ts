@@ -1,5 +1,5 @@
 import type { AssignedOrder, OrderScope } from './orderTypes'
-import type { CaptureAppointmentBody, CaptureNoShowBody, QualityReflightBody, V3CaptureAttempt } from './v3Types'
+import type { CaptureAppointmentBody, QualityReflightBody, V3CaptureAttempt } from './v3Types'
 import type { GeoJsonPolygon } from '../farms/types'
 import type { CaptureSample, CaptureSession, OrthophotoBody } from './orderTypes'
 import { canCreateQualityReflight, reflightParentAttempt, v3OrderStageNotices, v3OrderStatusLabels, v3ServiceKind } from './v3Workflow'
@@ -16,7 +16,7 @@ export const serviceIsReviewed = (scope: OrderScope) => typeof scope.serviceRevi
 // After internal publication the Order leaves PENDING_REVIEW; the review page stays reachable read-only.
 export const canOpenHealthReview = (serviceCode: string, scope: OrderScope) => serviceCode === 'PLANT_HEALTH' &&
   (['PENDING_REVIEW', 'COMPLETED'].includes(scope.orderStatus) || (['AWAITING_PRICING', 'AWAITING_PAYMENT'].includes(scope.orderStatus) && serviceIsReviewed(scope)))
-// Lịch hẹn bay V3 (CAPTURE), khớp ProposeSurveyAppointmentCommandHandler + coordinator RecordNoShowAsync của BE.
+// Lịch hẹn bay V3 (CAPTURE), khớp ProposeSurveyAppointmentCommandHandler của BE.
 export function currentAppointment(order: AssignedOrder) {
   return order.currentAppointmentId ? { id: order.currentAppointmentId, version: order.currentAppointmentVersion, status: order.currentAppointmentStatus } : null
 }
@@ -29,11 +29,6 @@ export function canProposeCaptureAppointment(order: AssignedOrder, scope: OrderS
   return current
     ? current.status === 'RESCHEDULE_REQUESTED' && validVersion(current.version)
     : order.currentAppointmentVersion === null && order.currentAppointmentStatus === null
-}
-// Báo khách vắng mặt: đơn đã sẵn sàng bay và lịch đã được Owner xác nhận. BE kiểm thêm giờ vắng mặt nằm sau giờ bắt đầu lịch.
-export function canRecordCaptureNoShow(order: AssignedOrder, scope: OrderScope) {
-  const current = currentAppointment(order)
-  return matchingOrderSnapshot(order, scope) && scope.orderStatus === 'READY_FOR_CAPTURE' && order.currentAppointmentPurpose !== 'DISEASE_CAPTURE' && !!current && current.status === 'CONFIRMED' && validVersion(current.version)
 }
 
 export function capturePreparationWindow(order: AssignedOrder, scope: OrderScope, attempts: readonly V3CaptureAttempt[], now = Date.now()) {
@@ -80,19 +75,6 @@ export function captureAppointmentBody(order: AssignedOrder, scope: OrderScope, 
   if (!captureScheduleWindowForDate(scheduledDate, now)) throw new Error('Chọn ngày bay từ hôm nay trở đi, còn thời gian thực hiện theo giờ Việt Nam.')
   const current = currentAppointment(order)
   return { scheduledDate, expectedOrderVersion: scope.orderVersion, expectedCurrentAppointmentId: current?.id ?? null, expectedCurrentAppointmentVersion: current?.version ?? null }
-}
-
-export type NoShowValues = { occurredAt: string; reason: string; evidenceReference: string }
-// Thân yêu cầu báo vắng mặt, chưa có khóa thao tác (thêm bằng v3OperationFor lúc gửi).
-export function captureNoShowBody(order: AssignedOrder, scope: OrderScope, values: NoShowValues, now = Date.now()): Omit<CaptureNoShowBody, 'operationId' | 'payloadFingerprint'> {
-  if (!canRecordCaptureNoShow(order, scope)) throw new Error('Chỉ báo vắng mặt khi đơn sẵn sàng bay và lịch đã được Owner xác nhận. Tải lại để kiểm tra.')
-  const occurredAt = Date.parse(values.occurredAt)
-  if (!Number.isFinite(occurredAt) || occurredAt > now) throw new Error('Chọn thời điểm vắng mặt hợp lệ, không ở tương lai.')
-  const reason = values.reason.trim(), evidenceReference = values.evidenceReference.trim()
-  if (!reason || reason.length > 500) throw new Error('Nhập lý do từ 1 đến 500 ký tự.')
-  if (!evidenceReference || evidenceReference.length > 500) throw new Error('Nhập tham chiếu bằng chứng từ 1 đến 500 ký tự.')
-  const current = currentAppointment(order)!
-  return { appointmentId: current.id, expectedOrderVersion: scope.orderVersion, expectedAppointmentVersion: current.version!, occurredAt: new Date(occurredAt).toISOString(), reason, evidenceReference }
 }
 
 // G6 — bay lại. Thân yêu cầu chưa có khóa thao tác (thêm bằng v3OperationFor lúc gửi). Phiên bản đơn và lần bay cha lấy

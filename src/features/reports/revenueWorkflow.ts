@@ -145,7 +145,7 @@ export function niceScale(values: number[], ticks = 4) {
   return { min: Math.floor(min / step) * step, max: Math.ceil(max / step) * step, step, empty: false }
 }
 
-export const lineMatchesQuery = (line: FinancialReportLine, farmName: string | undefined, search: string) => {
+export const lineMatchesQuery = (line: Pick<FinancialReportLine, 'orderNumber' | 'farmName'>, search: string) => {
   const query = search.trim().toLowerCase()
-  return !query || line.orderNumber.toLowerCase().includes(query) || (farmName?.toLowerCase().includes(query) ?? false)
+  return !query || line.orderNumber.toLowerCase().includes(query) || (line.farmName?.toLowerCase().includes(query) ?? false)
 }

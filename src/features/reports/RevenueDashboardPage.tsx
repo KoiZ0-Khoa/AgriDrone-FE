@@ -9,12 +9,12 @@ import type { ReactNode } from 'react'
 import { useSearchParams } from 'react-router-dom'
 import { ApiError } from '../../api/client'
 import { CommonState } from '../../components/CommonState'
+import { readableCode } from '../../components/RecordReference'
 import { useAuth } from '../auth/AuthContext'
-import { orderStatusLabels } from '../surveys/orderWorkflow'
 import * as api from './revenueApi'
 import { RevenueTrendChart } from './RevenueTrendChart'
 import type { TrendPoint } from './RevenueTrendChart'
-import type { FinancialReportLine, MonthlyFinancialReport, RevenueFilters, RevenueOrderInfo, RevenueServiceFilter } from './revenueTypes'
+import type { FinancialReportLine, MonthlyFinancialReport, RevenueFilters, RevenueServiceFilter } from './revenueTypes'
 import {
   REVENUE_MIN_YEAR, currentVnPeriod, incompleteReasons, isFuturePeriod, isUnauthorized, lineMatchesQuery, lineNetRevenue, percentChange, periodBeforeHistory,
   periodInProgress, parseRevenueFilters, recentPeriods, reportNetRevenue, revenueCount, revenueError, revenueMoney, revenueSearchParams, shiftPeriod, shortOrderRef,
@@ -61,13 +61,6 @@ export function RevenueDashboardPage() {
       return { queryKey: reportKey(filters), queryFn: ({ signal }: { signal: AbortSignal }) => api.getRevenueReport(token, filters, signal), retry: noRetry, staleTime: HISTORY_STALE_MS }
     }),
   })
-  const orders = useQuery({
-    queryKey: ['revenue-order-directory', session!.email],
-    queryFn: ({ signal }) => api.getRevenueOrderDirectory(token, signal),
-    staleTime: HISTORY_STALE_MS, retry: false,
-  })
-  const orderInfo = useMemo(() => new Map((orders.data ?? []).map(order => [order.surveyOrderId, order])), [orders.data])
-
   const exportLock = useRef(false)
   const exporting = useMutation({
     onSettled: () => { exportLock.current = false },
@@ -129,8 +122,7 @@ export function RevenueDashboardPage() {
           title={`Không tải lại được báo cáo. Đang hiển thị số liệu lập lúc ${vnDateTime(report.data.generatedAt)}.`}
           description={revenueError(report.error)}
           action={isUnauthorized(report.error) ? <Button size="small" onClick={logout}>Đăng nhập lại</Button> : <Button size="small" onClick={() => { void report.refetch() }}>Thử lại</Button>} /> : null}
-        <ReportBody report={report.data} previous={previous} trend={trend} trendLoading={history.some(item => item.isPending)}
-          orderInfo={orderInfo} ordersUnavailable={orders.isError} />
+        <ReportBody report={report.data} previous={previous} trend={trend} trendLoading={history.some(item => item.isPending)} />
       </>
         : <section className="rv-card"><ReportError error={report.error} retry={() => { void report.refetch() }} relogin={logout} /></section>}
   </div>
@@ -203,9 +195,8 @@ function Kpi({ label, value, hint, footer, count = false, tone }: { label: strin
   </section>
 }
 
-function ReportBody({ report, previous, trend, trendLoading, orderInfo, ordersUnavailable }: {
+function ReportBody({ report, previous, trend, trendLoading }: {
   report: MonthlyFinancialReport; previous: MonthlyFinancialReport | undefined; trend: TrendPoint[]; trendLoading: boolean
-  orderInfo: Map<string, RevenueOrderInfo>; ordersUnavailable: boolean
 }) {
   const reasons = incompleteReasons(report).filter(reason => !reason.startsWith('Tháng chưa kết thúc'))
   const previousLabel = `T${shiftPeriod(report, -1).month}`
@@ -276,7 +267,7 @@ function ReportBody({ report, previous, trend, trendLoading, orderInfo, ordersUn
       </section>
     </div>
 
-    <OrderLines report={report} orderInfo={orderInfo} ordersUnavailable={ordersUnavailable} />
+    <OrderLines report={report} />
     <TechnicalInfo report={report} />
   </>
 }
@@ -317,12 +308,12 @@ const viewMatches: Record<LineView, (line: FinancialReportLine) => boolean> = {
   unpriced: line => line.unpriced,
 }
 
-function OrderLines({ report, orderInfo, ordersUnavailable }: { report: MonthlyFinancialReport; orderInfo: Map<string, RevenueOrderInfo>; ordersUnavailable: boolean }) {
+function OrderLines({ report }: { report: MonthlyFinancialReport }) {
   const [search, setSearch] = useState('')
   const [view, setView] = useState<LineView>('all')
   const lines = report.lines
   const count = (key: LineView) => lines.filter(viewMatches[key]).length
-  const visible = lines.filter(line => viewMatches[view](line) && lineMatchesQuery(line, orderInfo.get(line.orderId)?.farmName, search))
+  const visible = lines.filter(line => viewMatches[view](line) && lineMatchesQuery(line, search))
   const views = ([['all', 'Tất cả'], ['reconcile', 'Cần đối soát'], ['outstanding', 'Còn dư nợ'], ['unpriced', 'Chưa chốt giá']] as const)
     .filter(([key]) => key === 'all' || count(key) > 0)
     .map(([key, label]) => ({ value: key, label: <span className="rv-view">{label}<b>{revenueCount(count(key))}</b></span> }))
@@ -332,8 +323,8 @@ function OrderLines({ report, orderInfo, ordersUnavailable }: { report: MonthlyF
   })
   const columns: ColumnsType<FinancialReportLine> = [
     { title: 'Đơn hàng', key: 'order', fixed: 'left', width: 240,
-      sorter: (a, b) => (orderInfo.get(a.orderId)?.farmName ?? a.orderNumber).localeCompare(orderInfo.get(b.orderId)?.farmName ?? b.orderNumber, 'vi'),
-      render: (_, line) => <OrderCell line={line} info={orderInfo.get(line.orderId)} /> },
+      sorter: (a, b) => orderTitle(a).localeCompare(orderTitle(b), 'vi'),
+      render: (_, line) => <OrderCell line={line} /> },
     { title: 'Dịch vụ', key: 'service', width: 110, filters: (['MAP', 'COMBO', 'UNKNOWN'] as const).map(value => ({ value, text: serviceShort[value] })),
       onFilter: (value, line) => line.service === value,
       render: (_, line) => <span className={`rv-service is-${line.service.toLowerCase()}`}>{serviceShort[line.service] ?? line.service}</span> },
@@ -350,8 +341,7 @@ function OrderLines({ report, orderInfo, ordersUnavailable }: { report: MonthlyF
   ]
 
   return <section className="rv-card rv-lines" aria-label="Chi tiết theo đơn">
-    <CardHead title="Chi tiết theo đơn" subtitle="Gồm cả đơn cũ không phát sinh trong tháng nhưng còn số dư hoặc cần đối soát. Bấm vào dòng để xem đủ các khoản."
-      extra={ordersUnavailable ? <Tooltip title="Không tải được danh sách đơn nên chưa hiển thị tên nông trại."><Tag icon={<InfoCircleOutlined />}>Thiếu tên nông trại</Tag></Tooltip> : null} />
+    <CardHead title="Chi tiết theo đơn" subtitle="Gồm cả đơn cũ không phát sinh trong tháng nhưng còn số dư hoặc cần đối soát. Bấm vào dòng để xem đủ các khoản." />
     <div className="rv-lines-toolbar">
       <Segmented<LineView> value={view} onChange={setView} options={views} />
       <Input allowClear prefix={<SearchOutlined />} placeholder="Tìm nông trại hoặc mã đơn" aria-label="Tìm nông trại hoặc mã đơn"
@@ -365,11 +355,14 @@ function OrderLines({ report, orderInfo, ordersUnavailable }: { report: MonthlyF
   </section>
 }
 
-function OrderCell({ line, info }: { line: FinancialReportLine; info: RevenueOrderInfo | undefined }) {
+// BE cũ chưa trả farmName (hoặc nông trại đã bị xóa): rơi về mã đơn rút gọn.
+const orderTitle = (line: FinancialReportLine) => line.farmName?.trim() || `Đơn ${shortOrderRef(line.orderNumber)}`
+
+function OrderCell({ line }: { line: FinancialReportLine }) {
   const ref = shortOrderRef(line.orderNumber)
-  const meta = [info ? `Tạo ${vnDate(info.createdAt)}` : null, info ? orderStatusLabels[info.status] ?? info.status : null].filter(Boolean).join(' · ')
+  const meta = [readableCode(line.farmCode), line.orderCreatedAt ? `Tạo ${vnDate(line.orderCreatedAt)}` : null].filter(Boolean).join(' · ')
   return <div className="rv-order">
-    <strong>{info?.farmName ?? `Đơn ${ref}`}</strong>
+    <strong>{orderTitle(line)}</strong>
     <span>
       <Tooltip title={`Mã đơn đầy đủ: ${line.orderNumber}`}>
         <Typography.Text className="rv-ref" copyable={{ text: line.orderNumber, tooltips: ['Sao chép mã đơn', 'Đã sao chép'] }} onClick={event => event.stopPropagation()}>{ref}</Typography.Text>

@@ -354,8 +354,8 @@ test('zone options and the POST guard reject outside outlines and allow an adjus
   assert.deepEqual(outside.map(item => item.key), ['zone:zone-a:outside-boundary', 'zone:zone-b:outside-boundary'])
   assert.deepEqual(outside.map(item => item.sourceProposalId), ['zone-a', 'zone-b'])
   assert.ok(outside.every(item => item.severity === 'blocking'))
-  assert.match(outside[0].message, /1\. SOFT_ROT/)
-  assert.match(outside[1].message, /2\. SOFT_ROT/)
+  assert.match(outside[0].message, /1\. Thối mềm/)
+  assert.match(outside[1].message, /2\. Thối mềm/)
   assert.equal(new Set(problems.map(item => item.key)).size, problems.length, 'mọi key đều riêng')
   const [zoneA] = review.comboPendingBatch.diseaseZones
   assert.deepEqual(flow.comboZoneDecisionOptions(zoneA, draft, boundary).map(item => item.value), ['Adjust', 'Reject'])
@@ -366,7 +366,7 @@ test('zone options and the POST guard reject outside outlines and allow an adjus
   const after = flow.comboReviewProblems(review, rejected, boundary)
   assert.deepEqual(after.filter(item => item.key.endsWith(':outside-boundary')).map(item => item.sourceProposalId), ['zone-b'])
   assert.deepEqual(after.map(item => item.key), ['zone:zone-a:reject-reason', 'zone:zone-b:outside-boundary'])
-  assert.throws(() => flow.comboReviewBody(review, rejected), /từ chối vùng 1\. SOFT_ROT/)
+  assert.throws(() => flow.comboReviewBody(review, rejected), /từ chối vùng 1\. Thối mềm/)
 
   const fixed = { ...draft, zones: {
     'zone-a': { ...draft.zones['zone-a'], decision: 'Adjust', geometry: square(106.1, 10.4, 0.00005), reason: 'Thu gọn theo ranh' },
