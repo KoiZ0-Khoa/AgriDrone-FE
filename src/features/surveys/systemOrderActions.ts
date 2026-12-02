@@ -11,7 +11,7 @@ const cancellationStatuses = new Set([
 ])
 
 export const canCancelSystemOrder = (order: SystemOrder) =>
-  v3ServiceKind(order.surveyServiceCode) !== null && cancellationStatuses.has(order.status)
+  v3ServiceKind(order.serviceCode) !== null && cancellationStatuses.has(order.status)
   && Number.isInteger(order.orderVersion) && order.orderVersion > 0 && order.orderVersion <= 4_294_967_295
 
 export function systemOrderCancellationAction(token: string, requesterId: string, order: SystemOrder): Action {

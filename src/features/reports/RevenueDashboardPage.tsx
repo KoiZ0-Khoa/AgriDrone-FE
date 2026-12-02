@@ -6,11 +6,12 @@ import { Alert, App, Button, Input, Popover, Segmented, Skeleton, Table, Tag, To
 import type { TableColumnsType as ColumnsType } from 'antd'
 import { useMemo, useRef, useState } from 'react'
 import type { ReactNode } from 'react'
-import { useSearchParams } from 'react-router-dom'
+import { Link, useSearchParams } from 'react-router-dom'
 import { ApiError } from '../../api/client'
 import { CommonState } from '../../components/CommonState'
 import { readableCode } from '../../components/RecordReference'
 import { useAuth } from '../auth/AuthContext'
+import { orderPricingLines, orderPricingText } from '../surveys/orderPricing'
 import * as api from './revenueApi'
 import { RevenueTrendChart } from './RevenueTrendChart'
 import type { TrendPoint } from './RevenueTrendChart'
@@ -325,9 +326,9 @@ function OrderLines({ report }: { report: MonthlyFinancialReport }) {
     { title: 'Đơn hàng', key: 'order', fixed: 'left', width: 240,
       sorter: (a, b) => orderTitle(a).localeCompare(orderTitle(b), 'vi'),
       render: (_, line) => <OrderCell line={line} /> },
-    { title: 'Dịch vụ', key: 'service', width: 110, filters: (['MAP', 'COMBO', 'UNKNOWN'] as const).map(value => ({ value, text: serviceShort[value] })),
+    { title: 'Gói & đơn giá', key: 'service', width: 210, filters: (['MAP', 'COMBO', 'UNKNOWN'] as const).map(value => ({ value, text: serviceShort[value] })),
       onFilter: (value, line) => line.service === value,
-      render: (_, line) => <span className={`rv-service is-${line.service.toLowerCase()}`}>{serviceShort[line.service] ?? line.service}</span> },
+      render: (_, line) => <PricingCell line={line} /> },
     money('Doanh thu thuần', lineNetRevenue, 130),
     money('Thực thu', line => line.cashReceipts, 110),
     money('Đã hoàn', line => line.cashRefunds, 110),
@@ -347,7 +348,7 @@ function OrderLines({ report }: { report: MonthlyFinancialReport }) {
       <Input allowClear prefix={<SearchOutlined />} placeholder="Tìm nông trại hoặc mã đơn" aria-label="Tìm nông trại hoặc mã đơn"
         value={search} onChange={event => setSearch(event.target.value)} className="rv-search" />
     </div>
-    <Table<FinancialReportLine> rowKey="orderId" dataSource={visible} columns={columns} size="middle" scroll={{ x: 990 }}
+    <Table<FinancialReportLine> rowKey="orderId" dataSource={visible} columns={columns} size="middle" scroll={{ x: 1090 }}
       rowClassName={line => line.needsReconciliation ? 'rv-row-reconcile' : ''}
       expandable={{ expandedRowRender: line => <LineDetail line={line} />, expandRowByClick: true }}
       pagination={{ pageSize: 10, showSizeChanger: true, pageSizeOptions: [10, 20, 50], hideOnSinglePage: true, showTotal: total => `${revenueCount(total)} đơn` }}
@@ -358,11 +359,25 @@ function OrderLines({ report }: { report: MonthlyFinancialReport }) {
 // BE cũ chưa trả farmName (hoặc nông trại đã bị xóa): rơi về mã đơn rút gọn.
 const orderTitle = (line: FinancialReportLine) => line.farmName?.trim() || `Đơn ${shortOrderRef(line.orderNumber)}`
 
+const pricingLines = (line: FinancialReportLine) => orderPricingLines({ ...line, serviceCode: line.service })
+
+function PricingCell({ line }: { line: FinancialReportLine }) {
+  const lines = pricingLines(line)
+  return <div className="rv-pricing">
+    <span className={`rv-service is-${line.service.toLowerCase()}`}>{serviceShort[line.service] ?? line.service}</span>
+    {lines.map(item => <small key={item.label}>{lines.length > 1 ? `${item.label}: ` : ''}{orderPricingText(item)}</small>)}
+    {!lines.length ? <small className="rv-muted">{line.isLegacy ? 'Đơn cũ, không có đơn giá V3' : 'Chưa có đơn giá chốt'}</small> : null}
+  </div>
+}
+
+// Chỉ đơn V3 có trang quản lý đơn; đơn LEGACY không có link (BE caf5003 không trả đơn LEGACY ở /v3/system-admin/survey-orders).
 function OrderCell({ line }: { line: FinancialReportLine }) {
   const ref = shortOrderRef(line.orderNumber)
   const meta = [readableCode(line.farmCode), line.orderCreatedAt ? `Tạo ${vnDate(line.orderCreatedAt)}` : null].filter(Boolean).join(' · ')
   return <div className="rv-order">
-    <strong>{orderTitle(line)}</strong>
+    <strong>{line.isLegacy
+      ? <>{orderTitle(line)} <Tag className="rv-legacy">Legacy</Tag></>
+      : <Link to={`/system/survey-orders?orderId=${encodeURIComponent(line.orderId)}`} onClick={event => event.stopPropagation()} title="Mở đơn trong Quản lý đơn khảo sát">{orderTitle(line)}</Link>}</strong>
     <span>
       <Tooltip title={`Mã đơn đầy đủ: ${line.orderNumber}`}>
         <Typography.Text className="rv-ref" copyable={{ text: line.orderNumber, tooltips: ['Sao chép mã đơn', 'Đã sao chép'] }} onClick={event => event.stopPropagation()}>{ref}</Typography.Text>
@@ -378,7 +393,13 @@ function LineDetail({ line }: { line: FinancialReportLine }) {
     { title: 'Dòng tiền', rows: [['Tiền thực thu', line.cashReceipts], ['Tiền đã hoàn', line.cashRefunds], ['Đảo giao dịch', line.fundingReversals], ['Thanh toán đang chờ', line.pendingPayments]] },
     { title: 'Số dư', rows: [['Dư nợ', line.outstandingBalance], ['Cọc đang giữ', line.depositsHeld], ['Tiền thừa cần hoàn', line.refundableExcess], ['Nghĩa vụ hoàn', line.refundPayable]] },
   ]
+  const pricing = pricingLines(line)
   return <div className="rv-detail">
+    {line.serviceName || pricing.length ? <dl>
+      <dt className="rv-detail-title">Gói & đơn giá</dt>
+      {line.serviceName ? <div><dt>Gói dịch vụ</dt><dd>{line.serviceName}</dd></div> : null}
+      {pricing.map(item => <div key={item.label}><dt>{item.label}: {orderPricingText(item)}</dt><dd>{item.subtotal == null ? '—' : <Money value={item.subtotal} />}</dd></div>)}
+    </dl> : null}
     {groups.map(group => <dl key={group.title}>
       <dt className="rv-detail-title">{group.title}</dt>
       {group.rows.filter(([, value]) => value != null).map(([label, value]) => <div key={label}><dt>{label}</dt><dd><Money value={value!} muteZero /></dd></div>)}

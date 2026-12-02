@@ -12,10 +12,10 @@ const workflow = await import(dataUrl(compile('../src/features/surveys/paymentWo
 const originalFetch = globalThis.fetch
 afterEach(() => { globalThis.fetch = originalFetch })
 
-test('Owner history uses the existing authorized read endpoint and cancellation; mismatched orders are rejected', async () => {
+test('Owner history uses the V3 authorized read endpoint and cancellation; mismatched orders are rejected', async () => {
   const abort = new AbortController()
   globalThis.fetch = async (url, options) => {
-    assert.equal(url, 'http://test.local/api/tenant-owner/survey-orders/order%2F1/payments')
+    assert.equal(url, 'http://test.local/api/v3/tenant-owner/survey-orders/order%2F1/payments')
     assert.equal(options.headers.Authorization, 'Bearer owner')
     assert.equal(options.signal, abort.signal)
     assert.equal(options.body, undefined)

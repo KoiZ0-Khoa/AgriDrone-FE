@@ -180,7 +180,7 @@ test('Intake offers MAP and COMBO only for a bookable V3 catalogue and never fal
   const service = { description: 'Mapping', pricePerPole: 1000, currency: 'VND', preliminaryLimitations: [] }
   const services = [
     { ...service, surveyServiceId: 'v3-map', code: 'MAP' },
-    { ...service, surveyServiceId: 'v3-combo', code: 'COMBO' },
+    { ...service, surveyServiceId: 'v3-combo', code: 'COMBO', pricePerPole: 5000, mappingPricePerPole: 3000, plantHealthPricePerPole: 2000 },
     { ...service, surveyServiceId: 'other', code: 'OTHER' },
   ]
   let status = 200
@@ -196,6 +196,8 @@ test('Intake offers MAP and COMBO only for a bookable V3 catalogue and never fal
   assert.equal(v3.version, undefined)
   assert.deepEqual(v3.sharedDeposit, sharedDeposit)
   assert.deepEqual(v3.services.map(service => service.surveyServiceId), ['v3-map', 'v3-combo'])
+  // BE caf5003: đơn giá COMBO tách bản đồ + sàng lọc bệnh được giữ lại để trang đăng ký hiển thị.
+  assert.deepEqual([v3.services[1].mappingPricePerPole, v3.services[1].plantHealthPricePerPole], [3000, 2000])
   assert.deepEqual(calls, ['/api/v3/catalog/survey-services'])
 
   // Danh mục V3 đóng đăng ký: không có dịch vụ nào, không gọi danh mục cũ.

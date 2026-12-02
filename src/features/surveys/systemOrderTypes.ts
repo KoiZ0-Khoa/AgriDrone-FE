@@ -1,5 +1,4 @@
-import type { AssignedOrder } from './orderTypes'
-
+import type { OwnerAppointment, OwnerSurveyFlight } from './ownerOrderTypes'
 export type AdminCancellationKind = 'OPERATIONAL_POSTPONEMENT' | 'SERVICE_FAILURE'
 export type AdminCancellationBody = {
   requesterId: string
@@ -12,5 +11,36 @@ export type AdminCancellationBody = {
   payloadFingerprint: string
 }
 
-export type SystemOrder = AssignedOrder
-export type SystemOrderFilters = { status?: string; tenantId?: string; farmId?: string }
+// GET /api/v3/system-admin/survey-orders (BE caf5003): chỉ trả đơn V3, không có đơn LEGACY.
+export type SystemOrder = {
+  surveyOrderId: string; orderNumber: string
+  tenantId: string; tenantName: string
+  farmId: string; farmName: string; farmCode: string | null
+  serviceCode: string; serviceName: string
+  requestKind: 'FIRST' | 'FOLLOW_UP' | null
+  status: string; orderVersion: number
+  flightCount: number; completedFlightCount: number
+  pricePerPole: number | null
+  mappingPricePerPole: number | null // null với MAP
+  plantHealthPricePerPole: number | null // null với MAP
+  mappingPoleCount: number | null
+  plantHealthPoleCount: number | null // null với MAP
+  mappingSubtotal: number | null
+  plantHealthSubtotal: number | null
+  depositAmount: number | null
+  currency: string
+  invoiceTotalAmount: number | null // null khi chưa chốt hóa đơn
+  paidAmount: number
+  dueAmount: number | null // null khi chưa chốt hóa đơn
+  createdAt: string; updatedAt: string
+}
+export type SystemOrderFilters = { status?: string; tenantId?: string; farmId?: string; orderId?: string; orderNumber?: string; serviceCode?: string }
+
+// GET /api/v3/system-admin/survey-orders/{orderId} (BE caf5003): cùng trường với dòng danh sách, thêm lịch hiện tại,
+// các lượt bay và Manager phụ trách.
+export type SystemOrderDetail = SystemOrder & {
+  currentAppointment: OwnerAppointment | null
+  flights: OwnerSurveyFlight[]
+  assignedManagerProfileId: string | null
+  assignedManagerName: string | null
+}

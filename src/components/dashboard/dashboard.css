@@ -24,6 +24,8 @@
 .workspace-dashboard .dw-notice { display: flex; align-items: center; justify-content: space-between; gap: 16px; padding: 14px 18px; margin-bottom: 20px; border: 1px solid #e9d8ae; border-radius: 8px; background: #fff9ec; color: #79591e; font-size: 16px; line-height: 1.6; }
 .workspace-dashboard .dw-metrics { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; margin-bottom: 24px; }
 .workspace-dashboard.dw-tenant .dw-metrics { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+/* Chủ vườn có thêm thẻ đơn khảo sát và lối tắt đơn & thanh toán: 4 cột. */
+.workspace-dashboard.dw-tenant.dw-has-orders .dw-metrics, .workspace-dashboard.dw-has-orders .dw-shortcuts { grid-template-columns: repeat(4, minmax(0, 1fr)); }
 .workspace-dashboard .dw-metric { display: flex; flex-direction: column; min-width: 0; padding: 20px 20px 16px; border: 1px solid var(--dw-line); border-radius: 12px; background: #fff; color: var(--dw-text); box-shadow: 0 2px 3px #193b2703; transition: border-color .15s; }
 .workspace-dashboard .dw-metric:hover { border-color: #9ebca6; }
 .workspace-dashboard .dw-metric-top { display: flex; align-items: center; justify-content: space-between; gap: 8px; font-size: 16px; font-weight: 500; line-height: 1.5; }
@@ -97,6 +99,9 @@
 .workspace-dashboard .dw-order-list { padding: 0 24px; }
 .workspace-dashboard .dw-order-row { display: grid; grid-template-columns: 32px minmax(0, 1.3fr) minmax(0, 1fr) minmax(100px, auto) 12px; gap: 16px; align-items: center; min-height: 84px; padding: 16px 0; border-bottom: 1px solid #eef0eb; color: var(--dw-text); }
 .workspace-dashboard .dw-order-row:last-child { border-bottom: 0; }
+/* Đơn gần đây (Admin và Chủ vườn): cột trạng thái cố định để các dòng thẳng hàng (quy tắc mobile phía dưới vẫn ghi đè). */
+.workspace-dashboard .dw-order-row-aligned { grid-template-columns: 32px minmax(0, 1fr) minmax(0, 1.3fr) 210px 12px; }
+.workspace-dashboard .dw-order-row-aligned > .dw-badge { justify-self: end; }
 .workspace-dashboard .dw-order-row:hover .dw-row-copy strong { color: var(--dw-green); }
 .workspace-dashboard .dw-order-icon { color: #6b7e6d; font-size: 20px; }
 .workspace-dashboard .dw-order-service { display: grid; gap: 8px; font-size: 14px; line-height: 1.5; overflow-wrap: anywhere; }
@@ -133,6 +138,8 @@
   .workspace-dashboard .dw-admin-tools .dw-shortcut { min-height: 80px; }
 }
 @media (max-width: 1000px) {
+  .workspace-dashboard.dw-tenant.dw-has-orders .dw-metrics { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .workspace-dashboard.dw-has-orders .dw-shortcuts { grid-template-columns: minmax(0, 1fr); }
   .workspace-dashboard .dw-metrics { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .workspace-dashboard .dw-heading-main { align-items: flex-start; }
   .workspace-dashboard .dw-heading-actions .dw-button-primary { max-width: 185px; }
@@ -148,9 +155,9 @@
   .workspace-dashboard .dw-connection { margin-top: 12px; }
   .workspace-dashboard .dw-metrics { gap: 8px; margin-bottom: 20px; }
   .workspace-dashboard.dw-tenant .dw-metrics { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-  .workspace-dashboard.dw-tenant .dw-metric:first-child { grid-column: 1 / -1; flex-direction: row; align-items: center; gap: 20px; }
-  .workspace-dashboard.dw-tenant .dw-metric:first-child .dw-metric-value { margin: 0 0 0 auto; min-height: 0; }
-  .workspace-dashboard.dw-tenant .dw-metric:first-child .dw-metric-footer { border: 0; padding: 0; }
+  .workspace-dashboard.dw-tenant:not(.dw-has-orders) .dw-metric:first-child { grid-column: 1 / -1; flex-direction: row; align-items: center; gap: 20px; }
+  .workspace-dashboard.dw-tenant:not(.dw-has-orders) .dw-metric:first-child .dw-metric-value { margin: 0 0 0 auto; min-height: 0; }
+  .workspace-dashboard.dw-tenant:not(.dw-has-orders) .dw-metric:first-child .dw-metric-footer { border: 0; padding: 0; }
   .workspace-dashboard .dw-metric { padding: 16px 12px 12px; }
   .workspace-dashboard .dw-metric-top { align-items: flex-start; min-height: 32px; font-size: 14px; }
   .workspace-dashboard .dw-metric-icon { width: 24px; height: 24px; border-radius: 6px; font-size: 16px; }

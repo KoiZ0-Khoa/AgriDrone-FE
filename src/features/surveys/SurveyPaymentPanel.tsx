@@ -1,7 +1,6 @@
-import { CopyReference } from '../../components/RecordReference'
 ﻿import { CreditCardOutlined, ReloadOutlined } from '@ant-design/icons'
 import { useMutation, type UseQueryResult } from '@tanstack/react-query'
-import { Alert, Button, Modal, Space, Table, Tag } from 'antd'
+import { Alert, Button, Modal, Space } from 'antd'
 import { useEffect, useId, useRef, useState } from 'react'
 import { useAuth } from '../auth/AuthContext'
 import { ApiError } from '../../api/client'
@@ -10,7 +9,8 @@ import { checkoutStorageKey, depositCheckoutMatchesOrder, forgetCheckout, readCh
 import type { PaymentSession } from './orderTypes'
 import type { OwnerSurveyOrder } from './ownerOrderTypes'
 import { activePaymentStatus, canInitiateOwnerDeposit, historyMatchesOrder, ownerDepositBody, ownerOrderFingerprint } from './ownerOrderWorkflow'
-import { money, paymentCheckoutUrl, paymentIsPaid, paymentPurposeLabels, paymentStatusLabels, type PaymentHistory, type PaymentHistoryItem } from './paymentWorkflow'
+import { money, paymentCheckoutUrl, type PaymentHistory } from './paymentWorkflow'
+import { PaymentHistoryTable } from './PaymentHistoryTable'
 import { SurveyMutationError } from './SurveyMutationError'
 import { dateTime } from './workflow'
 
@@ -34,6 +34,8 @@ export function SurveyPaymentPanel({ order, history, refreshOrder, disabled = fa
     }, onSuccess: async result => { setCheckout(result); setRestored(false); rememberCheckout(storageKey, result); setConfirm(null); await Promise.all([history.refetch(), refreshOrder()]) },
     onError: async () => { setConfirm(null); await Promise.all([history.refetch(), refreshOrder()]) }, onSettled: () => { submitting.current = false } })
   const awaitingDeposit = order.status === 'AWAITING_DEPOSIT'
+  // Tiền cọc đã chốt trên đơn (BE caf5003). Phiên trả cọc vẫn là số cuối cùng khi đã tạo.
+  const depositLabel = order.depositAmount != null && order.depositAmount > 0 ? money(order.depositAmount, order.currency ?? 'VND') : null
   const orderHistory = !history.isError && historyMatchesOrder(order, history.data) ? history.data : undefined
   const active = orderHistory?.payments.find(item => item.purpose === 'ORDER_DEPOSIT' && activePaymentStatus(item.status))
   const currentCheckout = checkout && orderHistory?.payments.find(item => item.surveyPaymentId === checkout.surveyPaymentId && item.purpose === 'ORDER_DEPOSIT')
@@ -53,7 +55,7 @@ export function SurveyPaymentPanel({ order, history, refreshOrder, disabled = fa
   function start() { if (!confirm || !canPay || staleConfirm || submitting.current) return; submitting.current = true; payment.mutate(confirm) }
   return <section className="resource-panel">
     <div className="resource-panel-heading"><div><strong>Thanh toán</strong><span>Cọc khảo sát và khoản còn lại</span></div><Button icon={<ReloadOutlined />} loading={history.isFetching} disabled={payment.isPending} onClick={() => { void refresh() }}>Kiểm tra trạng thái</Button></div>
-    {awaitingDeposit ? <div className="payment-summary"><div><span className="payment-summary-label">Cọc khảo sát</span><strong>{checkout && url ? money(checkout.amount, checkout.currency) : 'Xem số tiền khi tạo phiên trả cọc'}</strong></div><Button type="primary" size="large" icon={<CreditCardOutlined />} disabled={!canPay} loading={payment.isPending} onClick={() => setConfirm(order)}>Trả cọc</Button></div> : null}
+    {awaitingDeposit ? <div className="payment-summary"><div><span className="payment-summary-label">Cọc khảo sát</span><strong>{checkout && url ? money(checkout.amount, checkout.currency) : depositLabel ?? 'Xem số tiền khi tạo phiên trả cọc'}</strong></div><Button type="primary" size="large" icon={<CreditCardOutlined />} disabled={!canPay} loading={payment.isPending} onClick={() => setConfirm(order)}>Trả cọc</Button></div> : null}
     {awaitingDeposit && order.currentAppointment?.status !== 'CONFIRMED' ? <Alert className="workflow-notice" type="info" showIcon title="Xác nhận lịch bay trước khi trả cọc." /> : null}
     {awaitingDeposit && order.currentAppointment?.status === 'CONFIRMED' && Date.parse(order.currentAppointment.endAt) <= Date.now() ? <Alert className="workflow-notice" type="warning" showIcon title="Lịch hẹn đã hết thời gian. Liên hệ Manager để điều chỉnh lịch trước khi trả cọc." /> : null}
     {order.status === 'READY_FOR_CAPTURE' ? <Alert className="workflow-notice" type="success" showIcon title="Đơn đã đủ điều kiện tiền cọc và sẵn sàng chuẩn bị bay." /> : null}
@@ -68,15 +70,10 @@ export function SurveyPaymentPanel({ order, history, refreshOrder, disabled = fa
     </div> : null}
     {checkout && !url && !history.isFetching && !history.isPending ? <Button onClick={() => { forgetCheckout(storageKey); setCheckout(null); void refresh() }}>Đóng phiên và tải lại</Button> : null}
     <h2 className="payment-history-title">Lịch sử thanh toán</h2>
-    <Table<PaymentHistoryItem> rowKey="surveyPaymentId" loading={history.isPending} dataSource={orderHistory?.payments ?? []} pagination={false} scroll={{ x: 650 }} locale={{ emptyText: history.isError ? 'Chưa tải được lịch sử.' : 'Chưa có giao dịch.' }} columns={[
-      { title: 'Khoản thanh toán', render: (_, item) => paymentPurposeLabels[item.purpose] ?? item.purpose },
-      { title: 'Số tiền', render: (_, item) => money(item.amount, item.currency) },
-      { title: 'Trạng thái', render: (_, item) => <Tag color={paymentIsPaid(item.status) ? 'success' : item.status === 'FAILED' ? 'error' : 'default'}>{paymentStatusLabels[item.status] ?? item.status}</Tag> },
-      { title: 'Thời điểm', render: (_, item) => dateTime(item.confirmedAt ?? item.createdAt) },
-    ]} expandable={{ expandedRowRender: item => <><CopyReference value={item.providerReference ?? item.surveyPaymentId} label="Sao chép mã giao dịch" /><p>Cổng thanh toán: {item.provider}</p>{item.events.map((event, index) => <p key={index}>{event.eventType} · {dateTime(event.occurredAt)}</p>)}</> }} />
+    <PaymentHistoryTable payments={orderHistory?.payments ?? []} loading={history.isPending} failed={history.isError} />
     <Modal title="Trả cọc khảo sát" open={confirm !== null} afterOpenChange={open => { if (open) document.getElementById(confirmButtonId)?.focus() }} onCancel={() => { if (!payment.isPending) setConfirm(null) }} onOk={start} okText="Tạo phiên trả cọc" cancelText="Hủy" confirmLoading={payment.isPending} closable={!payment.isPending} mask={{ closable: !payment.isPending }} cancelButtonProps={{ disabled: payment.isPending }} okButtonProps={{ disabled: !canPay || staleConfirm, autoFocus: true, id: confirmButtonId }}>
       {staleConfirm ? <Alert showIcon type="warning" title="Đơn đã thay đổi. Đóng và kiểm tra lại lịch hẹn trước khi thanh toán." /> : null}
-      <p>Số tiền cọc của đơn sẽ hiển thị sau khi tạo phiên. Kiểm tra số tiền trước khi mở trang thanh toán.</p>
+      <p>{depositLabel ? <>Số tiền cọc: <strong>{depositLabel}</strong>. Kiểm tra lại số tiền trên trang thanh toán trước khi trả.</> : 'Số tiền cọc của đơn sẽ hiển thị sau khi tạo phiên. Kiểm tra số tiền trước khi mở trang thanh toán.'}</p>
     </Modal>
   </section>
 }

@@ -1,5 +1,5 @@
 import { ApiError, apiRequest } from '../../api/client'
-import type { OwnerBalanceCheckout, OwnerCancellationBody, OwnerSurveyInvoice, OwnerSurveyOrder } from './ownerOrderTypes'
+import type { OwnerBalanceCheckout, OwnerCancellationBody, OwnerSurveyFlight, OwnerSurveyInvoice, OwnerSurveyOrder } from './ownerOrderTypes'
 import { ownerOrderStatusQuery } from './ownerOrderWorkflow'
 import type { Page } from './types'
 
@@ -36,4 +36,11 @@ export async function getOwnerOrderInvoice(token: string, orderId: string, signa
     if (error instanceof ApiError && error.status === 404 && error.code === 'Invoice.NotFound') return null
     throw error
   }
+}
+
+// Các lượt bay của đơn, BE trả mảng đã sắp theo attemptIndex. Đơn chưa bay trả [].
+export async function getOwnerOrderFlights(token: string, orderId: string, signal?: AbortSignal) {
+  const flights = await apiRequest<OwnerSurveyFlight[]>(`${base}/${encodeURIComponent(orderId)}/flights`, { token, signal, cache: 'no-store' })
+  if (!Array.isArray(flights)) throw new Error('Danh sách lượt bay không hợp lệ.')
+  return [...flights].sort((a, b) => a.attemptIndex - b.attemptIndex)
 }

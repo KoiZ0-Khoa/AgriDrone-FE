@@ -137,9 +137,14 @@
 .rv-service { display: inline-block; padding: 1px 8px; border-radius: 6px; background: #eef1f4; color: #3d4450; font-size: 12px; font-weight: 500; }
 .rv-service.is-map { background: #e8f1fb; color: #1d5fa0; }
 .rv-service.is-combo { background: #e9f6ef; color: #0c7a52; }
+.rv-order strong a { color: var(--ink); }
+.rv-order strong a:hover { color: var(--mint); text-decoration: underline; }
+.rv-legacy { margin-left: 4px; font-size: 11px; font-weight: 500; }
+.rv-pricing { display: grid; justify-items: start; gap: 3px; }
+.rv-pricing small { color: var(--muted); font-size: 12px; white-space: nowrap; }
 .rv-flags { display: flex; flex-wrap: wrap; gap: 4px; }
 .rv-flags .ant-tag { margin: 0; }
-.rv-detail { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 24px; padding: 4px 8px 4px 40px; }
+.rv-detail { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 24px; padding: 4px 8px 4px 40px; }
 .rv-detail dl { display: grid; gap: 6px; margin: 0; }
 .rv-detail dl > div { display: flex; justify-content: space-between; gap: 12px; font-size: 13px; }
 .rv-detail dt { color: var(--muted); }

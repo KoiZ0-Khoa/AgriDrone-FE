@@ -467,6 +467,16 @@ a { color: inherit; }
 .primary-action-link { display: inline-flex; min-height: 44px; align-items: center; gap: 8px; padding: 0 16px; color: #fff; background: var(--mint); border-radius: 4px; font-size: 14px; font-weight: 500; text-decoration: none; }
 .primary-action-link:hover { color: #fff; background: #08774f; }
 .primary-action-link:focus-visible, .table-action-link:focus-visible { outline: 3px solid rgba(12, 140, 94, .28); outline-offset: 2px; }
+/* Dòng phụ trong bảng đơn admin: chữ xám gọn, không dùng khung callout của .form-hint. */
+.owner-orders-table .ant-table-cell .form-hint,
+.owner-flights-table .ant-table-cell .form-hint,
+.system-orders-table .ant-table-cell .form-hint { padding: 0; margin-top: 2px; background: none; font-size: 13px; line-height: 1.5; }
+/* Dòng tóm tắt đơn dưới tiêu đề trang chi tiết đơn của Chủ vườn. */
+.order-meta-line { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px; margin: 4px 0 8px; color: var(--muted); }
+.order-meta-line > span:not(.ant-tag) + span::before { content: '·'; margin-right: 12px; }
+.order-meta-line strong { color: var(--text, inherit); font-weight: 600; }
+.flight-free-tag { margin-inline-start: 8px; }
+.inline-muted { color: var(--muted); }
 .table-action-link { display: inline-flex; min-height: 34px; align-items: center; gap: 7px; padding: 0 11px; color: var(--mint); background: var(--mint-soft); border: 1px solid #b9d9cd; border-radius: 4px; font-size: 12px; font-weight: 600; text-decoration: none; }
 .table-action-link:hover { color: #fff; background: var(--mint); border-color: var(--mint); }
 .detail-layout { display: grid; grid-template-columns: minmax(0, 2fr) minmax(260px, .8fr); gap: 18px; }

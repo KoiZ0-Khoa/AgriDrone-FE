@@ -75,6 +75,8 @@ export function SurveyIntakePage({ owner = false }: { owner?: boolean }) {
           <Form.Item name="surveyServiceId" label="Dịch vụ khảo sát" rules={[{ required: true, message: 'Chọn dịch vụ khảo sát' }]}><Select placeholder="Chọn dịch vụ" options={catalogue.data.services.map(service => ({ value: service.surveyServiceId, label: `${service.name}${service.isExperimental ? ' · Thử nghiệm' : ''}` }))} /></Form.Item>
           {selectedService ? <div className="workflow-service-summary">
             <strong>{priceLabel(selectedService.pricePerPole, selectedService.currency)}</strong>{selectedService.isExperimental ? <Tag>Thử nghiệm</Tag> : null}
+            {selectedService.mappingPricePerPole != null && selectedService.plantHealthPricePerPole != null
+              ? <p>Gồm bản đồ {priceLabel(selectedService.mappingPricePerPole, selectedService.currency)} + sàng lọc bệnh {priceLabel(selectedService.plantHealthPricePerPole, selectedService.currency)}</p> : null}
             <p>{selectedService.description}</p>
             {catalogue.data.sharedDeposit ? <p>Cọc khảo sát {money(catalogue.data.sharedDeposit.amount, catalogue.data.sharedDeposit.currency)}</p> : null}
             {selectedService.preliminaryLimitations?.length ? <ul>{selectedService.preliminaryLimitations.map(limitation => <li key={limitation}>{limitation}</li>)}</ul> : null}
