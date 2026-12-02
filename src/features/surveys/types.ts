@@ -14,13 +14,15 @@ export type SurveyIntakeCatalogue = {
   services: {
     surveyServiceId: string; name: string; description: string
     pricePerPole: number; currency: string; isExperimental?: boolean; preliminaryLimitations?: string[]
+    // BE caf5003: tách đơn giá COMBO; null với MAP.
+    mappingPricePerPole?: number | null; plantHealthPricePerPole?: number | null
   }[]
   sharedDeposit?: { amount: number; currency: string }
 }
 export type SurveyCatalogueV3 = {
   isBookable: boolean
   sharedDeposit: NonNullable<SurveyIntakeCatalogue['sharedDeposit']>
-  services: { surveyServiceId: string; code: string; name: string; description: string; pricePerPole: number; currency: string; preliminaryLimitations: string[] }[]
+  services: { surveyServiceId: string; code: string; name: string; description: string; pricePerPole: number; currency: string; preliminaryLimitations: string[]; mappingPricePerPole?: number | null; plantHealthPricePerPole?: number | null }[]
 }
 export type PriceHistory = { priceVersionId: string; pricePerPole: number | null; legacyPricePerHa: number | null; currency: string; effectiveFrom: string; effectiveTo: string | null; isLegacyPerHectarePrice: boolean; mappingPricePerPole: number | null; plantHealthPricePerPole: number | null }
 export type RequestKind = 'NEW_CUSTOMER' | 'EXISTING_TENANT_NEW_FARM' | 'EXISTING_FARM_SURVEY'

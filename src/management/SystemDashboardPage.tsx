@@ -11,7 +11,7 @@ import { getCommercialServicePricing } from '../features/surveys/commercialPolic
 import { v3ServiceKind } from '../features/surveys/v3Workflow'
 import { getSystemOrders } from '../features/surveys/systemOrderApi'
 import { orderStatusLabels } from '../features/surveys/orderWorkflow'
-import { dateTime, requestKindLabels, workflowError } from '../features/surveys/workflow'
+import { dateTime, priceLabel, requestKindLabels, workflowError } from '../features/surveys/workflow'
 import * as api from './api'
 
 export function SystemDashboardPage() {
@@ -30,10 +30,12 @@ export function SystemDashboardPage() {
   const hasDataError = queries.slice(1).some(query => query.isError)
   const now = Date.now()
   const [catalogue, prices] = services.data ?? [undefined, []]
-  const activeServices = catalogue?.filter(service =>
-    v3ServiceKind(service.code) && service.status === 'ACTIVE' &&
-    prices.some(price => price.surveyServiceId === service.id && isEffective(price, now)),
-  ).length
+  // Gói MAP / COMBO đang hoạt động kèm đơn giá/trụ đang áp dụng (COMBO tách bản đồ + sàng lọc bệnh).
+  const activePrices = catalogue?.flatMap(service => {
+    const code = v3ServiceKind(service.code)
+    const price = prices.filter(item => item.surveyServiceId === service.id && isEffective(item, now)).sort((a, b) => Date.parse(b.effectiveFrom) - Date.parse(a.effectiveFrom))[0]
+    return code && service.status === 'ACTIVE' && price ? [{ code, price }] : []
+  }).sort((a, b) => Number(b.code === 'MAP') - Number(a.code === 'MAP'))
   const requestsToReview = requests.data && reviewing.data ? requests.data.totalCount + reviewing.data.totalCount : undefined
   const pending = requests.data?.items ?? []
   const recentOrders = orders.data?.items ?? []
@@ -69,14 +71,14 @@ export function SystemDashboardPage() {
 
     <section className="dw-panel dw-bottom-panel">
       <DashboardSectionHeading title="Đơn khảo sát gần đây" to="/system/survey-orders" />
-      {!orders.data && orders.isPending ? <DashboardState loading empty="" /> : !orders.data && orders.isError ? <DashboardState empty="" error={workflowError(orders.error)} retry={() => { void orders.refetch() }} /> : !recentOrders.length ? <DashboardState empty="Chưa có đơn khảo sát"><p>Đơn khảo sát được tạo sau khi yêu cầu được phê duyệt.</p></DashboardState> : <div className="dw-order-list">{recentOrders.slice(0, 4).map(order => <Link className="dw-order-row" key={order.surveyOrderId} to={'/system/survey-orders?farmId=' + encodeURIComponent(order.farmId)}>
-        <span className="dw-order-icon" aria-hidden="true"><FileTextOutlined /></span><span className="dw-row-copy"><span className="dw-row-code">{readableCode(order.orderNumber) ?? dateTime(order.createdAt)}</span><strong>{order.farmName}</strong></span><span className="dw-order-service">{order.surveyServiceName}<small>{dateTime(order.createdAt)}</small></span><span className={'dw-badge ' + (order.status === 'COMPLETED' ? 'is-green' : order.status === 'CANCELLED' ? 'is-neutral' : 'is-amber')}>{orderStatusLabels[order.status] ?? order.status}</span><ArrowRightOutlined className="dw-row-arrow" aria-hidden="true" />
+      {!orders.data && orders.isPending ? <DashboardState loading empty="" /> : !orders.data && orders.isError ? <DashboardState empty="" error={workflowError(orders.error)} retry={() => { void orders.refetch() }} /> : !recentOrders.length ? <DashboardState empty="Chưa có đơn khảo sát"><p>Đơn khảo sát được tạo sau khi yêu cầu được phê duyệt.</p></DashboardState> : <div className="dw-order-list">{recentOrders.slice(0, 4).map(order => <Link className="dw-order-row dw-order-row-aligned" key={order.surveyOrderId} to={'/system/survey-orders/' + encodeURIComponent(order.surveyOrderId)}>
+        <span className="dw-order-icon" aria-hidden="true"><FileTextOutlined /></span><span className="dw-row-copy"><span className="dw-row-code">{readableCode(order.orderNumber) ?? dateTime(order.createdAt)}</span><strong>{order.farmName}</strong></span><span className="dw-order-service">{order.serviceName}<small>{dateTime(order.createdAt)}</small></span><span className={'dw-badge ' + (order.status === 'COMPLETED' ? 'is-green' : order.status === 'CANCELLED' ? 'is-neutral' : 'is-amber')}>{orderStatusLabels[order.status] ?? order.status}</span><ArrowRightOutlined className="dw-row-arrow" aria-hidden="true" />
       </Link>)}</div>}
     </section>
 
     <section className="dw-admin-tools" aria-label="Công cụ quản trị">
       <Link className="dw-shortcut" to="/system/managers"><span className="dw-shortcut-icon"><TeamOutlined aria-hidden="true" /></span><span><strong>Đội ngũ vận hành</strong><small>{managers.data ? dashboardNumber(managers.data.totalCount) + ' hồ sơ System Manager' : 'Quản lý hồ sơ và nhận việc'}</small></span><ArrowRightOutlined aria-hidden="true" /></Link>
-      <Link className="dw-shortcut" to="/system/survey-services"><span className="dw-shortcut-icon"><MedicineBoxOutlined aria-hidden="true" /></span><span><strong>Dịch vụ & đơn giá</strong><small>{activeServices !== undefined ? activeServices + ' dịch vụ hoạt động, đã có giá' : 'Kiểm tra dịch vụ và đơn giá'}</small></span><ArrowRightOutlined aria-hidden="true" /></Link>
+      <Link className="dw-shortcut" to="/system/survey-services"><span className="dw-shortcut-icon"><MedicineBoxOutlined aria-hidden="true" /></span><span><strong>Dịch vụ & đơn giá</strong>{activePrices === undefined ? <small>Kiểm tra dịch vụ và đơn giá</small> : !activePrices.length ? <small>Chưa có gói nào đang áp dụng giá</small> : activePrices.map(({ code, price }) => <small key={code}>{code} · {priceLabel(price.pricePerPole, price.currency)}{code === 'COMBO' && price.mappingPricePerPole != null && price.plantHealthPricePerPole != null ? ` (bản đồ ${priceLabel(price.mappingPricePerPole, price.currency)} + bệnh ${priceLabel(price.plantHealthPricePerPole, price.currency)})` : ''}</small>)}</span><ArrowRightOutlined aria-hidden="true" /></Link>
       <Link className="dw-shortcut" to="/system/tenants"><span className="dw-shortcut-icon"><BankOutlined aria-hidden="true" /></span><span><strong>Quản lý đơn vị</strong><small>Thông tin, trạng thái và Owner</small></span><ArrowRightOutlined aria-hidden="true" /></Link>
     </section>
   </div>

@@ -10,16 +10,30 @@ import { ActionModal } from '../../management/ActionModal'
 import { text, type Action } from '../../management/actions'
 import { OwnerBalanceCheckout } from './OwnerBalanceCheckout'
 import { OwnerAppointmentDialog, type OwnerAppointmentAction } from './OwnerAppointmentDialog'
-import { cancelOwnerOrder, getOwnerOrder, getOwnerOrderInvoice, getOwnerOrders } from './ownerOrderApi'
+import { cancelOwnerOrder, getOwnerOrder, getOwnerOrderFlights, getOwnerOrderInvoice, getOwnerOrders } from './ownerOrderApi'
 import type { OwnerSurveyOrder } from './ownerOrderTypes'
 import { canConfirmOwnerAppointment, canRescheduleOwnerAppointment, ownerGuid, ownerOrderStatusQuery, validOwnerVersion } from './ownerOrderWorkflow'
 import { getPaymentHistory } from './paymentApi'
 import { appointmentStatusLabels, orderStatusLabels } from './orderWorkflow'
 import { SurveyMutationError } from './SurveyMutationError'
+import { appointmentTitle, requestKindLabels } from './flightLabels'
+import { OrderPaymentSummary } from './OrderPaymentSummary'
+import { orderPricingLines, orderPricingText } from './orderPricing'
+import { OrderFlightsPanel } from './OrderFlightsPanel'
 import { SurveyPaymentPanel } from './SurveyPaymentPanel'
 import { SurveyInvoiceLines } from './SurveyInvoiceLines'
 import { v3OperationFor, type V3Operation } from './v3Workflow'
 import { appointmentScheduleLabel, dateTime, workflowError } from './workflow'
+
+// Gói (badge serviceCode + tên từ BE), loại khảo sát và đơn giá/trụ đã chốt của đơn.
+function OrderService({ order }: { order: OwnerSurveyOrder }) {
+  const lines = orderPricingLines(order)
+  return <>
+    <div><Tag>{order.serviceCode}</Tag>{order.serviceName}</div>
+    {order.requestKind ? <div className="form-hint">{requestKindLabels[order.requestKind] ?? order.requestKind}</div> : null}
+    {lines.map(item => <div key={item.label} className="form-hint">{lines.length > 1 ? `${item.label}: ` : ''}{orderPricingText(item, order.currency)}</div>)}
+  </>
+}
 
 export function OwnerPaymentsPage() {
   const { session } = useAuth()
@@ -45,11 +59,13 @@ function OwnerOrderList({ token, tenantId, tenantName, returned }: { token: stri
     {returned ? <Alert className="workflow-notice" showIcon type="info" title="Kiểm tra kết quả thanh toán" description="Chọn đơn vừa thanh toán để xem kết quả từ máy chủ. Nếu giao dịch đang xử lý, chờ hệ thống cập nhật trước khi thao tác tiếp." /> : null}
     <section className="resource-panel"><div className="workflow-toolbar"><Select aria-label="Trạng thái đơn khảo sát của Owner" value={status} onChange={value => { const next = new URLSearchParams(); if (value) next.set('status', value); next.set('page', '1'); setParams(next) }} options={[{ value: '', label: 'Tất cả trạng thái' }, ...Object.keys(ownerOrderStatusQuery).map(value => ({ value, label: orderStatusLabels[value] ?? value }))]} /></div>
       {query.isError ? <CommonState type="error" description={workflowError(query.error)} retry={() => query.refetch()} /> : <>
-        <Table<OwnerSurveyOrder> rowKey="surveyOrderId" loading={query.isPending} dataSource={query.data?.items ?? []} pagination={false} scroll={{ x: 850 }} locale={{ emptyText: 'Chưa có đơn khảo sát phù hợp.' }} columns={[
-          { title: 'Nông trại', render: (_, order) => <><strong>{order.farmName}</strong>{readableCode(order.orderNumber) ? <div className="form-hint">{readableCode(order.orderNumber)}</div> : null}</> },
-          { title: 'Trạng thái', render: (_, order) => <Tag>{orderStatusLabels[order.status] ?? order.status}</Tag> },
-          { title: 'Lịch hiện tại', render: (_, order) => order.currentAppointment ? <>{dateTime(order.currentAppointment.startAt)}<div className="form-hint">{appointmentStatusLabels[order.currentAppointment.status] ?? order.currentAppointment.status}</div></> : 'Chờ Manager đề xuất' },
-          { title: 'Dịch vụ', dataIndex: 'serviceName' },
+        <Table<OwnerSurveyOrder> className="owner-orders-table" rowKey="surveyOrderId" loading={query.isPending} dataSource={query.data?.items ?? []} pagination={false} scroll={{ x: 1150 }} locale={{ emptyText: 'Chưa có đơn khảo sát phù hợp.' }} columns={[
+          { title: 'Nông trại', width: 190, render: (_, order) => <><strong>{order.farmName}</strong>{readableCode(order.orderNumber) ? <div className="form-hint">{readableCode(order.orderNumber)}</div> : null}</> },
+          { title: 'Gói & loại khảo sát', width: 240, render: (_, order) => <OrderService order={order} /> },
+          { title: 'Số lần bay', width: 100, render: (_, order) => order.flightCount == null ? '—' : <>{order.flightCount} lượt{order.flightCount ? <div className="form-hint">{order.completedFlightCount ?? 0} đạt</div> : null}</> },
+          { title: 'Thanh toán', width: 180, render: (_, order) => <OrderPaymentSummary order={order} /> },
+          { title: 'Trạng thái', width: 160, render: (_, order) => <Tag>{orderStatusLabels[order.status] ?? order.status}</Tag> },
+          { title: 'Lịch hiện tại', width: 160, render: (_, order) => order.currentAppointment ? <>{dateTime(order.currentAppointment.startAt)}<div className="form-hint">{appointmentStatusLabels[order.currentAppointment.status] ?? order.currentAppointment.status}</div></> : order.status === 'AWAITING_APPOINTMENT' ? 'Chờ Manager đề xuất' : <span className="form-hint">—</span> },
           { title: 'Thao tác', render: (_, order) => <Link className="workflow-detail-link" to={'/survey-payments/' + encodeURIComponent(order.surveyOrderId)}>Xem đơn & thanh toán →</Link> },
         ]} />
         <Pagination current={page} pageSize={20} total={query.data?.totalCount ?? 0} showSizeChanger={false} onChange={changePage} />
@@ -73,17 +89,22 @@ function OwnerOrderDetail({ token, tenantId, orderId }: { token: string; tenantI
   const history = useQuery({ queryKey: ['owner-payment-history', tenantId, orderId], queryFn: ({ signal }) => getPaymentHistory(token, orderId, signal), retry: false,
     enabled: !!query.data && !query.isError, refetchOnWindowFocus: writes === 0,
     refetchInterval: value => writes === 0 && value.state.data?.payments.some(item => ['PENDING', 'PROCESSING'].includes(item.status)) ? 10000 : false })
+  const flightsKey = ['owner-survey-flights', tenantId, orderId] as const
+  const flights = useQuery({ queryKey: flightsKey, queryFn: ({ signal }) => getOwnerOrderFlights(token, orderId, signal), retry: false,
+    enabled: !!query.data && !query.isError, refetchOnWindowFocus: writes === 0,
+    refetchInterval: () => writes === 0 && query.data && !['COMPLETED', 'CANCELLED'].includes(query.data.status) ? 10000 : false })
   const refetchOrder = query.refetch
   const refreshOrder = useCallback(async () => {
     await refetchOrder()
     await client.invalidateQueries({ queryKey: ['owner-survey-orders', tenantId] })
   }, [client, refetchOrder, tenantId])
   useEffect(() => { if (history.dataUpdatedAt) void refreshOrder() }, [history.dataUpdatedAt, refreshOrder])
-  async function refresh() { setAction(null); await Promise.all([refreshOrder(), history.refetch()]); await client.invalidateQueries({ queryKey: invoiceKey }) }
+  async function refresh() { setAction(null); await Promise.all([refreshOrder(), history.refetch()]); await Promise.all([client.invalidateQueries({ queryKey: invoiceKey }), client.invalidateQueries({ queryKey: flightsKey })]) }
   const back = <Link className="back-link" to="/survey-payments"><ArrowLeftOutlined /> Đơn khảo sát & thanh toán</Link>
   if (query.isPending) return <>{back}<CommonState type="loading" title="Đang tải đơn khảo sát" /></>
   if (!query.data) return <>{back}<SurveyMutationError error={query.error} /><Button onClick={() => { void query.refetch() }}>Tải lại đơn</Button></>
   const order = query.data, appointment = order.currentAppointment
+  const waitingAppointment = ['AWAITING_APPOINTMENT', 'AWAITING_DEPOSIT', 'READY_FOR_CAPTURE'].includes(order.status)
   const busy = query.isFetching || query.isError || writes > 0
   const canCancel = appointment?.purpose !== 'DISEASE_CAPTURE' && validOwnerVersion(order.orderVersion) && ['AWAITING_APPOINTMENT', 'AWAITING_DEPOSIT', 'READY_FOR_CAPTURE'].includes(order.status)
   function askToCancel() {
@@ -106,7 +127,7 @@ function OwnerOrderDetail({ token, tenantId, orderId }: { token: string; tenantI
     })
   }
   return <>{back}
-    <section className="resource-page-heading"><div><span className="page-kicker">Đơn khảo sát & thanh toán</span><h1>{order.farmName}</h1><p>{orderStatusLabels[order.status] ?? order.status}</p><CopyReference value={order.orderNumber} label="Sao chép mã đơn" /></div><Button icon={<ReloadOutlined />} disabled={writes > 0 || !!action} loading={query.isFetching} onClick={() => { void refresh() }}>Tải lại</Button></section>
+    <section className="resource-page-heading"><div><span className="page-kicker">Đơn khảo sát & thanh toán</span><h1>{order.farmName}</h1><p>{orderStatusLabels[order.status] ?? order.status}</p><OrderHeaderMeta order={order} /><CopyReference value={order.orderNumber} label="Sao chép mã đơn" /></div><Button icon={<ReloadOutlined />} disabled={writes > 0 || !!action} loading={query.isFetching} onClick={() => { void refresh() }}>Tải lại</Button></section>
     {notice ? <Alert className="workflow-notice" showIcon type="success" title={notice} /> : null}
     <SurveyMutationError error={query.isError ? query.error : null} />
     {order.status === 'COMPLETED' ? <section className="resource-panel workflow-section">
@@ -115,21 +136,22 @@ function OwnerOrderDetail({ token, tenantId, orderId }: { token: string; tenantI
       </div>
     </section> : null}
     {!validOwnerVersion(order.orderVersion) ? <Alert className="workflow-notice" showIcon type="warning" title="Thông tin đơn chưa đầy đủ. Tải lại trước khi xác nhận lịch hoặc thanh toán." /> : null}
-    <section className="resource-panel"><div className="resource-panel-heading"><div><strong>{appointment?.purpose === 'DISEASE_CAPTURE' ? 'Lịch bay bệnh' : 'Lịch bay'}</strong><span>{appointment?.purpose === 'DISEASE_CAPTURE' ? 'Manager đã xác nhận lịch bay bệnh' : appointment ? 'Manager đề xuất, bạn xác nhận' : 'Chờ Manager đề xuất lịch'}</span></div>{appointment ? <Tag>{appointmentStatusLabels[appointment.status] ?? appointment.status}</Tag> : null}</div>
+    <section className="resource-panel"><div className="resource-panel-heading"><div><strong>{appointmentTitle(appointment)}</strong><span>{appointment?.purpose === 'DISEASE_CAPTURE' ? 'Manager đã xác nhận lịch bay bệnh' : appointment ? 'Manager đề xuất, bạn xác nhận' : waitingAppointment ? 'Chờ Manager đề xuất lịch' : 'Không có lịch bay đang mở'}</span></div>{appointment ? <Tag>{appointmentStatusLabels[appointment.status] ?? appointment.status}</Tag> : null}</div>
       {appointment ? <><dl className="detail-list"><div><dt>Ngày bay</dt><dd>{appointmentScheduleLabel(null, null, null, appointment.startAt, appointment.endAt)}</dd></div></dl>
         <Space wrap>{canConfirmOwnerAppointment(order) ? <Button type="primary" disabled={busy || !!action} onClick={() => { setNotice(''); setAction({ kind: 'confirm', snapshot: order }) }}>Xác nhận lịch</Button> : null}
           {canRescheduleOwnerAppointment(order) ? <Button disabled={busy || !!action} onClick={() => { setNotice(''); setAction({ kind: 'reschedule', snapshot: order }) }}>Yêu cầu đổi lịch</Button> : null}
         </Space>
         {appointment.status === 'PROPOSED' && Date.parse(appointment.endAt) <= Date.now() ? <p className="form-hint">Lịch hẹn đã hết thời gian xác nhận. Hãy yêu cầu Manager đề xuất lại.</p> : null}
         {appointment.status === 'RESCHEDULE_REQUESTED' ? <p className="form-hint">Lịch đang chờ đổi (bạn đã yêu cầu đổi lịch). Chờ Manager đề xuất thời gian mới.</p> : null}
-      </> : <p>Chờ Manager đề xuất lịch bay. Lịch chỉ chính thức khi bạn xác nhận.</p>}
+      </> : waitingAppointment ? <p>Chờ Manager đề xuất lịch bay. Lịch chỉ chính thức khi bạn xác nhận.</p> : <p className="form-hint">Đơn đã qua bước bay. Xem các lần bay bên dưới.</p>}
     </section>
+    <OrderFlightsPanel flights={flights.data} loading={flights.isPending} error={flights.isError ? flights.error : null} flightCount={order.flightCount} completedFlightCount={order.completedFlightCount} />
     <div className="workflow-section"><SurveyPaymentPanel order={order} history={history} refreshOrder={refreshOrder} disabled={busy || !!action || !!cancelAction} /></div>
     <section className="resource-panel workflow-section">
       <div className="resource-panel-heading"><div><strong>Hóa đơn khảo sát</strong></div><CreditCardOutlined aria-hidden="true" /></div>
       {canViewInvoice && invoice.isError ? <SurveyMutationError error={invoice.error} />
         : canViewInvoice && invoice.data ? <><SurveyInvoiceLines invoice={invoice.data} />
-          <OwnerBalanceCheckout token={token} tenantId={tenantId} order={order} invoice={invoice.data}
+          <OwnerBalanceCheckout token={token} tenantId={tenantId} order={order} invoice={invoice.data} history={history.isError ? undefined : history.data}
             disabled={busy || !!action || !!cancelAction || invoice.isFetching} refresh={refresh} />
         </>
         : canViewInvoice && invoice.isFetching ? <p>Đang tải hóa đơn…</p>
@@ -146,4 +168,16 @@ function OwnerOrderDetail({ token, tenantId, orderId }: { token: string; tenantI
       setAction(null); await refresh()
     }} /> : null}
   </>
+}
+
+// Dòng tóm tắt dưới tên nông trại: gói, loại khảo sát, số lượt bay, đơn giá chốt.
+function OrderHeaderMeta({ order }: { order: OwnerSurveyOrder }) {
+  const lines = orderPricingLines(order)
+  const prices = lines.map(item => (lines.length > 1 ? `${item.label} ` : '') + orderPricingText(item, order.currency))
+  const parts = [
+    order.requestKind ? requestKindLabels[order.requestKind] ?? order.requestKind : null,
+    order.flightCount == null ? null : `${order.flightCount} lượt bay`,
+    ...prices,
+  ].filter(Boolean)
+  return <div className="order-meta-line"><Tag>{order.serviceCode}</Tag><strong>{order.serviceName}</strong>{parts.map(part => <span key={part}>{part}</span>)}</div>
 }

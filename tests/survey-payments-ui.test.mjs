@@ -18,8 +18,9 @@ test('Owner screens render paginated orders, appointment actions, payment eligib
     const { AuthProvider } = await server.ssrLoadModule('/src/features/auth/AuthContext.tsx')
     const { OwnerPaymentsPage } = await server.ssrLoadModule('/src/features/surveys/OwnerPaymentsPage.tsx')
     const { ApiError } = await server.ssrLoadModule('/src/api/client.ts')
-    function render(role, payments, { path = '/survey-payments/' + orderId, order = confirmedOrder, invoice = null, tenantId = 'tenant', list = [ownerOrder] } = {}) {
-      Object.defineProperty(globalThis, 'sessionStorage', { configurable: true, value: { getItem: () => JSON.stringify({ role, fullName: 'Owner', email: 'owner@example.test', phone: null, accessToken: 'test-token', expiresAt: '2099-01-01T00:00:00Z', tenant: { id: tenantId, name: 'An Phu', code: 'ANPHU' } }) } })
+    function render(role, payments, { path = '/survey-payments/' + orderId, order = confirmedOrder, invoice = null, tenantId = 'tenant', list = [ownerOrder], flights, stored = {} } = {}) {
+      const auth = JSON.stringify({ role, fullName: 'Owner', email: 'owner@example.test', phone: null, accessToken: 'test-token', expiresAt: '2099-01-01T00:00:00Z', tenant: { id: tenantId, name: 'An Phu', code: 'ANPHU' } })
+      Object.defineProperty(globalThis, 'sessionStorage', { configurable: true, value: { getItem: key => key === 'agridrone.auth:v1' ? auth : stored[key] ?? null, setItem: () => {}, removeItem: () => {} } })
       const client = new QueryClient({ defaultOptions: { queries: { retry: false, retryOnMount: false, gcTime: Infinity, staleTime: Infinity } } })
       clients.push(client)
       function seed(key, value) {
@@ -28,6 +29,7 @@ test('Owner screens render paginated orders, appointment actions, payment eligib
       }
       seed(['owner-survey-order', tenantId, orderId], order)
       seed(['owner-survey-invoice', tenantId, orderId], invoice)
+      if (flights) seed(['owner-survey-flights', tenantId, orderId], flights)
       seed(['owner-payment-history', tenantId, orderId], payments instanceof Error ? payments : { surveyOrderId: orderId, payments })
       const url = new URL(path, 'http://test.local')
       seed(['owner-survey-orders', tenantId, Number(url.searchParams.get('page') ?? 1), ''], { items: list, pageNumber: 1, pageSize: 20, totalCount: 41 })
@@ -148,6 +150,42 @@ test('Owner screens render paginated orders, appointment actions, payment eligib
       assert.doesNotMatch(forbidden, /Lịch sử thanh toán|SO-OWNER-1/)
     }
     assert.match(render('OWNER', [], { path: '/survey-payments/not-a-guid' }), /Liên kết đơn khảo sát không hợp lệ/)
+    // BE caf5003: đơn có gói, loại khảo sát, số lượt bay, đơn giá chốt, cọc và thanh toán.
+    const v3Fields = { requestKind: 'FOLLOW_UP', flightCount: 3, completedFlightCount: 2, pricePerPole: 5000, mappingPricePerPole: 3000, plantHealthPricePerPole: 2000, depositAmount: 200000, currency: 'VND', invoiceTotalAmount: null, paidAmount: 0, dueAmount: null }
+    const richList = render('OWNER', [], { path: '/survey-payments', list: [{ ...confirmedOrder, ...v3Fields }, { ...settlementOrder, ...v3Fields, surveyOrderId: 'b394b473-54c7-44b9-84c7-b25f95127d2a', serviceCode: 'MAP', invoiceTotalAmount: 1500000, paidAmount: 560000, dueAmount: 940000 }] })
+    for (const value of ['Gói &amp; loại khảo sát', 'Khảo sát định kỳ', 'Bản đồ: 3\\.000\\s₫/trụ', 'Sàng lọc bệnh: 2\\.000\\s₫/trụ', '3 lượt', '2 đạt', 'Cần cọc 200\\.000', 'Còn lại 940\\.000', '560\\.000']) assert.match(richList, new RegExp(value), value)
+    assert.doesNotMatch(richList, /NaN|undefined/)
+    const detailFlights = [
+      { captureAttemptId: 'a1', attemptIndex: 1, flightType: 'MAP', baseFlightType: 'MAP', isReflight: false, isFreeReflight: false, reflightTriggerStatus: null, status: 'REFLIGHT_REQUIRED', startedAt: '2026-11-01T01:00:00Z', endedAt: '2026-11-01T02:00:00Z' },
+      { captureAttemptId: 'a2', attemptIndex: 2, flightType: 'REFLIGHT', baseFlightType: 'MAP', isReflight: true, isFreeReflight: true, reflightTriggerStatus: 'REFLIGHT_REQUIRED', status: 'ACCEPTED', startedAt: '2026-11-02T01:00:00Z', endedAt: null },
+      { captureAttemptId: 'a3', attemptIndex: 3, flightType: 'DISEASE_CAPTURE', baseFlightType: 'DISEASE_CAPTURE', isReflight: false, isFreeReflight: false, reflightTriggerStatus: null, status: 'PLANNED', startedAt: null, endedAt: null },
+    ]
+    const richDetail = render('OWNER', [], { order: { ...confirmedOrder, ...v3Fields, currentAppointment: { ...confirmedOrder.currentAppointment, flightType: 'MAP' } }, flights: detailFlights })
+    for (const value of ['Lịch bay lập bản đồ', 'Các lần bay của đơn', '3 lượt đã bay · 2 lượt đạt', 'Bay lại chất lượng · Bản đồ', 'Miễn phí', 'Cần bay lại \\(Chất lượng\\)', 'Hoàn tất \\(Đạt\\)', 'Bay sàng lọc bệnh', 'Đã lên kế hoạch', 'Chưa bắt đầu', 'Khảo sát định kỳ', '3 lượt bay', 'Bản đồ 3\\.000\\s₫/trụ']) assert.match(richDetail, new RegExp(value), value)
+    // Đơn chờ cọc hiện sẵn số tiền cọc, không còn câu "Xem số tiền khi tạo phiên".
+    assert.match(richDetail, /payment-summary-label">Cọc khảo sát<\/span><strong>200\.000/)
+    assert.doesNotMatch(richDetail, /Xem số tiền khi tạo phiên trả cọc/)
+    assert.doesNotMatch(button(richDetail, 'Trả cọc'), /disabled=""/, 'purpose CAPTURE rule unchanged when flightType is present')
+    assert.match(render('OWNER', [], { flights: [] }), /Chưa có lượt bay nào/)
+    assert.match(render('OWNER', [], { order: { ...confirmedOrder, currentAppointment: { ...confirmedOrder.currentAppointment, flightType: 'REFLIGHT' } } }), /Lịch bay lại/)
+    // Hóa đơn: Tổng − cọc − đã trả thêm = còn lại, kèm tiền thừa.
+    const deductions = render('OWNER', [], { order: settlementOrder, invoice: { ...ownerInvoice, depositCreditedAmount: 200000, paidAmount: 560000, overpaymentAmount: 0 } })
+    assert.match(deductions, /Tiền cọc đã thanh toán<\/dt><dd>− 200\.000/)
+    assert.match(deductions, /Đã thanh toán thêm<\/dt><dd>− 360\.000/)
+    assert.match(deductions, /Số tiền còn lại<\/dt><dd><strong>940\.000/)
+    assert.doesNotMatch(deductions, /Tiền thừa/)
+    assert.match(render('OWNER', [], { order: { ...settlementOrder, status: 'COMPLETED' }, invoice: { ...ownerInvoice, dueAmount: 0, depositCreditedAmount: 200000, paidAmount: 1600000, overpaymentAmount: 100000 } }), /Tiền thừa<\/dt><dd>100\.000/)
+    // F5: link thanh toán phần còn lại được khôi phục khi lịch sử còn giao dịch chờ đúng số tiền.
+    const balanceKey = 'agridrone.checkout.' + JSON.stringify(['tenant', 'owner@example.test', orderId, 'balance'])
+    const savedBalance = JSON.stringify({ orderId, paymentId: 'balance-pay', invoiceRevisionNumber: 2, amount: 940000, currency: 'VND', paymentStatus: 'PENDING', redirectUrl: 'https://pay.example/balance', expiresAt: '2099-01-01T00:00:00Z' })
+    const balancePayment = { ...paymentItem, surveyPaymentId: 'balance-pay', purpose: 'FINAL_BALANCE', amount: 940000, status: 'PENDING' }
+    const restored = render('OWNER', [balancePayment], { order: settlementOrder, invoice: { ...ownerInvoice, checkoutToken: 'token' }, stored: { [balanceKey]: savedBalance } })
+    assert.match(restored, /Mở trang thanh toán phần còn lại/)
+    assert.match(restored, /href="https:\/\/pay\.example\/balance"/)
+    const settled = render('OWNER', [{ ...balancePayment, status: 'PAID' }], { order: settlementOrder, invoice: { ...ownerInvoice, checkoutToken: 'token' }, stored: { [balanceKey]: savedBalance } })
+    assert.doesNotMatch(settled, /Mở trang thanh toán phần còn lại/)
+    const revised = render('OWNER', [balancePayment], { order: settlementOrder, invoice: { ...ownerInvoice, invoiceRevisionNumber: 3, checkoutToken: 'token' }, stored: { [balanceKey]: savedBalance } })
+    assert.doesNotMatch(revised, /Mở trang thanh toán phần còn lại/)
     assert.equal(fetches, 0)
   } finally {
     clients.forEach(client => client.clear())

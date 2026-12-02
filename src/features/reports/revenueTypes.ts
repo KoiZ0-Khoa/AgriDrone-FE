@@ -22,6 +22,16 @@ export interface FinancialReportLine extends RefundBreakdown {
   farmName?: string
   farmCode?: string | null
   orderCreatedAt?: string | null
+  // BE caf5003+: gói và đơn giá đã chốt theo lịch sử cuối kỳ. Đơn LEGACY có các trường giá/trụ = null.
+  isLegacy?: boolean
+  serviceName?: string
+  pricePerPole?: number | null
+  mappingPricePerPole?: number | null // null với MAP
+  plantHealthPricePerPole?: number | null // null với MAP
+  mappingPoleCount?: number | null
+  plantHealthPoleCount?: number | null // null với MAP
+  mappingSubtotal?: number | null // null với MAP
+  plantHealthSubtotal?: number | null // null với MAP
   service: RevenueLineService
   publishedServiceValue: number
   serviceRefunds: number

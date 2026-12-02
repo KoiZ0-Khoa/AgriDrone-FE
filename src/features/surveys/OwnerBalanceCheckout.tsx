@@ -1,19 +1,25 @@
 import { useMutation } from '@tanstack/react-query'
 import { Alert, Button, Modal, Space } from 'antd'
-import { useRef, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { ApiError } from '../../api/client'
+import { useAuth } from '../auth/AuthContext'
+import { balanceCheckoutHistoryState, balanceCheckoutMatchesInvoice, balanceCheckoutStorageKey, balanceCheckoutUrl, forgetCheckout, readBalanceCheckout, rememberBalanceCheckout, type SavedBalanceCheckout } from './checkoutStorage'
 import { createOwnerBalanceCheckout, getOwnerOrderInvoice } from './ownerOrderApi'
 import type { OwnerSurveyInvoice, OwnerSurveyOrder } from './ownerOrderTypes'
-import { money, paymentCheckoutUrl } from './paymentWorkflow'
+import { money, type PaymentHistory } from './paymentWorkflow'
 import { SurveyMutationError } from './SurveyMutationError'
 import { dateTime } from './workflow'
 
 type InvoiceSnapshot = Pick<OwnerSurveyInvoice, 'invoiceRevisionNumber' | 'dueAmount' | 'currency'>
 
-export function OwnerBalanceCheckout({ token, tenantId, order, invoice, disabled, refresh }: {
+export function OwnerBalanceCheckout({ token, tenantId, order, invoice, history, disabled, refresh }: {
   token: string; tenantId: string; order: OwnerSurveyOrder; invoice: OwnerSurveyInvoice
-  disabled: boolean; refresh: () => Promise<unknown>
+  history: PaymentHistory | undefined; disabled: boolean; refresh: () => Promise<unknown>
 }) {
+  const email = useAuth().session?.email ?? ''
+  const storageKey = balanceCheckoutStorageKey(tenantId, email, order.surveyOrderId)
+  // Phiên đã tạo trước khi F5; chỉ dùng lại khi lịch sử xác nhận giao dịch còn chờ thanh toán.
+  const [saved, setSaved] = useState<SavedBalanceCheckout | null>(() => readBalanceCheckout(storageKey, order.surveyOrderId))
   const [confirmed, setConfirmed] = useState<InvoiceSnapshot | null>(null)
   const operation = useRef<{ fingerprint: string; key: string } | null>(null)
   const submitting = useRef(false)
@@ -35,6 +41,7 @@ export function OwnerBalanceCheckout({ token, tenantId, order, invoice, disabled
       }
       return result
     },
+    onSuccess: result => { rememberBalanceCheckout(storageKey, result); setSaved(null) },
     onError: error => {
       if (error instanceof ApiError && error.code === 'Payment.ProviderUnavailable') operation.current = null
     },
@@ -44,17 +51,17 @@ export function OwnerBalanceCheckout({ token, tenantId, order, invoice, disabled
       await refresh()
     },
   })
+  const savedState = saved ? balanceCheckoutHistoryState(saved, history) : null
+  // Bỏ phiên đã lưu khi hóa đơn/số tiền đổi, giao dịch đã kết thúc, hoặc lịch sử đã tải mà không còn giao dịch này.
+  const savedStale = !!saved && (!balanceCheckoutMatchesInvoice(saved, order, invoice) || savedState === 'closed' || (!!history && savedState === 'unknown'))
+  useEffect(() => { if (savedStale) { forgetCheckout(storageKey); setSaved(null) } }, [savedStale, storageKey])
   if (order.status !== 'AWAITING_SETTLEMENT') return null
-  const checkout = mutation.data
+  const checkout: SavedBalanceCheckout | null | undefined = mutation.data ?? (saved && !savedStale && savedState === 'open' ? saved : null)
   let url: string | null = null
   let linkError: Error | null = null
-  if (checkout && checkout.invoiceRevisionNumber === invoice.invoiceRevisionNumber && checkout.amount === invoice.dueAmount && checkout.currency === invoice.currency) {
-    try {
-      url = paymentCheckoutUrl({
-        surveyOrderId: checkout.orderId, amount: checkout.amount, paymentStatus: checkout.paymentStatus,
-        expiresAt: checkout.expiresAt ?? '', redirectUrl: checkout.redirectUrl,
-      }, order.surveyOrderId)
-    } catch (error) { linkError = error instanceof Error ? error : new Error('Liên kết thanh toán không hợp lệ.') }
+  if (checkout && balanceCheckoutMatchesInvoice(checkout, order, invoice)) {
+    try { url = balanceCheckoutUrl(checkout, order.surveyOrderId) }
+    catch (error) { linkError = error instanceof Error ? error : new Error('Liên kết thanh toán không hợp lệ.') }
   }
   if (invoice.dueAmount === 0) return <Alert className="workflow-notice" type="info" showIcon title="Đã đủ tiền. Đang chờ hệ thống phát hành kết quả." />
   const changed = confirmed && (confirmed.invoiceRevisionNumber !== invoice.invoiceRevisionNumber ||
@@ -64,7 +71,7 @@ export function OwnerBalanceCheckout({ token, tenantId, order, invoice, disabled
     {url && checkout ? <Space wrap>
       <Button type="primary" href={url} target="_blank" rel="noopener noreferrer">Mở trang thanh toán phần còn lại</Button>
       <span>Hết hạn {dateTime(checkout.expiresAt)}</span>
-    </Space> : <Button type="primary" disabled={disabled || mutation.isPending || !invoice.checkoutToken}
+    </Space> : <Button type="primary" disabled={disabled || mutation.isPending || !invoice.checkoutToken || (!!saved && !savedStale)}
       loading={mutation.isPending} onClick={() => setConfirmed(invoice)}>Thanh toán phần còn lại</Button>}
     <Modal title="Xác nhận số tiền thanh toán" open={confirmed !== null} okText="Tạo phiên thanh toán" cancelText="Quay lại"
       confirmLoading={mutation.isPending} okButtonProps={{ disabled: disabled || !!changed || mutation.isPending }}

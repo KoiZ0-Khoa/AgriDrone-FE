@@ -23,7 +23,7 @@ test('Admin cancel decision uses the V3 route, order version and replay key', as
       return Response.json({ success: true, orderId })
     }
 
-    const order = { surveyOrderId: orderId, surveyServiceCode: 'MAP', status: 'AWAITING_REFLIGHT_DECISION', orderVersion: 52, farmName: 'Hàm Thuận' }
+    const order = { surveyOrderId: orderId, serviceCode: 'MAP', status: 'AWAITING_REFLIGHT_DECISION', orderVersion: 52, farmName: 'Hàm Thuận' }
     const action = systemOrderCancellationAction(token, readAuthUserId(token), order)
     const values = { kind: 'SERVICE_FAILURE', reason: '  Chuyến bay không thể thực hiện lại.  ' }
     await action.run(values)

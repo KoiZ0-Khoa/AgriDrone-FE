@@ -157,13 +157,23 @@ test('survey screens render real BE response shapes for public, Admin, Owner and
     assert.match(mappedFarm, /Zone A/)
     assert.match(mappedFarm, /Bản đồ đã công bố: phiên bản 2/)
     const order = { surveyOrderId: 'order', orderNumber: 'SO-TEST', tenantId: 'tenant', farmId: 'farm', farmCode: 'FARM', farmName: 'Farm One', surveyServiceName: 'Plant Health', status: 'AWAITING_APPOINTMENT', orderVersion: 51, requiresBaselineMapping: true, currentAppointmentId: null, currentAppointmentVersion: null, currentAppointmentStatus: null, currentAppointmentPurpose: null, createdAt: '2026-10-19T00:00:00Z', updatedAt: '2026-10-19T00:00:00Z' }
-    const adminOrders = render(SystemOrdersPage, 'SYSTEM_ADMIN', [[['system-survey-orders', 1, { status: '', tenantId: '', farmId: '' }], { items: [order], totalCount: 1 }]])
+    // GET /api/v3/system-admin/survey-orders (BE caf5003) trả kiểu đơn V3 riêng, khác đơn của Manager.
+    const adminOrder = { surveyOrderId: 'order', orderNumber: 'SO-TEST', tenantId: 'tenant', tenantName: 'Đơn vị An Phú', farmId: 'farm', farmName: 'Farm One', farmCode: 'FARM', serviceCode: 'COMBO', serviceName: 'Combo bản đồ + khảo sát sức khỏe cây', requestKind: 'FOLLOW_UP', status: 'AWAITING_APPOINTMENT', orderVersion: 51, flightCount: 3, completedFlightCount: 2, pricePerPole: 5000, mappingPricePerPole: 3000, plantHealthPricePerPole: 2000, mappingPoleCount: 480, plantHealthPoleCount: 300, mappingSubtotal: 1440000, plantHealthSubtotal: 600000, depositAmount: 500000, currency: 'VND', invoiceTotalAmount: 2040000, paidAmount: 500000, dueAmount: 1540000, createdAt: '2026-10-19T00:00:00Z', updatedAt: '2026-10-19T00:00:00Z' }
+    const adminOrders = render(SystemOrdersPage, 'SYSTEM_ADMIN', [[['system-survey-orders', 1, { status: '', tenantId: '', farmId: '', orderId: '', serviceCode: '' }], { items: [adminOrder], totalCount: 1 }]])
+    assert.match(adminOrders, /Combo bản đồ \+ khảo sát sức khỏe cây/)
+    assert.match(adminOrders, /Khảo sát định kỳ/)
+    assert.match(adminOrders, /Bản đồ: 480 trụ × 3\.000/)
+    assert.match(adminOrders, /Sàng lọc bệnh: 300 trụ × 2\.000/)
+    assert.match(adminOrders, /3 lượt/)
+    assert.match(adminOrders, /Còn lại 1\.540\.000/)
     assert.match(adminOrders, /SO-TEST/)
     assert.match(adminOrders, /Farm One/)
     assert.doesNotMatch(adminOrders, /authorizations|Quản lý giấy tờ/)
-    assert.doesNotMatch(adminOrders, /Thanh toán SePay|Cất cánh|<span>Hủy đơn<\/span>/)
-    const renderAdminOrder = nextOrder => render(SystemOrdersPage, 'SYSTEM_ADMIN', [[['system-survey-orders', 1, { status: '', tenantId: '', farmId: '' }], { items: [nextOrder], totalCount: 1 }]])
-    const cancelable = { ...order, surveyServiceCode: 'MAP', status: 'AWAITING_REFLIGHT_DECISION' }
+    assert.doesNotMatch(adminOrders, /Thanh toán SePay|Cất cánh/)
+    // Danh sách admin giờ chỉ gồm đơn V3 nên đơn đang chờ lịch bay được phép hủy.
+    assert.match(adminOrders, /<span>Hủy đơn<\/span>/)
+    const renderAdminOrder = nextOrder => render(SystemOrdersPage, 'SYSTEM_ADMIN', [[['system-survey-orders', 1, { status: '', tenantId: '', farmId: '', orderId: '', serviceCode: '' }], { items: [nextOrder], totalCount: 1 }]])
+    const cancelable = { ...adminOrder, serviceCode: 'MAP', status: 'AWAITING_REFLIGHT_DECISION' }
     assert.match(renderAdminOrder(cancelable), /<span>Hủy đơn<\/span>/)
     for (const status of ['CAPTURING', 'COMPLETED', 'CANCELLED']) {
       assert.doesNotMatch(renderAdminOrder({ ...cancelable, status }), /<span>Hủy đơn<\/span>/)
