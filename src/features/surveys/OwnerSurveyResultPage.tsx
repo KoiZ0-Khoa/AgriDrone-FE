@@ -13,6 +13,7 @@ import {
   type PublishedSurveyResult, type PublishedSurveySummary, type SurveyPole,
 } from './ownerSurveyResultApi'
 import { getOwnerOrder } from './ownerOrderApi'
+import { DiseaseGuideSection } from './DiseaseGuideSection'
 import { OwnerQualityRefundPanel } from './OwnerQualityRefundPanel'
 import { ownerGuid } from './ownerOrderWorkflow'
 import { OwnerPlantMapLayout, PublishedFindingEvidenceDialog, publishedFindingsByProfile, type PublishedPlantEvidence } from './PublishedPlantFindings'
@@ -78,6 +79,7 @@ function PublishedResult({ token, tenantId, scopeKey, orderId }: { token: string
           } },
         ]} />
     </section> : null}
+    <DiseaseGuideSection guides={result.guides} />
     {result.imageIds.length ? <section className="resource-panel workflow-section">
       <div className="resource-panel-heading"><strong>Ảnh khảo sát</strong></div>
       <PublishedSurveyImagePicker key={result.summary.publicationId} token={token} tenantId={tenantId} summary={result.summary}

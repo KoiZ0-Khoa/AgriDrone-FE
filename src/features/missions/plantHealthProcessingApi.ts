@@ -1,11 +1,13 @@
 import { ApiError, apiRequest } from '../../api/client'
 import type { GeoJsonPolygon } from '../farms/types'
+import type { DiseaseGuide } from '../surveys/plantHealthApi'
 
 export type DiseaseDetectOptions = { confidenceThreshold: number; matchingToleranceMeters: number; zoneRadiusMeters: number; minDiseasedTrees: number; polygonGeoJson?: GeoJsonPolygon }
 export type DiseaseDetectResult = {
   missionId: string; modelName: string; totalImagesScanned: number; totalDetections: number; diseaseSummary: Record<string, number>; csvDownloadUrl: string | null
   detections: { id: string; classId: number; className: string; lat: number; lon: number; confidence: number; bboxX: number; bboxY: number; bboxW: number; bboxH: number; imageName: string; cropImageUrl: string | null; annotatedImageUrl: string | null }[]
   annotatedImageUrls: string[] | null
+  guides?: DiseaseGuide[] | null
   jobId?: string | null
   sourceRevision?: number | null
 }

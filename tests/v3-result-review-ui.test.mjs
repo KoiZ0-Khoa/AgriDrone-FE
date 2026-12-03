@@ -106,10 +106,19 @@ test('V3 result review page renders MAP count and freeze, COMBO decisions, and t
     }
 
     const pendingReview = { ...mapReview, serviceCode: 'COMBO', screensDisease: true, comboPendingBatch: batch }
-    const completedJob = sourceRevision => ({ jobId: `job-${sourceRevision}`, missionId: 'm', status: 'COMPLETED', result: {
-      jobId: `job-${sourceRevision}`, missionId: 'm', sourceRevision, totalImagesScanned: 216, totalDetections: 1, diseaseSummary: {}, detections: [],
+    const completedJob = (sourceRevision, guides) => ({ jobId: `job-${sourceRevision}`, missionId: 'm', status: 'COMPLETED', result: {
+      jobId: `job-${sourceRevision}`, missionId: 'm', sourceRevision, totalImagesScanned: 216, totalDetections: 1, diseaseSummary: {}, detections: [], guides,
     } })
     const combo = render(pendingReview, undefined, undefined, undefined, completedJob(batch.sourceRevision))
+    assert.doesNotMatch(combo, /Hướng dẫn tham khảo/)
+    const guide = { guidanceId: 'guide-manager', code: 'MANAGER_GUIDE', versionNumber: 1, suspectedClassCode: 'SUNBURN',
+      sourceTitle: 'Nguồn cho Manager', sourceReference: 'Tài liệu mẫu, trang 1', guidanceText: 'Nội dung hướng dẫn trong job đã hoàn tất.' }
+    const withGuides = render(pendingReview, undefined, undefined, undefined, completedJob(batch.sourceRevision, [guide]))
+    assert.match(withGuides, /Hướng dẫn tham khảo/)
+    assert.match(withGuides, /Cháy nắng/)
+    assert.match(withGuides, /Nội dung hướng dẫn trong job đã hoàn tất/)
+    assert.match(withGuides, /Nguồn cho Manager · Tài liệu mẫu, trang 1/)
+    assert.doesNotMatch(render(pendingReview, undefined, undefined, undefined, completedJob(batch.sourceRevision, null)), /Hướng dẫn tham khảo/)
     assert.match(combo, /Duyệt phát hiện, vùng bệnh và mục chặn/)
     assert.match(combo, /Bản đồ và ảnh minh chứng/)
     assert.match(combo, /Trụ khảo sát \(1234\)/)
