@@ -1,6 +1,6 @@
 import { ArrowLeftOutlined, ReloadOutlined } from '@ant-design/icons'
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { Alert, App, Button, Checkbox, Divider, Flex, Form, Input, InputNumber, Modal, Popconfirm, Radio, Space, Steps, Table, Tag } from 'antd'
+import { Alert, App, Button, Checkbox, Divider, Flex, Form, InputNumber, Modal, Popconfirm, Radio, Space, Steps, Table, Tag } from 'antd'
 import { useEffect, useRef, useState } from 'react'
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import { ApiError } from '../../api/client'
@@ -109,8 +109,8 @@ export function ManagerMissionDetailPage() {
   const orderIdParam = params.get('orderId') ?? ''
   const client = useQueryClient()
   const [answers, setAnswers] = useState<Record<string, boolean>>({})
-  const [suitableForFlight, setSuitableForFlight] = useState(false)
-  const [notes, setNotes] = useState('')
+  // null = chưa chọn kết luận; bắt người dùng chọn rõ thay vì mặc định "không phù hợp".
+  const [suitableForFlight, setSuitableForFlight] = useState<boolean | null>(null)
   const [operation, setOperation] = useState<{ payload: string; key: string } | null>(null)
   // Tracks the freshest Mission snapshot across preflight/start/complete-flight/cancel/fail/reschedule responses, overriding the list-based fetch below.
   const [latest, setLatest] = useState<MissionDetail | null>(null)
@@ -162,6 +162,11 @@ export function ManagerMissionDetailPage() {
   const droneQuery = useQuery({ queryKey: ['mission-drone', farmId, mission?.droneId], queryFn: ({ signal }) => api.getFarmDroneDetails(token, farmId, mission!.droneId, signal), enabled: Boolean(mission) })
   const checklistQuery = useQuery({ queryKey: ['mission-checklist', farmId, missionId], queryFn: ({ signal }) => api.getActivePreflightChecklist(token, farmId, missionId, signal), enabled: scheduled && !preflightDone })
   const currentAnswers = checklistQuery.data ? { ...Object.fromEntries(checklistQuery.data.items.map(item => [item.key, false])), ...answers } : answers
+  const checklistItems = checklistQuery.data?.items ?? []
+  const checkedCount = checklistItems.filter(item => currentAnswers[item.key] === true).length
+  const allChecklistChecked = checkedCount === checklistItems.length
+  // BE từ chối "phù hợp để bay" khi còn mục chưa đạt, nên bỏ chọn khi người dùng gỡ một mục.
+  const flightDecision = suitableForFlight === true && !allChecklistChecked ? null : suitableForFlight
   // Dùng để quyết định có cần gửi kèm boundary trong lần publish GPS cây đầu tiên không (farm chưa có ranh giới nào) — cùng queryKey với ManagerFarmDetailPage/ManagerPlantHealthMapPage nên cache dùng chung.
   const farmContextQuery = useQuery({ queryKey: ['manager-farm-context', farmId], queryFn: ({ signal }) => getFarmContext(token, farmId, signal) })
   // latest.purpose chỉ có trong cùng phiên (giống surveyOrderId) — mất sau khi tải lại trang. Suy từ hậu tố missionCode
@@ -299,8 +304,10 @@ export function ManagerMissionDetailPage() {
   const preflightMutation = useMutation({
     mutationFn: async () => {
       if (!mission || !checklistQuery.data || version === undefined) throw new Error('Chưa tải đủ dữ liệu nhiệm vụ hoặc checklist.')
-      if (suitableForFlight && Object.values(currentAnswers).some(value => value === false)) throw new Error('Không thể đánh dấu phù hợp để bay khi còn câu trả lời "Không".')
-      const body = { expectedMissionVersion: version, checklistDefinitionId: checklistQuery.data.definitionId, checklistVersion: checklistQuery.data.versionNumber, answers: currentAnswers, suitableForFlight, notes: notes.trim() || null, deviceCompletedAt: new Date().toISOString() }
+      if (flightDecision === null) throw new Error('Chọn kết luận phù hợp hoặc không phù hợp để bay.')
+      if (flightDecision && Object.values(currentAnswers).some(value => value === false)) throw new Error('Không thể đánh dấu phù hợp để bay khi còn câu trả lời "Không".')
+      // Ô ghi chú đã ẩn khỏi giao diện (không có màn hình nào đọc lại), nên luôn gửi null.
+      const body = { expectedMissionVersion: version, checklistDefinitionId: checklistQuery.data.definitionId, checklistVersion: checklistQuery.data.versionNumber, answers: currentAnswers, suitableForFlight: flightDecision, notes: null, deviceCompletedAt: new Date().toISOString() }
       const next = operationFor(operation, body)
       setOperation(next)
       return api.completeMissionPreflight(token, farmId, missionId, body, next.key)
@@ -665,7 +672,7 @@ export function ManagerMissionDetailPage() {
       danger: true,
       fields: [
         { key: 'reason', label: 'Lý do từ chối', kind: 'multiline', max: 500 },
-        { key: 'evidence', label: 'Bằng chứng kỹ thuật', kind: 'multiline', max: 500 },
+        { key: 'evidence', label: 'Căn cứ kỹ thuật', kind: 'multiline', max: 500 },
       ],
       run: async values => {
         const body = {
@@ -773,24 +780,26 @@ export function ManagerMissionDetailPage() {
       {preflightDone ? <StatusNote tone={preflightSuitable ? 'success' : 'attention'} title="Đã hoàn tất checklist preflight" description={`Phù hợp để bay: ${preflightSuitable ? 'Có' : 'Không'}.`} />
         : checklistQuery.isPending ? <CommonState type="loading" />
         : checklistQuery.isError ? <CommonState type="error" description={missionError(checklistQuery.error)} retry={() => checklistQuery.refetch()} />
-        : checklistQuery.data ? <>
-          <p className="form-hint">Checklist trước khi bay · v{checklistQuery.data.versionNumber}</p>
-          <Form layout="vertical">
-            <fieldset className="workflow-checklist">
-              <legend>Các điều kiện cần đạt</legend>
-              {checklistQuery.data.items.map(item => <Form.Item key={item.key}>
-                <Checkbox checked={currentAnswers[item.key] === true} disabled={preflightMutation.isPending} onChange={event => setAnswers(previous => ({ ...previous, [item.key]: event.target.checked }))}>
-                  {item.prompt}{item.required ? ' *' : ''}
-                </Checkbox>
-              </Form.Item>)}
-            </fieldset>
-            <Form.Item label="Ghi chú (không bắt buộc)"><Input.TextArea rows={3} disabled={preflightMutation.isPending} value={notes} onChange={event => setNotes(event.target.value)} /></Form.Item>
-            <Form.Item><Checkbox checked={suitableForFlight} disabled={preflightMutation.isPending} onChange={event => setSuitableForFlight(event.target.checked)}>Phù hợp để bay</Checkbox></Form.Item>
-          </Form>
-          <p className="form-hint">* là điều kiện bắt buộc.</p>
-          {preflightMutation.error ? <Alert type="error" showIcon message={missionError(preflightMutation.error)} /> : null}
-          <Button type="primary" loading={preflightMutation.isPending} onClick={() => preflightMutation.mutate()}>Hoàn tất checklist</Button>
-        </> : null}
+        : checklistQuery.data ? <div className="preflight-checklist">
+          <div className="preflight-checklist-head">
+            <span>Đánh dấu từng mục sau khi kiểm tra thực tế tại hiện trường.</span>
+            <span className="preflight-checklist-count">{checkedCount}/{checklistItems.length} mục đạt<small> · v{checklistQuery.data.versionNumber}</small></span>
+          </div>
+          <ul className="preflight-checklist-items">
+            {checklistItems.map(item => <li key={item.key} className={currentAnswers[item.key] === true ? 'is-checked' : undefined}>
+              <Checkbox checked={currentAnswers[item.key] === true} disabled={preflightMutation.isPending} onChange={event => setAnswers(previous => ({ ...previous, [item.key]: event.target.checked }))}>{item.prompt}</Checkbox>
+              {item.required ? <Tag className="preflight-required" bordered={false}>Bắt buộc</Tag> : null}
+            </li>)}
+          </ul>
+          <div className="preflight-checklist-decision">
+            <strong>Kết luận</strong>
+            <Radio.Group optionType="button" buttonStyle="solid" value={flightDecision} disabled={preflightMutation.isPending} onChange={event => setSuitableForFlight(event.target.value as boolean)}
+              options={[{ value: true, label: 'Phù hợp để bay', disabled: !allChecklistChecked }, { value: false, label: 'Không phù hợp, hoãn bay' }]} />
+            {!allChecklistChecked ? <span className="preflight-checklist-note">Đánh dấu đủ các mục để chọn "Phù hợp để bay".</span> : null}
+          </div>
+          {preflightMutation.error ? <Alert type="error" showIcon title={missionError(preflightMutation.error)} /> : null}
+          <Button type="primary" disabled={flightDecision === null} loading={preflightMutation.isPending} onClick={() => preflightMutation.mutate()}>Hoàn tất checklist</Button>
+        </div> : null}
     </StepSection> : null}
     {scheduled && !preflightDone ? <StatusNote tone="waiting" title="Chờ hoàn tất checklist trước khi bay" description="Bước &quot;Bắt đầu bay&quot; mở sau khi checklist hoàn tất." /> : null}
     {v3Capture && ((scheduled && preflightDone) || inFlight) ? <StepSection title={scheduled ? 'Bắt đầu bay' : 'Kết thúc chuyến bay'} status="active">

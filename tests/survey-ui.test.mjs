@@ -131,9 +131,8 @@ test('survey screens render real BE response shapes for public, Admin, Owner and
     const detail = { farmId: 'farm', tenantId: 'tenant', code: 'FARM', name: 'Farm One', address: 'Long An', areaHectares: 2.5, centerPoint: { type: 'Point', coordinates: [108.1, 10.9] }, approvedBoundary: null, zones: [], publishedBaseMap: null, version: 413, status: 'ACTIVE' }
     const renderDetail = (value, assignments = [assignment]) => render(ManagerFarmDetailPage, 'SYSTEM_MANAGER', [[['manager-assigned-farms'], assignments], [['manager-farm-context', 'farm'], value], [['farm-boundary-exceptions', 'farm', ''], []]], {}, '/manager/farms/farm')
     const farmDetail = renderDetail(detail)
-    assert.match(farmDetail, /Kinh độ/)
-    assert.match(farmDetail, /108,1/)
-    assert.match(farmDetail, /10,9/)
+    assert.match(farmDetail, /Tọa độ tâm/)
+    assert.match(farmDetail, /10\.9000000, 108\.1000000/)
     assert.match(farmDetail, /Chỉnh sửa nông trại/)
     const generatedFarmCode = 'FARM-01A17D91FC96732ABAFF93FB21B78D89'
     assert.doesNotMatch(renderDetail({ ...detail, code: generatedFarmCode }).replace(/<[^>]*>/g, ''), new RegExp(generatedFarmCode))

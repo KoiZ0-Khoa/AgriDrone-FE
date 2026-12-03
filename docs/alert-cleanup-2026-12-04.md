@@ -197,3 +197,36 @@ Bảng tone của StatusNote:
 | Test regex văn bản fail | chỉ `tests/survey-ui.test.mjs` bị sửa (xem lớp 3). Các test khác không phụ thuộc vào Alert |
 
 Bản sao `src/` trước lớp 4 được giữ tạm ở thư mục scratchpad của phiên (sẽ mất khi dọn máy). Muốn lần lại thay đổi lâu dài thì dùng file này.
+
+---
+
+## Checklist trước khi bay (ManagerMissionDetailPage) — 2026-12-04
+
+- **Ẩn ô "Ghi chú (không bắt buộc)"**: BE có lưu `PreflightNotes` nhưng không màn hình nào đọc lại (API danh sách mission không trả trường này). FE luôn gửi `notes: null`.
+- **Bố cục mới** (class `.preflight-checklist*` trong `global.css`, thay `fieldset.workflow-checklist` + legend):
+  - Dòng đầu: hướng dẫn + bộ đếm "N/M mục đạt · vX" (bỏ khung xám "Checklist trước khi bay · v1" lặp tiêu đề).
+  - Mục checklist dạng hàng có viền, hàng đã tick nền xanh nhạt; nhãn "Bắt buộc" thay dấu `*` và dòng chú thích "* là điều kiện bắt buộc".
+  - "Kết luận": Radio dạng nút "Phù hợp để bay" / "Không phù hợp, hoãn bay" thay checkbox. State `suitableForFlight` giờ là `boolean | null` (mặc định null = chưa chọn), nút "Hoàn tất checklist" bị khóa tới khi chọn. "Phù hợp để bay" chỉ chọn được khi tick đủ mọi mục (đúng luật BE); gỡ một mục thì kết luận "phù hợp" tự bỏ chọn (`flightDecision`).
+- `.workflow-checklist` vẫn giữ vì RequestsPage còn dùng.
+
+---
+
+## Dựng lại trang chi tiết nông trại `/farms/:farmId` — 2026-12-04
+
+- Trang chuyển sang file riêng `src/features/farms/FarmDetailPage.tsx`; `FarmsPage.tsx` chỉ re-export (`App.tsx` và test `farm-owner-navigation` vẫn import từ `FarmsPage`).
+- Bản đồ xem nhanh ở `src/features/farms/FarmOverviewMap.tsx`, lazy-load (Leaflet không được nạp khi render SSR trong test).
+- Nguồn dữ liệu (lỗi ở khối phụ thì hiện "—"/ẩn, không chặn trang):
+  - `getFarm` (như cũ), `getMapVersions` → bản đồ PUBLISHED mới nhất → `getMapVersion` (ranh giới + trụ ACTIVE).
+  - `getPublishedSurveyHistory` (số lần khảo sát, ngày gần nhất, danh sách kết quả).
+  - `getOwnerOrders` (chỉ OWNER), lọc FE theo `farmId` trên 20 đơn mới nhất → đơn đang chạy.
+  - `getZones` (số khu vực).
+- Trạng thái ô bản đồ: có bản đồ nền → ranh giới + trụ; chưa có bản đồ nhưng có đơn đang chạy → ghim + vòng nét đứt "Bản đồ đang được xử lý"; có tâm → ghim "Chưa có bản đồ nền"; không có tâm → khung xám "Chưa có vị trí vườn".
+- Bỏ thẻ "Ranh giới canh tác" cũ (đọc `farm.boundary`, thường null kể cả khi đã có ranh giới duyệt) và phụ đề "Dữ liệu chính thức từ backend".
+- CSS: các class `.farm-overview-*` cuối `global.css`.
+
+## Dựng lại trang Manager `/manager/farms/:farmId` — 2026-12-04
+
+- Cùng bố cục với trang Owner, dùng lại `FarmOverviewMap` và CSS `.farm-overview-*`; thêm `.farm-overview-tools` (3 lối tắt: Bản đồ và trụ cây, Duyệt bản đồ nền, Bản đồ sức khỏe cây — thay 3 section gần như trống).
+- Ranh giới vẽ từ `approvedBoundary.geometry` của operational-context; trụ cây + số trụ từ `getMapVersions`/`getMapVersion` theo `publishedBaseMap.id` (lỗi thì "—").
+- Giữ nguyên: nút Tải lại / Chỉnh sửa nông trại (cùng điều kiện khóa), Cập nhật ranh giới (chuyển xuống chú thích bản đồ), bảng Nhiệm vụ bay, bảng Khu vực, `FarmBoundaryExceptions`, cảnh báo thiếu version / thiếu tâm.
+- Tọa độ gộp 1 dòng "lat, lon" (7 số lẻ, dấu chấm) → test `survey-ui.test.mjs` đổi từ `/Kinh độ/`, `/108,1/`, `/10,9/` sang `/Tọa độ tâm/`, `/10\.9000000, 108\.1000000/`.

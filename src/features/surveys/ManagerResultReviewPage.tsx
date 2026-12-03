@@ -17,7 +17,7 @@ import { ownerGuid } from './ownerOrderWorkflow'
 import { orderStatusLabels } from './orderWorkflow'
 import {
   acceptNearBoundaryGroups, blockerItems, blockerResolutionLabels, canAcceptNearBoundaryGroup, canExcludeComboGroup, comboBlockerDecision, comboBlockerGroups, comboBlockerLabel,
-  comboFindingHandling, comboFindingHandlingOptions, comboFindingLabel, comboReviewBody, comboReviewProblems, comboZoneDecisionOptions, comboZoneName,
+  comboFindingHandling, comboFindingHandlingOptions, comboFindingLabel, comboReviewBody, comboReviewPlantLinks, comboReviewProblems, comboZoneDecisionOptions, comboZoneName,
   defaultFreezeDecision, enforceOutsideComboExclusions, excludeComboGroups, findingDecisionLabels, freezeBlocker,
   freezeDecisionLabels, freezeResultBody, initialComboReviewDraft, isCombo, isDerivedComboBlocker, isFrozen, isStaleReviewError, outcomeLabels,
   outsideComboFindingIds, outsideComboFindingLabel, setComboFindingHandling,
@@ -189,6 +189,8 @@ function ComboReviewSection({ token, review, reload, checkHandoff }: { token: st
   const farmBoundary = mapQuery.data?.farmBoundaryVersionId && captureBoundaryId
     && mapQuery.data.farmBoundaryVersionId.toLowerCase() === captureBoundaryId.toLowerCase()
     ? mapBoundary(mapQuery.data.boundaryGeoJson) : null
+  // Cùng cách ghép phát hiện ↔ trụ như bản đồ (ComboReviewVisuals), để bảng hiện hàng/cột của trụ (kể cả trụ đã gắn lại trong bản nháp).
+  const plantLinks = batch && draft ? comboReviewPlantLinks(batch, mapQuery.data?.plants ?? [], draft.findings, review.comboSnapTargets ?? []) : null
   const mapAnchor = useRef<HTMLDivElement>(null)
   const operation = useRef<V3Operation | null>(null)
   useEffect(() => { operation.current = null }, [review.orderVersion])
@@ -289,6 +291,11 @@ function ComboReviewSection({ token, review, reload, checkHandoff }: { token: st
     <details className="combo-review-list">
     <summary>Danh sách phát hiện ({batch.findings.length})</summary>
     <Table<ComboPendingFinding> rowKey="findingId" size="small" dataSource={batch.findings} pagination={batch.findings.length > 20 ? { pageSize: 20 } : false} scroll={{ x: 900 }} locale={{ emptyText: 'Không có phát hiện nghi bệnh.' }} columns={[
+      { title: 'Trụ', render: (_, item) => {
+        const plant = plantLinks?.plantByFinding.get(item.findingId)
+        if (plant) return <strong className="combo-finding-plant">Hàng {plant.row} · Cột {plant.col}</strong>
+        return mapQuery.isLoading ? 'Đang tải…' : <Tag bordered={false}>Chưa gắn trụ</Tag>
+      } },
       { title: 'Nhãn AI', render: (_, item) => <><strong>{comboFindingLabel(item.suspectedClassCode)}</strong>{item.uncertainty === 'REQUIRES_REVIEW' ? <div className="form-hint">Cần xem lại</div> : null}</> },
       { title: 'Độ tin cậy', render: (_, item) => `${Math.round(item.confidence * 100)}%` },
       { title: 'Vị trí', render: (_, item) => `${item.latitude.toFixed(6)}, ${item.longitude.toFixed(6)}` },
