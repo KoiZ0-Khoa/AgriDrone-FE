@@ -1,4 +1,4 @@
-import { apiRequest as request } from '../api/client'
+import { ApiError, apiRequest as request } from '../api/client'
 
 export type Page<T> = { items: T[]; pageNumber: number; pageSize: number; totalCount: number; hasNextPage: boolean }
 export type Status = number | 'ACTIVE' | 'INACTIVE' | 'LOCKED' | 'Active' | 'Inactive' | 'Locked'
@@ -61,7 +61,16 @@ export const setMembershipActive = (token: string, membershipId: string, active:
 export const getPlantConditions = (token: string) => request<PlantCondition[]>('/api/catalog/plant-conditions', { token })
 export const createPlantCondition = (token: string, body: PlantHealthMetadata & { code: string; name: string; scientificName: string | null; conditionType: PlantConditionType; description: string | null; plantHealthLabelKind?: PlantHealthLabelKind | null }) => request<PlantConditionDetail>('/api/system/plant-conditions', { method: 'POST', token, body })
 export const versionPlantCondition = (token: string, conditionId: string, body: PlantHealthMetadata & { name: string; scientificName: string | null; description: string | null; expectedVersion: number }) => request<PlantConditionDetail>(`/api/system/plant-conditions/${id(conditionId)}/versions`, { method: 'POST', token, body })
-export const retirePlantCondition = (token: string, conditionId: string, expectedVersion: number) => request<void>(`/api/system/plant-conditions/${id(conditionId)}/retire`, { method: 'PUT', token, body: { expectedVersion } })
+export async function retirePlantCondition(token: string, conditionId: string, expectedVersion: number) {
+  try {
+    await request<void>(`/api/system/plant-conditions/${id(conditionId)}/retire`, { method: 'PUT', token, body: { expectedVersion } })
+  } catch (error) {
+    if (error instanceof ApiError && error.code === 'PlantCondition.RequiredPlantHealthLabel') {
+      throw new ApiError(error.status, 'Nhãn này đang được cấu hình là bắt buộc cho Plant Health.', error.code, error.traceId)
+    }
+    throw error
+  }
+}
 export const getHarvestQualityGrades = (token: string) => request<HarvestQualityGrade[]>('/api/catalog/harvest-quality-grades', { token })
 export const createHarvestQualityGrade = (token: string, body: { code: string; name: string; displayOrder: number }) => request<HarvestQualityGradeDetail>('/api/system/harvest-quality-grades', { method: 'POST', token, body })
 export const versionHarvestQualityGrade = (token: string, gradeId: string, body: { name: string; displayOrder: number; expectedVersion: number }) => request<HarvestQualityGradeDetail>(`/api/system/harvest-quality-grades/${id(gradeId)}/versions`, { method: 'POST', token, body })

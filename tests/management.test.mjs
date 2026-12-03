@@ -183,6 +183,19 @@ test('Plant Health label create/version preserve dataset semantics and the revie
   globalThis.fetch = async (url, options) => { assert.equal(url, 'http://test.local/api/system/plant-conditions/c%2F1/versions'); assert.deepEqual(JSON.parse(options.body), revision); return Response.json({ version: 62 }) }
   assert.equal((await api.versionPlantCondition('admin', 'c/1', revision)).version, 62)
 })
+
+test('retiring a configured required label reports the reason and preserves its trace ID', async () => {
+  globalThis.fetch = async () => Response.json({
+    errorCode: 'PlantCondition.RequiredPlantHealthLabel',
+    detail: 'The label is required.',
+    traceId: 'trace-required-label',
+  }, { status: 400 })
+  await assert.rejects(api.retirePlantCondition('admin', 'condition', 2), {
+    message: 'Nhãn này đang được cấu hình là bắt buộc cho Plant Health.',
+    code: 'PlantCondition.RequiredPlantHealthLabel',
+    traceId: 'trace-required-label',
+  })
+})
 afterEach(() => { globalThis.fetch = originalFetch })
 
 test('profile uses name/phone and preserves the returned fullName', async () => {
