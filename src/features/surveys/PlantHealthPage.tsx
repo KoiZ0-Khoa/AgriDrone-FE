@@ -1,6 +1,6 @@
 import { ReloadOutlined } from '@ant-design/icons'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
-import { Alert, Button, Collapse, Drawer, Space, Table, Tag, Typography } from 'antd'
+import { Alert, Button, Collapse, Drawer, Input, Select, Space, Table, Tag, Typography } from 'antd'
 import { useState } from 'react'
 import { Link } from 'react-router-dom'
 import { CommonState } from '../../components/CommonState'
@@ -8,11 +8,21 @@ import { ActionModal } from '../../management/ActionModal'
 import { text, type Action, type Field } from '../../management/actions'
 import { useAuth } from '../auth/AuthContext'
 import { changeGuidanceState, createAndActivateGuidance, getGuidanceHistory, getPlantHealth, type PlantHealthLabel, type SourcedGuidance } from './plantHealthApi'
-import { comboFindingLabel } from './resultReviewWorkflow'
+import { comboFindingLabel, normalizeComboClassCode } from './resultReviewWorkflow'
 import { dateTime, workflowError } from './workflow'
 
-const statusLabels = { DRAFT: 'Bản nháp', ACTIVE: 'Đã kích hoạt', RETIRED: 'Ngừng sử dụng' }
-const statusColors = { DRAFT: 'warning', ACTIVE: 'success', RETIRED: 'default' }
+const statusLabels = { EFFECTIVE: 'Có hiệu lực', SCHEDULED: 'Lên lịch', DRAFT: 'Bản nháp', EXPIRED: 'Hết hiệu lực', RETIRED: 'Ngừng sử dụng' }
+const statusColors = { EFFECTIVE: 'success', SCHEDULED: 'blue', DRAFT: 'warning', EXPIRED: 'default', RETIRED: 'default' }
+const statusPriority = { EFFECTIVE: 0, DRAFT: 1, SCHEDULED: 2, EXPIRED: 3, RETIRED: 4 }
+type GuidanceStatus = keyof typeof statusLabels
+type GuidanceFilter = 'CURRENT' | 'ALL' | GuidanceStatus
+type GuidanceVersion = { guide: SourcedGuidance; status: GuidanceStatus }
+type GuidanceRow = { code: string; name: string; current: GuidanceVersion; versions: GuidanceVersion[] }
+const statusFilters = [
+  { value: 'CURRENT', label: 'Có hiệu lực, lên lịch và bản nháp' },
+  { value: 'ALL', label: 'Tất cả trạng thái' },
+  ...Object.entries(statusLabels).map(([value, label]) => ({ value, label })),
+]
 const guidanceHistoryKey = ['plant-health-guidance-history'] as const
 const validCode = /^[A-Za-z][A-Za-z0-9_-]*$/
 function labelName(code: string, originalName = code) {
@@ -21,10 +31,24 @@ function labelName(code: string, originalName = code) {
   return translated === code ? originalName : translated
 }
 
+function guidanceStatus(guide: SourcedGuidance, now: number): GuidanceStatus {
+  if (guide.status !== 'ACTIVE') return guide.status
+  if (Date.parse(guide.effectiveFrom) > now) return 'SCHEDULED'
+  if (guide.effectiveTo && Date.parse(guide.effectiveTo) <= now) return 'EXPIRED'
+  return 'EFFECTIVE'
+}
+
+function normalizeSearch(value: string) {
+  return value.toLowerCase().normalize('NFD').replace(/\p{M}/gu, '').replaceAll('đ', 'd').trim()
+}
+
 export function PlantHealthPage() {
   const token = useAuth().session!.accessToken
   const client = useQueryClient()
   const [action, setAction] = useState<Action | null>(null)
+  const [search, setSearch] = useState('')
+  const [statusFilter, setStatusFilter] = useState<GuidanceFilter>('CURRENT')
+  const [historyCode, setHistoryCode] = useState('')
   const [selectedId, setSelectedId] = useState('')
   const [activationFailure, setActivationFailure] = useState<{ id: string; message: string }>()
   const catalogue = useQuery({ queryKey: ['plant-health-master-data'], queryFn: ({ signal }) => getPlantHealth(token, signal) })
@@ -32,8 +56,44 @@ export function PlantHealthPage() {
   const selected = history.data?.find(item => item.id === selectedId)
   const labels = catalogue.data?.labels ?? []
   const guidanceLabels = labels.filter(label => label.canCreateGuidance ?? (label.labelKind === 'SUSPECTED_DISEASE'))
-  const guidanceLabel = (item: SourcedGuidance) =>
-    labelName(item.suspectedClassCode, labels.find(label => label.code === item.suspectedClassCode)?.name)
+  const className = (code: string) => labelName(code, labels.find(label => normalizeComboClassCode(label.code) === code)?.name)
+  const guidanceLabel = (item: SourcedGuidance) => className(normalizeComboClassCode(item.suspectedClassCode))
+  const now = Date.now()
+  const groups = new Map<string, GuidanceVersion[]>()
+  for (const guide of history.data ?? []) {
+    const code = normalizeComboClassCode(guide.suspectedClassCode)
+    const version = { guide, status: guidanceStatus(guide, now) }
+    const versions = groups.get(code)
+    if (versions) versions.push(version)
+    else groups.set(code, [version])
+  }
+  for (const versions of groups.values()) {
+    versions.sort((a, b) => a.guide.code === b.guide.code
+      ? b.guide.versionNumber - a.guide.versionNumber
+      : a.guide.code.localeCompare(b.guide.code))
+  }
+
+  const query = normalizeSearch(search)
+  const rows = Array.from(groups).flatMap(([code, versions]): GuidanceRow[] => {
+    const name = className(code)
+    const searchText = normalizeSearch([code, name, ...versions.map(({ guide }) => guide.code)].join(' '))
+    if (!searchText.includes(query)) return []
+    const matching = versions.filter(({ status }) => statusFilter === 'ALL' || status === statusFilter ||
+      (statusFilter === 'CURRENT' && statusPriority[status] <= statusPriority.SCHEDULED))
+    const current = matching.sort((a, b) => statusPriority[a.status] - statusPriority[b.status])[0]
+    return current ? [{ code, name, current, versions }] : []
+  }).sort((a, b) => statusPriority[a.current.status] - statusPriority[b.current.status] || a.name.localeCompare(b.name, 'vi'))
+
+  const historyVersions = groups.get(historyCode) ?? []
+  const selectedStatus = selected ? guidanceStatus(selected, now) : null
+
+  function newVersionButton(item: SourcedGuidance) {
+    const code = normalizeComboClassCode(item.suspectedClassCode)
+    const label = catalogue.isSuccess && (guidanceLabels.find(label => label.code === item.suspectedClassCode) ??
+      guidanceLabels.find(label => label.code === code))
+    return <Button disabled={!label} title={label ? undefined : 'Cần có tình trạng đang sử dụng được hỗ trợ hướng dẫn'}
+      onClick={() => { if (label) setAction(createAction({ guide: item, label })) }}>Tạo bản mới</Button>
+  }
   function createAction(source?: { guide: SourcedGuidance; label: PlantHealthLabel }): Action {
     const fields: Field[] = []
     if (!source) fields.push({ key: 'conditionId', label: 'Tình trạng cần hướng dẫn', kind: 'select',
@@ -91,22 +151,31 @@ export function PlantHealthPage() {
     {catalogue.isSuccess && !guidanceLabels.length ? <Alert className="workflow-notice" showIcon type="info" title="Cần có tình trạng đang sử dụng được hỗ trợ hướng dẫn"
       action={<Link to="/system/plant-ai/conditions">Quản lý tình trạng cây</Link>} /> : null}
     <section className="resource-panel" aria-label="Danh sách hướng dẫn">
-      {history.isError ? <CommonState type="error" description={workflowError(history.error)} retry={() => history.refetch()} /> : <Table<SourcedGuidance>
-        rowKey="id" loading={history.isPending} dataSource={history.data ?? []} pagination={{ pageSize: 10, hideOnSinglePage: true }}
-        locale={{ emptyText: 'Chưa có hướng dẫn. Chọn Thêm hướng dẫn để tạo bản đầu tiên.' }} scroll={{ x: 560 }} columns={[
-        { title: 'Tình trạng', render: (_, item) => <><strong>{guidanceLabel(item)}</strong><div><Typography.Text type="secondary">{item.code} · Bản {item.versionNumber}</Typography.Text></div></> },
-        { title: 'Nguồn tham khảo', dataIndex: 'sourceTitle' },
-        { title: 'Trạng thái', render: (_, item) => <Tag color={statusColors[item.status]}>{statusLabels[item.status] ?? item.status}</Tag> },
-        { title: 'Thao tác', render: (_, item) => {
-          const label = catalogue.isSuccess && guidanceLabels.find(label => label.code === item.suspectedClassCode)
-          return <Space wrap>
-            <Button onClick={() => setSelectedId(item.id)}>{item.status === 'DRAFT' ? 'Xem bản nháp' : 'Xem hướng dẫn'}</Button>
-            {item.status === 'RETIRED' ? <Button disabled={!label}
-              title={label ? undefined : 'Cần có tình trạng đang sử dụng được hỗ trợ hướng dẫn'}
-              onClick={() => { if (label) setAction(createAction({ guide: item, label })) }}>Tạo bản mới</Button> : null}
-          </Space>
-        } },
-      ]} />}
+      {history.isError ? <CommonState type="error" description={workflowError(history.error)} retry={() => history.refetch()} /> : <>
+        <Space wrap className="workflow-toolbar">
+          <Input allowClear aria-label="Tìm hướng dẫn" placeholder="Tìm theo tên hoặc mã" value={search} onChange={event => setSearch(event.target.value)} />
+          <Select<GuidanceFilter> aria-label="Lọc trạng thái hướng dẫn" value={statusFilter} onChange={setStatusFilter} options={statusFilters} style={{ minWidth: 250 }} />
+        </Space>
+        <Table<GuidanceRow> key={JSON.stringify([search, statusFilter])} rowKey="code" loading={history.isPending} dataSource={rows} pagination={{ pageSize: 10, hideOnSinglePage: true }}
+          locale={{ emptyText: groups.size ? <>Không có hướng dẫn khớp bộ lọc. <Button type="link" onClick={() => { setSearch(''); setStatusFilter('ALL') }}>Xem tất cả</Button></>
+            : 'Chưa có hướng dẫn. Chọn Thêm hướng dẫn để tạo bản đầu tiên.' }} scroll={{ x: 680 }} columns={[
+          { title: 'Tình trạng', render: (_, row) => <>
+            <strong>{row.name}</strong><div><Typography.Text type="secondary">{row.current.guide.code} · Bản {row.current.guide.versionNumber}</Typography.Text></div>
+          </> },
+          { title: 'Nguồn tham khảo', render: (_, row) => row.current.guide.sourceTitle },
+          { title: 'Trạng thái', render: (_, { current, versions }) => {
+            const drafts = versions.filter(version => version.status === 'DRAFT').length
+            return <Space orientation="vertical" size={2}>
+              <Tag color={statusColors[current.status]}>{statusLabels[current.status]}</Tag>
+              {drafts > (current.status === 'DRAFT' ? 1 : 0) ? <Typography.Text type="secondary">{drafts} bản nháp</Typography.Text> : null}
+            </Space>
+          } },
+          { title: 'Thao tác', render: (_, row) => <Space wrap>
+            <Button onClick={() => { setHistoryCode(''); setSelectedId(row.current.guide.id) }}>{row.current.status === 'DRAFT' ? 'Xem bản nháp' : 'Xem hướng dẫn'}</Button>
+            <Button onClick={() => { setSelectedId(''); setHistoryCode(row.code) }}>Lịch sử phiên bản ({row.versions.length})</Button>
+          </Space> },
+        ]} />
+      </>}
     </section>
     <Collapse className="workflow-section" items={[{
       key: 'labels', label: 'Chi tiết nhãn và bộ dữ liệu', children: <>
@@ -121,9 +190,11 @@ export function PlantHealthPage() {
         ]} />
       </>,
     }]} />
-    <Drawer open={Boolean(selectedId)} title={selected ? guidanceLabel(selected) : 'Hướng dẫn xử lý'} size={600} onClose={() => setSelectedId('')}>
-      {selected ? <>
-        <Space wrap><Tag color={statusColors[selected.status]}>{statusLabels[selected.status]}</Tag><span>{selected.code} · Bản {selected.versionNumber}</span></Space>
+    <Drawer open={Boolean(selectedId || historyCode)} title={selected ? guidanceLabel(selected) : `Lịch sử phiên bản · ${className(historyCode)}`} size={600}
+      onClose={() => { setSelectedId(''); setHistoryCode('') }}>
+      {selected && selectedStatus ? <>
+        {historyCode ? <Button type="link" className="workflow-toolbar" onClick={() => setSelectedId('')}>← Về lịch sử phiên bản</Button> : null}
+        <Space wrap><Tag color={statusColors[selectedStatus]}>{statusLabels[selectedStatus]}</Tag><span>{selected.code} · Bản {selected.versionNumber}</span></Space>
         {selected.status === 'DRAFT' && activationFailure?.id === selected.id ? <Alert className="workflow-notice" showIcon type="warning"
           title="Đã lưu bản nháp, chưa kích hoạt được hướng dẫn" description={activationFailure.message} /> : null}
         <h2>Cách phòng tránh và xử lý</h2>
@@ -134,9 +205,17 @@ export function PlantHealthPage() {
           <div><dt>Hiệu lực</dt><dd>{dateTime(selected.effectiveFrom)}{selected.effectiveTo ? ' – ' + dateTime(selected.effectiveTo) : ''}</dd></div>
         </dl>
         <Space wrap className="workflow-section">
-          {selected.status !== 'RETIRED' ? <Button disabled={!Number.isSafeInteger(selected.version) || selected.version < 1} danger={selected.status === 'ACTIVE'} type={selected.status === 'DRAFT' ? 'primary' : 'default'} onClick={() => setAction({ title: selected.status === 'DRAFT' ? 'Kích hoạt hướng dẫn' : 'Ngừng sử dụng hướng dẫn', description: `${guidanceLabel(selected)} · Bản ${selected.versionNumber}. Xác nhận đã kiểm tra nguồn và thời hạn hiệu lực?`, fields: [], danger: selected.status === 'ACTIVE', run: () => changeGuidanceState(token, selected.id, selected.status === 'DRAFT' ? 'activate' : 'retire', selected.version) })}>{selected.status === 'DRAFT' ? 'Kích hoạt hướng dẫn' : 'Ngừng sử dụng'}</Button> : null}
+          {selected.status !== 'RETIRED' ? <Button disabled={!Number.isSafeInteger(selected.version) || selected.version < 1} danger={selected.status === 'ACTIVE'} type={selected.status === 'DRAFT' ? 'primary' : 'default'} onClick={() => setAction({ title: selected.status === 'DRAFT' ? 'Kích hoạt hướng dẫn' : 'Ngừng sử dụng hướng dẫn', description: `${guidanceLabel(selected)} · Bản ${selected.versionNumber}. Xác nhận đã kiểm tra nguồn và thời hạn hiệu lực?`, fields: [], danger: selected.status === 'ACTIVE', run: () => changeGuidanceState(token, selected.id, selected.status === 'DRAFT' ? 'activate' : 'retire', selected.version) })}>{selected.status === 'DRAFT' ? 'Kích hoạt hướng dẫn' : 'Ngừng sử dụng'}</Button> : newVersionButton(selected)}
         </Space>
-      </> : null}
+      </> : historyCode ? <Table<GuidanceVersion> rowKey={({ guide }) => guide.id} dataSource={historyVersions} size="small" scroll={{ x: 450 }}
+        pagination={{ pageSize: 6, hideOnSinglePage: true }} columns={[
+          { title: 'Phiên bản', render: (_, { guide }) => <><strong>Bản {guide.versionNumber}</strong><div>{guide.code}</div></> },
+          { title: 'Trạng thái', render: (_, { status }) => <Tag color={statusColors[status]}>{statusLabels[status]}</Tag> },
+          { title: 'Thao tác', render: (_, { guide }) => <Space wrap>
+            <Button onClick={() => setSelectedId(guide.id)}>Xem</Button>
+            {guide.status === 'RETIRED' ? newVersionButton(guide) : null}
+          </Space> },
+        ]} /> : null}
     </Drawer>
     {action ? <ActionModal action={action} close={() => setAction(null)} /> : null}
   </>

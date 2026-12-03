@@ -349,14 +349,27 @@ test('survey screens render real BE response shapes for public, Admin, Owner and
     assert.match(renderSunburnGuidance(sunburn), /<button[^>]*disabled[^>]*><span>Thêm hướng dẫn<\/span><\/button>/)
     assert.match(renderSunburnGuidance({ ...sunburn, canCreateGuidance: true }), /<button(?:(?!disabled)[^>])*><span>Thêm hướng dẫn<\/span><\/button>/)
     const retired = { id: 'old-guide', code: 'BROWN_SPOT', versionNumber: 1, status: 'RETIRED',
-      plantConditionId: 'old-condition', sourceTitle: 'Field reference', suspectedClassCode: 'BROWN_SPOT' }
+      plantConditionId: 'old-condition', sourceTitle: 'Old field reference', suspectedClassCode: 'DISEASE_BROWN_SPOT' }
     const currentLabel = { id: 'current-condition', code: 'BROWN_SPOT', labelKind: 'SUSPECTED_DISEASE' }
-    const renderRetired = labels => render(PlantHealthPage, 'SYSTEM_ADMIN', [
-      [['plant-health-master-data'], { labels, guidance: [] }],
-      [['plant-health-guidance-history'], [retired]],
+    const active = { ...retired, id: 'current-guide', versionNumber: 2, status: 'ACTIVE',
+      suspectedClassCode: 'BROWN_SPOT', sourceTitle: 'Current reference', effectiveFrom: '2000-01-01T00:00:00Z' }
+    const draft = { ...active, id: 'draft-guide', versionNumber: 3, status: 'DRAFT', sourceTitle: 'Draft reference' }
+    const scheduled = { ...active, id: 'scheduled-guide', code: 'SUNBURN', versionNumber: 1, suspectedClassCode: 'SUNBURN',
+      effectiveFrom: '2099-01-01T00:00:00Z', sourceTitle: 'Scheduled reference' }
+    const renderGuidance = versions => render(PlantHealthPage, 'SYSTEM_ADMIN', [
+      [['plant-health-master-data'], { labels: [currentLabel, { ...sunburn, canCreateGuidance: true }], guidance: [] }],
+      [['plant-health-guidance-history'], versions],
     ])
-    assert.match(renderRetired([currentLabel]), /<button(?:(?!disabled)[^>])*><span>Tạo bản mới<\/span><\/button>/)
-    assert.match(renderRetired([]), /<button[^>]*disabled[^>]*><span>Tạo bản mới<\/span><\/button>/)
+    const grouped = renderGuidance([retired, active, draft, scheduled])
+    assert.equal((grouped.match(/data-row-key="BROWN_SPOT"/g) ?? []).length, 1)
+    assert.match(grouped, /Lịch sử phiên bản \(3\)/)
+    assert.match(grouped, /Current reference/)
+    assert.match(grouped, /1 bản nháp/)
+    assert.match(grouped, /Scheduled reference/)
+    assert.doesNotMatch(grouped, /Old field reference|Draft reference/)
+    const retiredOnly = renderGuidance([retired])
+    assert.match(retiredOnly, /Xem tất cả/)
+    assert.doesNotMatch(retiredOnly, /Old field reference/)
     for (const client of clients) client.clear()
   } finally {
     if (originalStorage) Object.defineProperty(globalThis, 'sessionStorage', originalStorage)
