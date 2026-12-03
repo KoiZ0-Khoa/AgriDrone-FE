@@ -140,10 +140,9 @@ function CommercialPolicyPanels({ data, token, now, open }: { data: CommercialPo
   const policyRows = [
     { name: 'Tiền cọc cố định', version: deposit, summary: deposit && vnd.format(deposit.amount), action: actions.deposit },
     { name: 'Khiếu nại', version: claim, summary: claim && <>{claim.calendarWindowDays} ngày lịch · {claim.timeZoneId}<br />Bỏ qua ngày gửi thông báo: {yesNo(claim.excludeNoticeDate)}</>, action: actions.claim },
-    { name: 'Hủy và hoàn cọc', version: cancellation, summary: cancellation && <>
-      Hoàn trước thu thập: {yesNo(cancellation.refundableBeforeCapture)} · Giữ cọc sau thu thập: {yesNo(cancellation.retainDepositAfterCapture)}<br />
-      Đổi lịch miễn phí khi vắng mặt: {cancellation.allowedFreeNoShowReschedules}<br />
-      Hoàn khi dời lịch do vận hành: {yesNo(cancellation.operationalPostponementRefundable)} · Hoàn khi dịch vụ thất bại: {yesNo(cancellation.serviceFailureRefundable)}
+    { name: 'Hủy đơn & giữ cọc', version: cancellation, summary: cancellation && <>
+      Hủy đơn: giữ toàn bộ cọc đã thu, không hoàn<br />
+      Đổi lịch miễn phí khi vắng mặt: {cancellation.allowedFreeNoShowReschedules}
     </>, action: actions.cancellation },
   ]
 

@@ -18,7 +18,7 @@ import type { TrendPoint } from './RevenueTrendChart'
 import type { FinancialReportLine, MonthlyFinancialReport, RevenueFilters, RevenueServiceFilter } from './revenueTypes'
 import {
   REVENUE_MIN_YEAR, currentVnPeriod, incompleteReasons, isFuturePeriod, isUnauthorized, lineMatchesQuery, lineNetRevenue, percentChange, periodBeforeHistory,
-  periodInProgress, parseRevenueFilters, recentPeriods, reportNetRevenue, revenueCount, revenueError, revenueMoney, revenueSearchParams, shiftPeriod, shortOrderRef,
+  complaintRefunds, periodInProgress, parseRevenueFilters, recentPeriods, reportNetRevenue, revenueCount, revenueError, revenueMoney, revenueSearchParams, shiftPeriod, shortOrderRef,
   vnDate, vnDateTime,
 } from './revenueWorkflow'
 import type { RevenuePeriod } from './revenueWorkflow'
@@ -202,8 +202,7 @@ function ReportBody({ report, previous, trend, trendLoading }: {
   const reasons = incompleteReasons(report).filter(reason => !reason.startsWith('Tháng chưa kết thúc'))
   const previousLabel = `T${shiftPeriod(report, -1).month}`
   const netRevenue = reportNetRevenue(report)
-  const hasBreakdown = report.completedRefunds != null
-  const revenueRefunds = hasBreakdown ? report.completedRefunds! : report.serviceRefunds
+  const refunds = complaintRefunds(report)
 
   if (report.lines.length === 0) return <>
     <section className="rv-card"><CommonState type="empty" title={`Không có số liệu tháng ${report.month}/${report.year}`}
@@ -221,7 +220,7 @@ function ReportBody({ report, previous, trend, trendLoading }: {
 
     <div className="rv-kpis">
       <Kpi tone="primary" label="Doanh thu thuần" value={netRevenue}
-        hint={hasBreakdown ? 'Giá trị dịch vụ công bố trừ các khoản hoàn đã hoàn tất.' : 'Giá trị dịch vụ công bố trừ hoàn giá trị dịch vụ.'}
+        hint="Giá trị dịch vụ công bố trừ hoàn tiền khiếu nại đã chuyển."
         footer={<Delta current={netRevenue} previous={previous ? reportNetRevenue(previous) : undefined} previousLabel={previousLabel} />} />
       <Kpi label="Dòng tiền thuần" value={report.netCash} hint="Tiền thực thu trong kỳ trừ tiền đã hoàn trong kỳ."
         footer={<Delta current={report.netCash} previous={previous?.netCash} previousLabel={previousLabel} />} />
@@ -243,7 +242,7 @@ function ReportBody({ report, previous, trend, trendLoading }: {
         <CardHead title="Diễn giải" subtitle={`Tháng ${report.month}/${report.year}`} />
         <dl className="rv-statement">
           <dt>Giá trị dịch vụ công bố</dt><dd><Money value={report.publishedServiceValue} /></dd>
-          <dt>{hasBreakdown ? 'Hoàn tiền đã hoàn tất' : 'Hoàn giá trị dịch vụ'}</dt><dd><Money value={-revenueRefunds} /></dd>
+          <dt>Hoàn tiền khiếu nại</dt><dd><Money value={-refunds} /></dd>
           <dt className="is-total">Doanh thu thuần</dt><dd className="is-total"><Money value={netRevenue} /></dd>
         </dl>
         <dl className="rv-statement">
@@ -251,19 +250,17 @@ function ReportBody({ report, previous, trend, trendLoading }: {
           <dt>Tiền đã hoàn</dt><dd><Money value={-report.cashRefunds} /></dd>
           <dt className="is-total">Dòng tiền thuần</dt><dd className="is-total"><Money value={report.netCash} /></dd>
         </dl>
-        {report.cancellationRetention !== 0 ? <p className="rv-footnote">Cọc giữ lại do hủy <Money value={report.cancellationRetention} /> được ghi nhận riêng, không thuộc doanh thu dịch vụ.</p> : null}
       </section>
     </div>
 
     <div className="rv-grid rv-grid-2">
-      {hasBreakdown ? <RefundBreakdown report={report} /> : null}
+      <RefundAndRetention report={report} refunds={refunds} />
       <section className="rv-card">
         <CardHead title="Số dư tại thời điểm lập báo cáo" subtitle="Không cộng dồn với nhau — mỗi dòng là một nghĩa vụ riêng" />
         <ul className="rv-balances">
           <BalanceRow label="Cọc đang giữ" hint="Tiền cọc của đơn đang hoạt động, chưa công bố." value={report.depositsHeld} />
           <BalanceRow label="Thanh toán đang chờ" hint="Đã khởi tạo nhưng chưa ghi nhận vào tiền thực thu." value={report.pendingPayments} />
-          <BalanceRow label="Tiền thừa cần hoàn" hint="Phần khách đã trả vượt giá trị hóa đơn." value={report.refundableExcess} />
-          <BalanceRow label="Nghĩa vụ hoàn tiền" hint="Đã chấp thuận hoàn nhưng chưa chuyển tiền." value={report.refundPayable} />
+          <BalanceRow label="Nghĩa vụ hoàn tiền (khiếu nại)" hint="Khiếu nại kết quả cuối cùng đã duyệt hoàn nhưng chưa chuyển tiền." value={report.refundPayable} />
         </ul>
       </section>
     </div>
@@ -279,23 +276,14 @@ const CardHead = ({ title, subtitle, extra }: { title: string; subtitle?: string
 const BalanceRow = ({ label, hint, value }: { label: string; hint: string; value: number }) =>
   <li><span>{label}<small>{hint}</small></span><Money value={value} muteZero /></li>
 
-function RefundBreakdown({ report }: { report: MonthlyFinancialReport }) {
-  const rows = [
-    { label: 'Hoàn tiền thừa', value: report.overpaymentRefunds ?? 0 },
-    { label: 'Hủy đơn', value: report.cancellationRefunds ?? 0 },
-    { label: 'Không thể bàn giao', value: report.serviceFailureRefunds ?? 0 },
-    { label: 'Khiếu nại', value: report.complaintRefunds ?? 0 },
-    { label: 'Chưa phân loại', value: report.unclassifiedRefunds ?? 0 },
-  ]
-  const max = Math.max(...rows.map(row => Math.abs(row.value)), 1)
+// Nghiệp vụ V3: chỉ hoàn tiền khi khiếu nại kết quả cuối cùng được duyệt; hủy đơn giữ cọc, không hoàn.
+// BE vẫn trả các field hoàn tiền thừa/hủy/không bàn giao/chưa phân loại (luôn 0) để giữ contract, FE không hiển thị.
+function RefundAndRetention({ report, refunds }: { report: MonthlyFinancialReport; refunds: number }) {
   return <section className="rv-card">
-    <CardHead title="Hoàn tiền theo lý do" subtitle={`Tổng đã hoàn tất ${revenueMoney(report.completedRefunds ?? 0)}`} />
-    <ul className="rv-bars">
-      {rows.map(row => <li key={row.label} className={row.value === 0 ? 'is-empty' : undefined}>
-        <span>{row.label}</span>
-        <span className="rv-bar-track"><span style={{ width: `${Math.abs(row.value) / max * 100}%` }} /></span>
-        <Money value={row.value} muteZero />
-      </li>)}
+    <CardHead title="Hoàn tiền & giữ cọc trong kỳ" subtitle={`Tháng ${report.month}/${report.year}`} />
+    <ul className="rv-balances">
+      <BalanceRow label="Hoàn tiền khiếu nại" hint="Khiếu nại kết quả cuối cùng đã chuyển khoản hoàn trong kỳ; trừ vào doanh thu thuần." value={refunds} />
+      <BalanceRow label="Cọc giữ lại do hủy" hint="Tiền cọc giữ lại từ đơn bị hủy; nằm trong tiền thực thu, không thuộc doanh thu dịch vụ." value={report.cancellationRetention} />
     </ul>
     {(report.fundingReversals ?? 0) !== 0 ? <p className="rv-footnote">Đảo giao dịch trong kỳ: <Money value={report.fundingReversals ?? 0} /></p> : null}
   </section>
@@ -389,9 +377,9 @@ function OrderCell({ line }: { line: FinancialReportLine }) {
 
 function LineDetail({ line }: { line: FinancialReportLine }) {
   const groups: { title: string; rows: [string, number | undefined][] }[] = [
-    { title: 'Doanh thu', rows: [['Giá trị dịch vụ công bố', line.publishedServiceValue], ['Hoàn giá trị dịch vụ', line.serviceRefunds], ['Hoàn đã hoàn tất', line.completedRefunds], ['Doanh thu thuần', lineNetRevenue(line)], ['Cọc giữ lại do hủy', line.cancellationRetention]] },
+    { title: 'Doanh thu', rows: [['Giá trị dịch vụ công bố', line.publishedServiceValue], ['Hoàn tiền khiếu nại', complaintRefunds(line)], ['Doanh thu thuần', lineNetRevenue(line)], ['Cọc giữ lại do hủy', line.cancellationRetention]] },
     { title: 'Dòng tiền', rows: [['Tiền thực thu', line.cashReceipts], ['Tiền đã hoàn', line.cashRefunds], ['Đảo giao dịch', line.fundingReversals], ['Thanh toán đang chờ', line.pendingPayments]] },
-    { title: 'Số dư', rows: [['Dư nợ', line.outstandingBalance], ['Cọc đang giữ', line.depositsHeld], ['Tiền thừa cần hoàn', line.refundableExcess], ['Nghĩa vụ hoàn', line.refundPayable]] },
+    { title: 'Số dư', rows: [['Dư nợ', line.outstandingBalance], ['Cọc đang giữ', line.depositsHeld], ['Nghĩa vụ hoàn (khiếu nại)', line.refundPayable]] },
   ]
   const pricing = pricingLines(line)
   return <div className="rv-detail">

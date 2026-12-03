@@ -72,7 +72,8 @@ test('Admin V3 uses the commercial-policy API and sends versioned configuration'
     const policies = policyActions(token, data)
     await policies.deposit.run({ ...audit, amount: '500000' })
     await policies.claim.run({ ...audit, days: '7', timeZone: 'Asia/Ho_Chi_Minh', excludeNoticeDate: 'true' })
-    await policies.cancellation.run({ ...audit, before: 'true', after: 'true', noShow: '1', postponement: 'false', failure: 'true' })
+    // Cờ hoàn cọc bị bỏ khỏi form: dù có giá trị cũ vẫn gửi cố định giữ cọc, không hoàn.
+    await policies.cancellation.run({ ...audit, before: 'true', after: 'false', noShow: '1', postponement: 'true', failure: 'true' })
     const now = Date.parse('2026-11-26T00:00:00Z')
     assert.equal(bundleAction(token, { ...data, prices: [] }, now), null)
     await bundleAction(token, data, now).run({ ...audit, services: revision.id })
@@ -87,7 +88,7 @@ test('Admin V3 uses the commercial-policy API and sends versioned configuration'
       ['prices', { surveyServiceId: 'map', pricePerPole: 1200, currency: 'VND', expectedLatestPriceVersion: 0, ...notes }],
       ['deposit-policies', { amount: 500000, currency: 'VND', expectedLatestVersion: 2, ...notes }],
       ['claim-policies', { calendarWindowDays: 7, timeZoneId: 'Asia/Ho_Chi_Minh', excludeNoticeDate: true, expectedLatestVersion: 3, ...notes }],
-      ['cancellation-policies', { refundableBeforeCapture: true, retainDepositAfterCapture: true, allowedFreeNoShowReschedules: 1, operationalPostponementRefundable: false, serviceFailureRefundable: true, expectedLatestVersion: 5, ...notes }],
+      ['cancellation-policies', { refundableBeforeCapture: false, retainDepositAfterCapture: true, allowedFreeNoShowReschedules: 1, operationalPostponementRefundable: false, serviceFailureRefundable: false, expectedLatestVersion: 5, ...notes }],
       ['bundle-versions', { streamKey: 'DEFAULT_BUNDLE', serviceRevisionIds: ['revision'], depositPolicyId: 'deposit', claimPolicyId: 'claim', cancellationPolicyId: 'cancel', pricingCurrency: 'VND', expectedLatestVersion: 6, ...notes }],
       ['activations', { targetPolicyVersionId: 'bundle', publicIntakeEnabled: true, captureEnabled: true, releaseEnabled: true, expectedLastDecisionId: '00000000-0000-0000-0000-000000000000', decisionReasonCode: 'TEST', decisionEvidenceReference: null }],
     ])

@@ -117,20 +117,17 @@ export function policyActions(token: string, { deposits: [deposit], claims: [cla
       }),
     },
     cancellation: {
-      title: 'Ban hành chính sách hủy và hoàn cọc',
-      description: policyDescription,
+      title: 'Ban hành chính sách hủy đơn & giữ cọc',
+      description: `Hủy đơn luôn giữ toàn bộ tiền cọc đã thu và không hoàn; lỗi vận hành xử lý bằng dời lịch hẹn. ${policyDescription}`,
       fields: [
-        boolField('before', 'Hoàn cọc khi hủy trước thu thập', cancellation?.refundableBeforeCapture),
-        boolField('after', 'Giữ cọc khi hủy sau thu thập', cancellation?.retainDepositAfterCapture),
         integerField('noShow', 'Số lần đổi lịch miễn phí khi khách vắng mặt', cancellation?.allowedFreeNoShowReschedules),
-        boolField('postponement', 'Hoàn cọc khi dời lịch do vận hành', cancellation?.operationalPostponementRefundable),
-        boolField('failure', 'Hoàn cọc khi thực hiện dịch vụ thất bại', cancellation?.serviceFailureRefundable),
         ...auditFields,
       ],
+      // BE vẫn yêu cầu đủ các cờ: cố định theo nghiệp vụ V3 (giữ cọc, không hoàn trong mọi trường hợp hủy).
       run: v => writeCommercialPolicy('cancellation-policies', token, {
-        refundableBeforeCapture: checked(v, 'before'), retainDepositAfterCapture: checked(v, 'after'),
+        refundableBeforeCapture: false, retainDepositAfterCapture: true,
         allowedFreeNoShowReschedules: integer(v, 'noShow', 'Số lần đổi lịch', 0, 100),
-        operationalPostponementRefundable: checked(v, 'postponement'), serviceFailureRefundable: checked(v, 'failure'),
+        operationalPostponementRefundable: false, serviceFailureRefundable: false,
         expectedLatestVersion: cancellation?.versionNumber ?? 0, ...audit(v),
       }),
     },

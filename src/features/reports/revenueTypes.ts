@@ -4,6 +4,8 @@ export type RevenueLineService = 'MAP' | 'COMBO' | 'UNKNOWN'
 
 export type RevenueFilters = { year: number; month: number; service: RevenueServiceFilter | null }
 
+// Nghiệp vụ V3: chỉ hoàn tiền khiếu nại kết quả cuối cùng. overpayment/cancellation/serviceFailure/unclassifiedRefunds
+// và refundableExcess luôn = 0 (BE giữ field để không gãy contract); FE không hiển thị.
 interface RefundBreakdown {
   completedRefunds?: number
   overpaymentRefunds?: number

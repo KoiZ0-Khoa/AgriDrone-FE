@@ -111,6 +111,9 @@ export function percentChange(current: number, previous: number | null | undefin
 
 export const reportNetRevenue = (report: Pick<MonthlyFinancialReport, 'netRevenue' | 'netServiceRevenue'>) => report.netRevenue ?? report.netServiceRevenue
 export const lineNetRevenue = (line: FinancialReportLine) => line.netRevenue ?? line.publishedServiceValue - line.serviceRefunds
+// Chỉ còn hoàn tiền khiếu nại kết quả cuối cùng; complaintRefunds = completedRefunds = serviceRefunds ở BE mới, BE cũ chỉ có serviceRefunds.
+export const complaintRefunds = (value: Pick<FinancialReportLine, 'complaintRefunds' | 'completedRefunds' | 'serviceRefunds'>) =>
+  value.complaintRefunds ?? value.completedRefunds ?? value.serviceRefunds
 
 // Mã đơn sinh tự động (SO-<hex>) vô nghĩa với người đọc: giữ mã do người đặt, còn lại rút còn 6 ký tự cuối.
 export function shortOrderRef(orderNumber: string) {

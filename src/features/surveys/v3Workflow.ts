@@ -186,6 +186,7 @@ export const v3ErrorMessages: Record<string, string> = {
   INVALID_RETENTION_AMOUNT: 'Số tiền giữ lại phải là số VND nguyên, không âm.',
   'Cancellation.RetentionExceedsAllowedCap': 'Số tiền giữ lại vượt mức cho phép của chính sách hủy.',
   REFUND_RECONCILIATION_HOLD: 'Tiền của đơn đang chờ System Admin đối soát nên chưa thể tiếp tục.',
+  CANCELLATION_RECEIPTS_EXCEED_DEPOSIT: 'Đơn đã thu vượt tiền cọc nên không thể hủy. Hãy hoàn tất thanh toán và công bố kết quả, hoặc đối soát khoản thu vượt trước.',
   // Chung
   MANAGER_FORBIDDEN: 'Bạn không còn là Manager được phân công cho đơn này.',
   OPERATION_CONFLICT: 'Mã gửi này đã được dùng với nội dung khác. Tải lại và thử lại.',
