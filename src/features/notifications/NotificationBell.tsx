@@ -44,8 +44,8 @@ function NotificationCenter({ session, scope }: { session: AuthSession; scope: r
   const count = useQuery({
     queryKey: [...key, 'unread-count'],
     queryFn: ({ signal }) => getUnreadNotificationCount(token, signal),
-    refetchInterval: query => unavailable(query.state.error) ? false : 30_000,
-    refetchOnWindowFocus: query => unavailable(query.state.error) ? false : 'always',
+    refetchOnWindowFocus: false,
+    refetchOnReconnect: false,
     retry: false,
   })
   const list = useInfiniteQuery({
@@ -54,8 +54,8 @@ function NotificationCenter({ session, scope }: { session: AuthSession; scope: r
     initialPageParam: null as string | null,
     getNextPageParam: page => page.nextCursor || undefined,
     enabled: open,
-    refetchInterval: query => open && !unavailable(query.state.error) ? 30_000 : false,
-    refetchOnWindowFocus: query => open && !unavailable(query.state.error) ? 'always' : false,
+    refetchOnWindowFocus: false,
+    refetchOnReconnect: false,
     retry: false,
   })
   useEffect(() => {

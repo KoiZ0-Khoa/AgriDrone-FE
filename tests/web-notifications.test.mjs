@@ -157,7 +157,7 @@ test('survey change refreshes only queries for the matching role, resource and t
   assert.equal(matchesSurveyQuery(['quality-refunds', 'owner', 'other-tenant', otherOrderId, 'cases'], afterReconnect), false)
 })
 
-test('missing or non-streaming endpoint leaves notification polling available', async t => {
+test('missing or non-streaming endpoint returns no event stream', async t => {
   const responses = [
     new Response(null, { status: 404 }),
     new Response('<html></html>', { headers: { 'Content-Type': 'text/html' } }),
