@@ -89,7 +89,7 @@ export function qualityReflightBody(order: AssignedOrder, scope: OrderScope, att
   if (!captureScheduleWindowForDate(values.scheduledDate, now)) throw new Error('Chọn ngày bay lại từ hôm nay trở đi, còn thời gian thực hiện theo giờ Việt Nam.')
   const reason = values.reason.trim(), technicalQualityEvidence = values.technicalQualityEvidence.trim()
   if (!reason || reason.length > 500) throw new Error('Nhập lý do bay lại từ 1 đến 500 ký tự.')
-  if (!technicalQualityEvidence || technicalQualityEvidence.length > 500) throw new Error('Nhập bằng chứng kỹ thuật từ 1 đến 500 ký tự.')
+  if (!technicalQualityEvidence || technicalQualityEvidence.length > 500) throw new Error('Nhập căn cứ kỹ thuật từ 1 đến 500 ký tự.')
   return {
     parentAttemptId: parent.captureAttemptId,
     body: { droneId: values.droneId, scheduledDate: values.scheduledDate, expectedOrderVersion: scope.orderVersion, expectedParentAttemptVersion: parent.version, reason, technicalQualityEvidence },

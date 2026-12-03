@@ -57,7 +57,7 @@ export function HealthBoundaryExceptionsSection({ token, orderId, canReview }: {
     {exceptions.isError ? <CommonState type="error" description={healthReviewError(exceptions.error)} retry={() => exceptions.refetch()} /> : <>
       <p className="form-hint">Mỗi ngoại lệ gắn với một phát hiện. Review phát hiện ở bảng trên trước, sau đó quyết định ngoại lệ: phát hiện Bác bỏ / Không phải bệnh → loại bỏ chứng cứ; phát hiện Xác nhận / Sửa là bệnh → chấp nhận vị trí. Có thể chọn nhiều ngoại lệ để xử lý cùng lúc.</p>
       {data && !data.isCurrentBatch ? <Alert className="workflow-notice" type="warning" showIcon title="Đây không phải lô dữ liệu đang hiệu lực" description="Tải lại trang để xem lô hiện tại." /> : null}
-      {data && data.totalCount > data.items.length ? <Alert className="workflow-notice" type="info" showIcon title={`Đang hiện ${data.items.length}/${data.totalCount} ngoại lệ đầu tiên.`} /> : null}
+      {data && data.totalCount > data.items.length ? <p className="form-hint">{`Đang hiện ${data.items.length}/${data.totalCount} ngoại lệ đầu tiên.`}</p> : null}
       {findings.isError ? <Alert className="workflow-notice" type="error" showIcon title="Không tải được danh sách phát hiện để đối chiếu" description={healthReviewError(findings.error)} action={<Button size="small" onClick={() => findings.refetch()}>Thử lại</Button>} /> : null}
       {canReview && data ? <div className="workflow-toolbar"><Space wrap>
         <span className="form-hint">{selectedRows.length > 0 ? `Đã chọn ${selectedRows.length} ngoại lệ` : 'Chọn nhiều ngoại lệ để xử lý cùng lúc'}</span>
@@ -178,7 +178,7 @@ function BoundaryReviewModal({ token, orderId, row, page, close, done }: { token
       <div><dt>Ngoại lệ</dt><dd>{boundaryClassificationLabels[original.boundaryClassification ?? ''] ?? original.boundaryClassification ?? '—'} · cách ranh giới {original.measuredBoundaryDistanceM?.toFixed(2) ?? '—'} m</dd></div>
       <div><dt>Phát hiện liên quan</dt><dd>{row.finding ? `${readFindingOriginal(row.finding.original).suspectedClassCode ?? '—'} · ${findingDecisionLabels[row.finding.review?.decision ?? 'Pending'] ?? row.finding.review?.decision}` : 'Không tìm thấy'}</dd></div>
     </dl>
-    {options.hint ? <Alert className="workflow-notice" type="info" showIcon title={options.hint} /> : null}
+    {options.hint ? <p className="form-hint">{options.hint}</p> : null}
     <Form layout="vertical" disabled={mutation.isPending || stale} onFinish={submit}>
       <Form.Item label="Quyết định" required>
         <Radio.Group value={decision} onChange={event => setDecision(event.target.value)}>

@@ -24,6 +24,7 @@ import { SurveyPaymentPanel } from './SurveyPaymentPanel'
 import { SurveyInvoiceLines } from './SurveyInvoiceLines'
 import { v3OperationFor, type V3Operation } from './v3Workflow'
 import { appointmentScheduleLabel, dateTime, workflowError } from './workflow'
+import { StatusNote } from '../../components/StatusNote'
 
 // Gói (badge serviceCode + tên từ BE), loại khảo sát và đơn giá/trụ đã chốt của đơn.
 function OrderService({ order }: { order: OwnerSurveyOrder }) {
@@ -56,7 +57,7 @@ function OwnerOrderList({ token, tenantId, tenantName, returned }: { token: stri
   function changePage(next: number) { const value = new URLSearchParams(params); value.set('page', String(next)); setParams(value) }
   return <>
     <section className="resource-page-heading"><div><span className="page-kicker">{tenantName}</span><h1>Đơn khảo sát & thanh toán</h1><p>Xem lịch hẹn, xác nhận thời gian và thanh toán dịch vụ.</p></div><Button icon={<ReloadOutlined />} loading={query.isFetching} onClick={() => { void query.refetch() }}>Tải lại</Button></section>
-    {returned ? <Alert className="workflow-notice" showIcon type="info" title="Kiểm tra kết quả thanh toán" description="Chọn đơn vừa thanh toán để xem kết quả từ máy chủ. Nếu giao dịch đang xử lý, chờ hệ thống cập nhật trước khi thao tác tiếp." /> : null}
+    {returned ? <StatusNote tone="neutral" title="Kiểm tra kết quả thanh toán" description="Chọn đơn vừa thanh toán để xem kết quả từ máy chủ. Nếu giao dịch đang xử lý, chờ hệ thống cập nhật trước khi thao tác tiếp." /> : null}
     <section className="resource-panel"><div className="workflow-toolbar"><Select aria-label="Trạng thái đơn khảo sát của Owner" value={status} onChange={value => { const next = new URLSearchParams(); if (value) next.set('status', value); next.set('page', '1'); setParams(next) }} options={[{ value: '', label: 'Tất cả trạng thái' }, ...Object.keys(ownerOrderStatusQuery).map(value => ({ value, label: orderStatusLabels[value] ?? value }))]} /></div>
       {query.isError ? <CommonState type="error" description={workflowError(query.error)} retry={() => query.refetch()} /> : <>
         <Table<OwnerSurveyOrder> className="owner-orders-table" rowKey="surveyOrderId" loading={query.isPending} dataSource={query.data?.items ?? []} pagination={false} scroll={{ x: 1150 }} locale={{ emptyText: 'Chưa có đơn khảo sát phù hợp.' }} columns={[
@@ -128,7 +129,7 @@ function OwnerOrderDetail({ token, tenantId, orderId }: { token: string; tenantI
   }
   return <>{back}
     <section className="resource-page-heading"><div><span className="page-kicker">Đơn khảo sát & thanh toán</span><h1>{order.farmName}</h1><p>{orderStatusLabels[order.status] ?? order.status}</p><OrderHeaderMeta order={order} /><CopyReference value={order.orderNumber} label="Sao chép mã đơn" /></div><Button icon={<ReloadOutlined />} disabled={writes > 0 || !!action} loading={query.isFetching} onClick={() => { void refresh() }}>Tải lại</Button></section>
-    {notice ? <Alert className="workflow-notice" showIcon type="success" title={notice} /> : null}
+    {notice ? <StatusNote tone="success" title={notice} /> : null}
     <SurveyMutationError error={query.isError ? query.error : null} />
     {order.status === 'COMPLETED' ? <section className="resource-panel workflow-section">
       <div className="resource-panel-heading"><strong>Kết quả khảo sát</strong>

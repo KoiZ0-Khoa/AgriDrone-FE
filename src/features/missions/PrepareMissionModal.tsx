@@ -8,6 +8,7 @@ import { operationFor } from '../surveys/workflow'
 import * as api from './missionApi'
 import type { PrepareMissionSetResult } from './missionTypes'
 import { dateTime, missionError, missionPurposeFor, missionPurposeLabel, missionStatusLabel } from './missionWorkflow'
+import { StatusNote } from '../../components/StatusNote'
 
 const flightTime = new Intl.DateTimeFormat('vi-VN', { dateStyle: 'short', timeStyle: 'short', timeZone: 'Asia/Ho_Chi_Minh' })
 
@@ -54,7 +55,7 @@ export function PrepareMissionModal({ token, order, orderStatus, close }: { toke
     }}
     onCancel={() => { if (!mutation.isPending) close() }}>
     {!purpose ? <Alert type="warning" showIcon title="Đơn chưa ở bước có thể chuẩn bị nhiệm vụ bay." /> : result ? <>
-      <Alert type="success" showIcon title={result.reusedExistingSet ? 'Đơn đã có nhiệm vụ bay được chuẩn bị từ trước.' : 'Đã chuẩn bị nhiệm vụ bay.'} />
+      <StatusNote tone="success" title={result.reusedExistingSet ? 'Đơn đã có nhiệm vụ bay được chuẩn bị từ trước.' : 'Đã chuẩn bị nhiệm vụ bay.'} />
       <Table size="small" rowKey="missionId" dataSource={result.missions} pagination={false} columns={[
         { title: 'Mục đích', render: (_, mission) => missionPurposeLabel(mission.purpose) },
         { title: 'Trạng thái', render: (_, mission) => <Tag>{missionStatusLabel(mission.status)}</Tag> },

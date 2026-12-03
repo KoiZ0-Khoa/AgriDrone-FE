@@ -15,7 +15,10 @@ export type MissionDiseaseJob = {
   jobId: string; missionId: string; status: 'QUEUED' | 'RUNNING' | 'COMPLETED' | 'FAILED'
   createdAt: string; startedAt: string | null; completedAt: string | null
   result: DiseaseDetectResult | null; error: string | null
+  // Chỉ có khi RUNNING và AI service đọc được tiến độ; vắng/null thì hiển thị trạng thái không kèm %.
+  progress?: DiseaseJobProgress | null
 }
+export type DiseaseJobProgress = { phase: 'DOWNLOADING' | 'DETECTING' | 'SAVING' | string; processedImages: number; totalImages: number }
 export type HealthHandoffResult = { missionId: string; messageId: string; status: string; handoffId?: string }
 
 const diseasePath = (farmId: string, missionId: string) =>

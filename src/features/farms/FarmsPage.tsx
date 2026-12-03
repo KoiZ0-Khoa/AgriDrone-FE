@@ -1,18 +1,16 @@
 import { readableCode } from '../../components/RecordReference'
 import {
-  ArrowLeftOutlined,
-  EnvironmentOutlined,
   HomeOutlined,
   InboxOutlined,
 } from '@ant-design/icons'
 import { useQuery } from '@tanstack/react-query'
 import { Button, Pagination, Space, Tag } from 'antd'
 import { useState } from 'react'
-import { Link, useNavigate, useParams } from 'react-router-dom'
+import { Link, useNavigate } from 'react-router-dom'
 import { ApiError } from '../../api/client'
 import { CommonState } from '../../components/CommonState'
 import { useAuth } from '../auth/AuthContext'
-import { getFarm, getFarms } from './farmsApi'
+import { getFarms } from './farmsApi'
 import { MyFarmsPage } from '../../management/MyFarmsPage'
 import type { Farm, GeneralStatus } from './types'
 
@@ -135,63 +133,4 @@ export function FarmsPage() {
   )
 }
 
-export function FarmDetailPage() {
-  const { farmId = '' } = useParams()
-  const { session } = useAuth()
-  const farmQuery = useQuery({
-    queryKey: ['farm', session?.tenant?.id, farmId],
-    queryFn: ({ signal }) => getFarm(session!.accessToken, farmId, signal),
-    enabled: Boolean(session?.accessToken && session.tenant && farmId),
-    retry: false,
-  })
-
-  if (farmQuery.isPending) return <CommonState type="loading" title="Đang tải nông trại" />
-  if (farmQuery.isError) {
-    return farmQuery.error instanceof ApiError && farmQuery.error.status === 403
-      ? <CommonState type="forbidden" />
-      : <CommonState type="error" description={farmQuery.error.message} retry={() => farmQuery.refetch()} />
-  }
-
-  const farm = farmQuery.data
-  const coordinates = farm.centerPoint?.coordinates
-
-  return (
-    <>
-      <Link className="back-link" to="/farms"><ArrowLeftOutlined /> Danh sách nông trại</Link>
-      <section className="resource-page-heading detail-heading">
-        <div>
-          <span className="page-kicker">{readableCode(farm.code)}</span>
-          <h1>{farm.name}</h1>
-          <p>{farm.address ?? 'Chưa cập nhật địa chỉ cho nông trại này.'}</p>
-        </div>
-        <Space size={12} wrap>
-          {session?.role === 'OWNER' ? <Link className="primary-action-link" to={`/survey-requests/new?farmId=${farm.id}`}>Đăng ký khảo sát</Link> : null}
-          {session?.role === 'OWNER' ? <Link className="workflow-detail-link" to="/survey-payments">Xem đơn và thanh toán →</Link> : null}
-          <Link className="workflow-detail-link" to={`/farms/${encodeURIComponent(farm.id)}/base-maps`}>Bản đồ và trụ cây →</Link>
-          <Link className="primary-action-link" to={`/zones?farmId=${farm.id}`}>
-            <EnvironmentOutlined aria-hidden="true" /> Xem khu vực
-          </Link>
-        </Space>
-      </section>
-
-      <div className="detail-layout">
-        <section className="resource-panel detail-main-panel">
-          <div className="resource-panel-heading"><div><strong>Thông tin nông trại</strong><span>Dữ liệu chính thức từ backend</span></div></div>
-          <dl className="detail-list">
-            {readableCode(farm.code) ? <div><dt>Mã nông trại</dt><dd>{readableCode(farm.code)}</dd></div> : null}
-            <div><dt>Trạng thái</dt><dd>{statusLabel(farm.status)}</dd></div>
-            <div><dt>Diện tích</dt><dd>{formatArea(farm.areaHectares)}</dd></div>
-            <div><dt>Ngày tạo</dt><dd>{formatDate(farm.createdAt)}</dd></div>
-            <div><dt>Kinh độ</dt><dd>{coordinates ? coordinates[0].toFixed(7) : 'Chưa cập nhật'}</dd></div>
-            <div><dt>Vĩ độ</dt><dd>{coordinates ? coordinates[1].toFixed(7) : 'Chưa cập nhật'}</dd></div>
-          </dl>
-        </section>
-        <aside className="resource-panel boundary-panel">
-          <span className="resource-icon"><EnvironmentOutlined aria-hidden="true" /></span>
-          <strong>Ranh giới canh tác</strong>
-          <p>{farm.boundary ? `Đã lưu ${farm.boundary.coordinates[0]?.length ?? 0} điểm ranh giới.` : 'Chưa thiết lập polygon ranh giới.'}</p>
-        </aside>
-      </div>
-    </>
-  )
-}
+export { FarmDetailPage } from './FarmDetailPage'

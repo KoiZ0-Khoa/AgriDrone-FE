@@ -13,6 +13,7 @@ import { money, paymentCheckoutUrl, type PaymentHistory } from './paymentWorkflo
 import { PaymentHistoryTable } from './PaymentHistoryTable'
 import { SurveyMutationError } from './SurveyMutationError'
 import { dateTime } from './workflow'
+import { StatusNote } from '../../components/StatusNote'
 
 export function SurveyPaymentPanel({ order, history, refreshOrder, disabled = false }: { order: OwnerSurveyOrder; history: UseQueryResult<PaymentHistory, Error>; refreshOrder: () => Promise<unknown>; disabled?: boolean }) {
   const { session } = useAuth()
@@ -56,15 +57,15 @@ export function SurveyPaymentPanel({ order, history, refreshOrder, disabled = fa
   return <section className="resource-panel">
     <div className="resource-panel-heading"><div><strong>Thanh toán</strong><span>Cọc khảo sát và khoản còn lại</span></div><Button icon={<ReloadOutlined />} loading={history.isFetching} disabled={payment.isPending} onClick={() => { void refresh() }}>Kiểm tra trạng thái</Button></div>
     {awaitingDeposit ? <div className="payment-summary"><div><span className="payment-summary-label">Cọc khảo sát</span><strong>{checkout && url ? money(checkout.amount, checkout.currency) : depositLabel ?? 'Xem số tiền khi tạo phiên trả cọc'}</strong></div><Button type="primary" size="large" icon={<CreditCardOutlined />} disabled={!canPay} loading={payment.isPending} onClick={() => setConfirm(order)}>Trả cọc</Button></div> : null}
-    {awaitingDeposit && order.currentAppointment?.status !== 'CONFIRMED' ? <Alert className="workflow-notice" type="info" showIcon title="Xác nhận lịch bay trước khi trả cọc." /> : null}
+    {awaitingDeposit && order.currentAppointment?.status !== 'CONFIRMED' ? <StatusNote tone="waiting" title="Xác nhận lịch bay trước khi trả cọc." /> : null}
     {awaitingDeposit && order.currentAppointment?.status === 'CONFIRMED' && Date.parse(order.currentAppointment.endAt) <= Date.now() ? <Alert className="workflow-notice" type="warning" showIcon title="Lịch hẹn đã hết thời gian. Liên hệ Manager để điều chỉnh lịch trước khi trả cọc." /> : null}
-    {order.status === 'READY_FOR_CAPTURE' ? <Alert className="workflow-notice" type="success" showIcon title="Đơn đã đủ điều kiện tiền cọc và sẵn sàng chuẩn bị bay." /> : null}
+    {order.status === 'READY_FOR_CAPTURE' ? <StatusNote tone="success" title="Đơn đã đủ điều kiện tiền cọc và sẵn sàng chuẩn bị bay." /> : null}
     {awaitingDeposit && active && !url ? <Alert className="workflow-notice" type="warning" showIcon title={active.status === 'ADJUSTMENT_REQUIRED' ? 'Khoản cọc cần được quản trị viên đối soát.' : 'Đã có giao dịch cọc'} description="Kiểm tra lại trạng thái giao dịch. Nếu phiên đã hết hạn hoặc không thể mở lại, liên hệ hỗ trợ." /> : null}
     <SurveyMutationError error={payment.error ?? checkoutError} />
     {history.isError ? <Alert className="workflow-notice" showIcon type="warning" title="Chưa tải được lịch sử thanh toán." description={<SurveyMutationError error={history.error} />} /> : null}
     {payment.error ? <Button onClick={() => { void refresh() }}>Tải lại và kiểm tra trước khi thử lại</Button> : null}
     {checkout && url ? <div className="workflow-notice">
-      <Alert showIcon type="info" title="Chờ xác nhận từ máy chủ" description="Sau khi trả cọc, bấm Kiểm tra trạng thái." />
+      <StatusNote tone="waiting" title="Chờ xác nhận từ máy chủ" description="Sau khi trả cọc, bấm Kiểm tra trạng thái." />
       <p>Số tiền của phiên: <strong>{money(checkout.amount, checkout.currency)}</strong></p>
       <Space className="workflow-toolbar" wrap><Button type="primary" href={url} target="_blank" rel="noopener noreferrer">Mở trang thanh toán</Button><span>Hết hạn: {dateTime(checkout.expiresAt)}</span></Space>
     </div> : null}

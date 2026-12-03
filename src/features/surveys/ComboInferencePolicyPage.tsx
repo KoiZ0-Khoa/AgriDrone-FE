@@ -9,6 +9,7 @@ import {
   type ComboInferencePolicyValues,
 } from './comboInferencePolicyApi'
 import { dateTime, workflowError } from './workflow'
+import { StatusNote } from '../../components/StatusNote'
 
 const queryKey = ['combo-inference-policy']
 
@@ -72,7 +73,7 @@ export function ComboInferencePolicyPage() {
           </Space>
         </Form>
         {save.isError ? <Alert className="workflow-notice" type="error" showIcon title={comboPolicyError(save.error) ?? workflowError(save.error)} /> : null}
-        {saved && !save.isError ? <Alert className="workflow-notice" type="success" showIcon title={`Đã lưu cấu hình phiên bản ${query.data.policyVersion}.`} /> : null}
+        {saved && !save.isError ? <StatusNote tone="success" title={`Đã lưu cấu hình phiên bản ${query.data.policyVersion}.`} /> : null}
       </>}
   </section>
 }

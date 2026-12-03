@@ -114,7 +114,7 @@ export type MarkCaptureBoundaryResult = {
 }
 
 // G6 — CreateV3QualityReflightRequest. Ngày bay lại theo giờ Việt Nam (yyyy-MM-dd); BE tự tạo lịch Capture cả ngày, ở trạng thái
-// chờ Owner xác nhận. Lý do và bằng chứng kỹ thuật 1–500 ký tự. Không thu thêm cọc.
+// chờ Owner xác nhận. Lý do và căn cứ kỹ thuật 1–500 ký tự. Không thu thêm cọc.
 export type PrepareCaptureAttemptBody = {
   droneId: string; expectedOrderVersion: number; operationId: string; payloadFingerprint: string
 }

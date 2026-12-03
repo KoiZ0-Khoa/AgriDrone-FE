@@ -3,6 +3,7 @@ import { App as AntApp, ConfigProvider } from 'antd'
 import viVN from 'antd/locale/vi_VN'
 import { lazy, Suspense, useState } from 'react'
 import { BrowserRouter, Navigate, Route, Routes } from 'react-router-dom'
+import { alertComponentTheme } from '../components/alertTheme'
 import { AuthProvider } from '../features/auth/AuthContext'
 import { ProtectedRoute } from '../features/auth/ProtectedRoute'
 import { SystemAdminRoute, SystemManagerRoute, TenantRoute } from '../features/auth/RoleRoutes'
@@ -105,6 +106,7 @@ export function App() {
           fontFamily: "'Inter Variable', Inter, ui-sans-serif, system-ui, sans-serif",
         },
         components: {
+          Alert: alertComponentTheme,
           Button: { controlHeight: 42, fontWeight: 500, borderRadius: 4 },
           Input: { controlHeight: 46, borderRadius: 4 },
         },

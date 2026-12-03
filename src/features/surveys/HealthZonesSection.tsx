@@ -174,7 +174,7 @@ function ZoneReviewModal({ token, orderId, zone, page, findings, labels, plantCo
       </> : null}
       <ReasonField reason={reason} setReason={setReason} />
     </Form>
-    {correctError ? <Alert type="info" showIcon title={correctError} /> : null}
+    {correctError ? <Alert type="error" showIcon title={correctError} /> : null}
     {decision !== 'Reject' ? <p className="form-hint">Sau khi lưu, vùng vẫn còn chặn phê duyệt cho tới khi chọn hướng dẫn xử lý.</p> : null}
     {mutation.error ? <ErrorAlert error={mutation.error} /> : null}
   </Modal>{editingShape ? <Suspense fallback={<p role="status">Đang tải trình chỉnh viền…</p>}>

@@ -131,9 +131,8 @@ test('survey screens render real BE response shapes for public, Admin, Owner and
     const detail = { farmId: 'farm', tenantId: 'tenant', code: 'FARM', name: 'Farm One', address: 'Long An', areaHectares: 2.5, centerPoint: { type: 'Point', coordinates: [108.1, 10.9] }, approvedBoundary: null, zones: [], publishedBaseMap: null, version: 413, status: 'ACTIVE' }
     const renderDetail = (value, assignments = [assignment]) => render(ManagerFarmDetailPage, 'SYSTEM_MANAGER', [[['manager-assigned-farms'], assignments], [['manager-farm-context', 'farm'], value], [['farm-boundary-exceptions', 'farm', ''], []]], {}, '/manager/farms/farm')
     const farmDetail = renderDetail(detail)
-    assert.match(farmDetail, /Kinh độ/)
-    assert.match(farmDetail, /108,1/)
-    assert.match(farmDetail, /10,9/)
+    assert.match(farmDetail, /Tọa độ tâm/)
+    assert.match(farmDetail, /10\.9000000, 108\.1000000/)
     assert.match(farmDetail, /Chỉnh sửa nông trại/)
     const generatedFarmCode = 'FARM-01A17D91FC96732ABAFF93FB21B78D89'
     assert.doesNotMatch(renderDetail({ ...detail, code: generatedFarmCode }).replace(/<[^>]*>/g, ''), new RegExp(generatedFarmCode))
@@ -190,7 +189,9 @@ test('survey screens render real BE response shapes for public, Admin, Owner and
     assert.doesNotMatch(firstProposal, />Xác minh ranh giới<|Lên lịch bay bệnh|Chốt lịch bay bệnh|Báo khách vắng mặt/)
     const proposed = { ...order, currentAppointmentId: 'appointment', currentAppointmentVersion: 9, currentAppointmentStatus: 'PROPOSED', currentAppointmentPurpose: 'CAPTURE' }
     const waitingOwner = renderOrder(proposed, scope)
-    assert.match(waitingOwner, /Lịch bay đang chờ Owner xác nhận/)
+    // Lịch đã đề xuất: một dòng trạng thái duy nhất, không lặp thêm ghi chú bước "Đề xuất ngày bay".
+    assert.match(waitingOwner, /Đã đề xuất lịch bay, chờ Owner xác nhận/)
+    assert.doesNotMatch(waitingOwner, /Đề xuất ngày bay\. Owner xác nhận lịch/)
     assert.doesNotMatch(waitingOwner, /<button[^>]*><span>Đề xuất lịch bay<\/span><\/button>/)
     const ready = { ...proposed, status: 'READY_FOR_CAPTURE', currentAppointmentStatus: 'CONFIRMED' }
     const readyScope = { ...scope, orderStatus: 'READY_FOR_CAPTURE' }

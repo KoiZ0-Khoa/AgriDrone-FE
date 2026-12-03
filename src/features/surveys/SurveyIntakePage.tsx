@@ -13,6 +13,7 @@ import type { PublicIntake, SurveyIntakeReceipt } from './types'
 import { operationFor, preferredWindowForDate, priceLabel, validateIntake, validatePublicTenant, validateRequestWindow, workflowError } from './workflow'
 import { intakeArea, intakeCoordinate } from './intakeNumbers'
 import { FarmLocationPicker } from './FarmLocationPicker'
+import { StatusNote } from '../../components/StatusNote'
 
 type IntakeValues = Omit<PublicIntake, 'approximateAreaHa' | 'longitude' | 'latitude' | 'preferredStartAt' | 'preferredEndAt'> & { farmId?: string; approximateAreaHa: string | number; longitude: string | number; latitude: string | number; preferredDate?: string }
 const money = (amount: number, currency: string) => new Intl.NumberFormat('vi-VN', { style: 'currency', currency }).format(amount)
@@ -56,7 +57,7 @@ export function SurveyIntakePage({ owner = false }: { owner?: boolean }) {
   const content = <>
     <section className="resource-page-heading"><div><span className="page-kicker">Dịch vụ AgriDrone</span><h1>Đăng ký khảo sát</h1><p>{owner ? 'Yêu cầu khảo sát cho nông trại mới hoặc nông trại đang quản lý.' : 'Gửi thông tin nông trại. Chúng tôi sẽ xét duyệt và gửi lời mời tham gia qua email khi yêu cầu được chấp nhận.'}</p></div></section>
     {mutation.isSuccess ? <section className="resource-panel" aria-live="polite">
-      <Alert showIcon type="success" title="Đã tiếp nhận yêu cầu khảo sát" description="Yêu cầu đang chờ xét duyệt. Đây chưa phải xác nhận lịch bay hay thanh toán." />
+      <StatusNote tone="success" title="Đã tiếp nhận yêu cầu khảo sát" description="Yêu cầu đang chờ xét duyệt. Đây chưa phải xác nhận lịch bay hay thanh toán." />
       {mutation.data.indicativeQuote ? <p className="form-hint workflow-section">
         Cọc dự kiến {money(mutation.data.indicativeQuote.depositAmount, mutation.data.indicativeQuote.currency)}.
         {mutation.data.indicativeQuote.indicativeTotalAmount != null ? ` Phí khảo sát ước tính ${money(mutation.data.indicativeQuote.indicativeTotalAmount, mutation.data.indicativeQuote.currency)}.` : ''}

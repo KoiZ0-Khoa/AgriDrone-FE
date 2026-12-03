@@ -110,7 +110,7 @@ export function QualityReflightModal({ token, order, scope, attempts, close, don
           options={(drones.data ?? []).map(drone => ({ value: drone.id, label: `${drone.name} · ${drone.code}` }))} />
       </Form.Item>
       <Form.Item name="reason" label="Lý do bay lại" rules={[{ required: true, whitespace: true, message: 'Nhập lý do.' }, { max: 500 }]}><Input.TextArea rows={3} maxLength={500} showCount /></Form.Item>
-      <Form.Item name="technicalQualityEvidence" label="Bằng chứng kỹ thuật" extra="Ví dụ: mã sự cố, log bay, ảnh lỗi, kết quả kiểm tra drone." rules={[{ required: true, whitespace: true, message: 'Nhập bằng chứng kỹ thuật.' }, { max: 500 }]}><Input maxLength={500} /></Form.Item>
+      <Form.Item name="technicalQualityEvidence" label="Căn cứ kỹ thuật" extra="Ví dụ: mã sự cố, log bay, ảnh lỗi, kết quả kiểm tra drone." rules={[{ required: true, whitespace: true, message: 'Nhập căn cứ kỹ thuật.' }, { max: 500 }]}><Input maxLength={500} /></Form.Item>
     </Form>
     <MutationError error={mutation.error} />
   </Modal>

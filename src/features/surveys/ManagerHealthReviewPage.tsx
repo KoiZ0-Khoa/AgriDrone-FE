@@ -15,6 +15,7 @@ import { healthReviewError, reviewEditable } from './healthReviewWorkflow'
 import { getAssignedOrder } from './orderApi'
 import { orderStatusLabels } from './orderWorkflow'
 import { dateTime, workflowError } from './workflow'
+import { StatusNote } from '../../components/StatusNote'
 
 // Các việc còn chặn nút Phê duyệt (Giai đoạn 3), theo đúng bộ đếm của review-summary.
 export function reviewBlockers(summary: HealthReviewSummary) {
@@ -69,7 +70,7 @@ export function ManagerHealthReviewPage() {
       </Space>
     </section>
 
-    {order.status !== 'PENDING_REVIEW' ? <Alert className="workflow-notice" type="info" showIcon title={`Đơn đang ở trạng thái: ${orderStatusLabels[order.status] ?? order.status}`} description="Chỉ review được khi đơn ở trạng thái Chờ duyệt kết quả. Các thao tác review sẽ bị khóa." /> : null}
+    {order.status !== 'PENDING_REVIEW' ? <StatusNote tone="neutral" title={`Đơn đang ở trạng thái: ${orderStatusLabels[order.status] ?? order.status}`} description="Chỉ review được khi đơn ở trạng thái Chờ duyệt kết quả. Các thao tác review sẽ bị khóa." /> : null}
 
     {summary.isPending ? <CommonState type="loading" title="Đang tải tiến độ kiểm duyệt" />
       : notFound ? <CommonState type="empty" title="Chưa có kết quả sơ bộ để kiểm duyệt" description="Cần chạy nhận diện bệnh và gửi kết quả sơ bộ từ Mission dịch vụ của đơn này trước." />
@@ -86,9 +87,9 @@ export function ManagerHealthReviewPage() {
         </dl>
         {blockers.length > 0 ? <Alert className="workflow-notice" type="warning" showIcon title="Còn việc cần xử lý trước khi phê duyệt"
           description={<ul>{blockers.map(item => <li key={item.key}>{item.label}: <strong>{item.count}</strong></li>)}</ul>} />
-          : data.readyForApproval ? <Alert className="workflow-notice" type="success" showIcon title="Đã xử lý hết các mục chặn" description="Phê duyệt kết quả ở phần Phê duyệt & phát hành bên dưới." />
-          : approval.data ? <Alert className="workflow-notice" type="info" showIcon title="Kết quả đã được phê duyệt" description="Các quyết định review đã bị khóa." />
-          : <Alert className="workflow-notice" type="info" showIcon title="Chưa sẵn sàng phê duyệt" description="Không còn mục chặn được đếm, nhưng kết quả chưa đủ điều kiện (ví dụ danh mục nhãn bệnh chưa khớp, hoặc đơn không ở trạng thái chờ duyệt)." />}
+          : data.readyForApproval ? <StatusNote tone="success" title="Đã xử lý hết các mục chặn" description="Phê duyệt kết quả ở phần Phê duyệt & phát hành bên dưới." />
+          : approval.data ? <StatusNote tone="success" title="Kết quả đã được phê duyệt" description="Các quyết định review đã bị khóa." />
+          : <StatusNote tone="waiting" title="Chưa sẵn sàng phê duyệt" description="Không còn mục chặn được đếm, nhưng kết quả chưa đủ điều kiện (ví dụ danh mục nhãn bệnh chưa khớp, hoặc đơn không ở trạng thái chờ duyệt)." />}
         {data.undecidedZones > 0 || data.invalidGuidance > 0 ? <p className="form-hint">Review vùng bệnh và chọn hướng dẫn xử lý theo đơn chưa có trên giao diện.</p> : null}
       </section> : null}
     {data ? approval.isPending ? <CommonState type="loading" title="Đang tải trạng thái phê duyệt" />

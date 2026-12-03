@@ -47,7 +47,7 @@ export function LegacyFlagReview({ token, farmId, marker, plants, onSaved, onClo
     onOk={() => { if (canSave && !mutation.isPending) mutation.mutate() }}>
     {mission.isPending ? <p role="status">Đang kiểm tra chuyến bay nguồn…</p> : null}
     {mission.isError ? <Alert type="error" showIcon title="Không tải được chuyến bay nguồn" action={<Button size="small" onClick={() => mission.refetch()}>Thử lại</Button>} /> : null}
-    {!mission.isPending && !mission.isError && !legacyHealthMission ? <Alert type="info" showIcon title="Mở trang duyệt kết quả của đơn khảo sát để xử lý điểm này." /> : null}
+    {!mission.isPending && !mission.isError && !legacyHealthMission ? <p className="form-hint">Mở trang duyệt kết quả của đơn khảo sát để xử lý điểm này.</p> : null}
     {legacyHealthMission ? <Form layout="vertical" disabled={mutation.isPending}>
       <Form.Item label="Cách xử lý"><Select aria-label="Cách xử lý vết lệch" value={action} onChange={setAction} options={[
         { value: 'SNAP', label: 'Gắn vào trụ có sẵn' }, { value: 'CREATE_NEW_PLANT', label: 'Tạo trụ mới tại điểm GPS' }, { value: 'DISMISS', label: 'Bỏ qua phát hiện' },

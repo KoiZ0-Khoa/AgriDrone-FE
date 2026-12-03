@@ -13,6 +13,7 @@ import type { Approval, RequestDetail, ReviewChecklist, SurveyRequest } from './
 import { checklistVersion, dateTime, isEligibleManager, operationFor, requestKindLabels, requestStatusLabels, reviewChecklist, reviewLabels, workflowError } from './workflow'
 import { orderStatusLabels } from './orderWorkflow'
 import { approvalManagerMode } from './v3Workflow'
+import { StatusNote } from '../../components/StatusNote'
 
 export function RequestsPage() {
   const token = useAuth().session!.accessToken
@@ -56,7 +57,7 @@ export function RequestDetailPage() {
   return <>
     <Link className="back-link" to="/system/survey-requests"><ArrowLeftOutlined /> Danh sách yêu cầu</Link>
     <section className="resource-page-heading"><div><span className="page-kicker">{requestKindLabels[request.kind]}</span><h1>Yêu cầu khảo sát · {request.farmName}</h1><p>{request.surveyServiceName}</p><CopyReference value={request.requestNumber} label="Sao chép mã yêu cầu" /></div><Tag>{requestStatusLabels[request.status]}</Tag></section>
-    {approval ? <Alert className="workflow-notice" showIcon type="success" title="Đã tạo đơn khảo sát" description={<>{`Đơn ${approval.orderNumber} đang ở bước "${orderStatusLabels[approval.orderStatus] ?? approval.orderStatus}". Giá, cọc và chính sách đã được chốt theo thời điểm duyệt. Manager được phân công sẽ đề xuất lịch bay${approval.ownerInvitationId ? '; Owner mới sẽ nhận lời mời qua email' : ''}.`}<p><Link className="workflow-detail-link" to={`/system/survey-orders?farmId=${encodeURIComponent(approval.farmId)}`}>Xem đơn khảo sát →</Link></p></>} /> : null}
+    {approval ? <StatusNote tone="success" title="Đã tạo đơn khảo sát" description={<>{`Đơn ${approval.orderNumber} đang ở bước "${orderStatusLabels[approval.orderStatus] ?? approval.orderStatus}". Giá, cọc và chính sách đã được chốt theo thời điểm duyệt. Manager được phân công sẽ đề xuất lịch bay${approval.ownerInvitationId ? '; Owner mới sẽ nhận lời mời qua email' : ''}.`}</>} extra={<Link className="workflow-detail-link" to={`/system/survey-orders?farmId=${encodeURIComponent(approval.farmId)}`}>Xem đơn khảo sát →</Link>} /> : null}
     <section className="resource-panel">
       <div className="resource-panel-heading"><div><strong>Thông tin tiếp nhận</strong><span>Gửi lúc {dateTime(request.createdAt)}</span></div><Button icon={<ReloadOutlined />} onClick={() => { start.reset(); void query.refetch() }}>Tải lại</Button></div>
       <dl className="detail-list">
@@ -118,7 +119,7 @@ function ReviewModal({ token, type, request, close, done }: { token: string; typ
           : 'Để trống để giao cho Manager chính hiện tại của nông trại. Nếu chọn Manager khác, người đó chỉ phụ trách đơn này; Manager chính vẫn quản lý nông trại và các đơn cũ.'}
         rules={needsManager ? [{ required: true, message: 'Chọn Manager phụ trách' }] : []}><Select showSearch allowClear={optionalManager} optionFilterProp="label" loading={managers.isPending} options={eligible.map(manager => ({ value: manager.id, label: `${manager.fullName} · ${manager.email}` }))} placeholder={needsManager ? 'Chọn Manager đủ điều kiện' : 'Giữ Manager chính hiện tại'} /></Form.Item>
         <Pagination size="small" current={managerPage} pageSize={20} total={managers.data?.totalCount ?? 0} showSizeChanger={false} onChange={page => { form.setFieldValue('managerId', undefined); setManagerPage(page) }} />
-        {managers.isError ? <Alert type="error" title={workflowError(managers.error)} action={<Button onClick={() => { void managers.refetch() }}>Thử lại</Button>} /> : managers.isSuccess && !eligible.length ? <Alert type="info" title="Trang này chưa có Manager đủ điều kiện. Kiểm tra hồ sơ và khả năng nhận việc hoặc chuyển trang." /> : null}
+        {managers.isError ? <Alert type="error" title={workflowError(managers.error)} action={<Button onClick={() => { void managers.refetch() }}>Thử lại</Button>} /> : managers.isSuccess && !eligible.length ? <p className="form-hint">Trang này chưa có Manager đủ điều kiện. Kiểm tra hồ sơ và khả năng nhận việc hoặc chuyển trang.</p> : null}
       </> : type === 'approve' ? <p className="form-hint">Giữ Manager hiện đang phụ trách nông trại này.</p> : null}
       <Form.Item label={type === 'approve' ? 'Lý do phê duyệt' : 'Lý do từ chối'} name="reason" rules={[{ required: true, whitespace: true, message: 'Nhập lý do quyết định' }, { max: 4000 }]}><Input.TextArea rows={3} maxLength={4000} /></Form.Item>
       <Form.Item label="Ghi chú kiểm tra" name="notes"><Input.TextArea rows={2} maxLength={4000} /></Form.Item>

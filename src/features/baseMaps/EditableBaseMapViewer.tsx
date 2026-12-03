@@ -5,6 +5,7 @@ import { BaseMapViewer } from './BaseMapViewer'
 import { ManualMapEditDialog } from './ManualMapEditDialog'
 import type { GeoCoordinate, MapPlant, MapVersionDetail } from './types'
 import { mapEditPointError, type VisualMapEdit } from './workflow'
+import { StatusNote } from '../../components/StatusNote'
 
 type PositionEdit = VisualMapEdit & { decision: 'CreateNew' | 'Relocate' }
 export function EditableBaseMapViewer({ token, scopeKey, map, canEdit, disabled, selectPlant }: { token: string; scopeKey: string; map: MapVersionDetail; canEdit: boolean; disabled: boolean; selectPlant: (plant: MapPlant) => void }) {
@@ -32,7 +33,7 @@ export function EditableBaseMapViewer({ token, scopeKey, map, canEdit, disabled,
     {canEdit ? <>
       <div className="resource-panel-heading"><div><strong>Điều chỉnh thực địa</strong><span>Thêm trụ trên ảnh hoặc bấm một trụ để dời, loại bỏ.</span></div><Button title="Mở form nhập tọa độ" disabled={disabled || !!dialog} onClick={() => { setStage(null); setError(''); setDialog({}) }}>Điều chỉnh trụ</Button></div>
       <Space wrap className="base-map-edit-toolbar"><Button type="primary" disabled={blocked} onClick={() => { setError(''); setStage({ decision: 'CreateNew' }) }}>Thêm trụ trên ảnh</Button>{stage ? <><Button type="primary" disabled={blocked || !stage.position || !changed} onClick={() => setDialog({ initial: stage })}>Tiếp tục xác nhận</Button><Button disabled={disabled || !!dialog} onClick={() => { setStage(null); setError('') }}>Hủy chọn vị trí</Button></> : null}</Space>
-      {stage ? <Alert showIcon type="info" title={stage.decision === 'CreateNew' ? 'Bấm trên ảnh để đặt trụ mới' : `Đang dời ${readableCode(stage.plant?.plantCode) ?? 'trụ đã chọn'}`} description={<>{stage.decision === 'Relocate' ? 'Kéo ghim màu cam hoặc bấm vị trí mới. ' : 'Có thể kéo ghim màu cam để chỉnh lại. '}Bấm Tiếp tục xác nhận để nhập lý do và lưu.{stage.position ? <span className="base-map-picked-coordinate">Vĩ độ: {stage.position.lat.toFixed(7)} · Kinh độ: {stage.position.lon.toFixed(7)}</span> : null}</>} /> : !imageReady ? <p className="form-hint">Chờ ảnh trực giao tải xong để thao tác trên ảnh. Bạn vẫn có thể dùng form nhập tọa độ.</p> : null}
+      {stage ? <StatusNote tone="neutral" title={stage.decision === 'CreateNew' ? 'Bấm trên ảnh để đặt trụ mới' : `Đang dời ${readableCode(stage.plant?.plantCode) ?? 'trụ đã chọn'}`} description={<>{stage.decision === 'Relocate' ? 'Kéo ghim màu cam hoặc bấm vị trí mới. ' : 'Có thể kéo ghim màu cam để chỉnh lại. '}Bấm Tiếp tục xác nhận để nhập lý do và lưu.{stage.position ? <span className="base-map-picked-coordinate">Vĩ độ: {stage.position.lat.toFixed(7)} · Kinh độ: {stage.position.lon.toFixed(7)}</span> : null}</>} /> : !imageReady ? <p className="form-hint">Chờ ảnh trực giao tải xong để thao tác trên ảnh. Bạn vẫn có thể dùng form nhập tọa độ.</p> : null}
       {error ? <Alert showIcon type="error" title={error} /> : null}
     </> : null}
     <BaseMapViewer key={`${map.versionId}:${map.previewUrl}`} map={map} selectPlant={selectPlant} onImageState={onImageState} interaction={canEdit ? { mode: stage?.decision, point: stage?.position, disabled: blocked, pick, editPlant } : undefined} />

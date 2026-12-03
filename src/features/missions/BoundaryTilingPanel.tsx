@@ -1,9 +1,10 @@
 import 'leaflet/dist/leaflet.css'
-import { Alert, App, Button, Flex, Popconfirm, Slider, Space } from 'antd'
+import { Alert, App, Button, Collapse, Flex, Popconfirm, Slider, Space } from 'antd'
 import { divIcon, type Marker as LeafletMarker } from 'leaflet'
 import { useState } from 'react'
 import { CircleMarker, ImageOverlay, MapContainer, Marker, Polygon, Polyline, useMapEvents } from 'react-leaflet'
 import { MapBaseLayers } from '../../components/MapBaseLayers'
+import { StatusNote } from '../../components/StatusNote'
 import type { GeoJsonPolygon, MissionTilingJob, OrthophotoBounds } from './missionTypes'
 import { boundaryRingPoints, closedBoundaryPolygon, completedMissionTiling, countPointsOutsideBounds, estimateAreaHectares, isMissionTilingActive, isWithinOrthophotoBounds, missionError, sameBoundaryPoints } from './missionWorkflow'
 
@@ -75,7 +76,7 @@ export function BoundaryTilingPanel({
     : 'Bấm lên ảnh để thêm điểm. Vẽ xong, khóa ranh giới bên dưới để cắt tiles.'
 
   return <>
-    {fixedToApproved ? <Alert style={{ marginBottom: 12 }} showIcon type="info" message="Đang dùng ranh giới đã duyệt của vườn"
+    {fixedToApproved ? <StatusNote tone="success" title="Đang dùng ranh giới đã duyệt của vườn"
       description="Đơn khảo sát lần sau cắt tiles và chạy YOLO đúng theo ranh giới đã duyệt, không chỉnh sửa ranh giới ở bước này." /> : null}
     {missingApproved ? <Alert style={{ marginBottom: 12 }} showIcon type="warning" message="Chưa đọc được ranh giới đã duyệt của vườn" description="Tải lại trang để lấy ranh giới đã duyệt trước khi cắt tiles." /> : null}
     {savedDiffers && completed ? <Alert style={{ marginBottom: 12 }} showIcon type="warning" message="Lượt cắt tiles trước dùng vùng khác ranh giới đã duyệt"
@@ -119,12 +120,16 @@ export function BoundaryTilingPanel({
     </div>
     {outside ? <Alert style={{ marginBottom: 12 }} showIcon type="warning" message={`${outside} điểm nằm ngoài phạm vi ảnh orthophoto`}
       description={fixedToApproved ? 'Ảnh bay lần này không phủ hết ranh giới đã duyệt; phần nằm ngoài ảnh sẽ không có tiles.' : 'Kéo các điểm này vào trong ảnh trước khi khóa ranh giới để cắt tiles.'} /> : null}
-    {points.length === 0 ? <p className="form-hint">Chưa có điểm nào. Hãy click lên ảnh.</p> : <ol>{points.map((point, index) => <li key={index}>#{index + 1}: {point[1].toFixed(6)}, {point[0].toFixed(6)}</li>)}</ol>}
+    {points.length === 0 ? <p className="form-hint">Chưa có điểm nào. Hãy click lên ảnh.</p> : <Collapse size="small" style={{ marginBottom: 8 }} items={[{
+      key: 'points',
+      label: `Danh sách tọa độ (${points.length} điểm)`,
+      children: <ol style={{ maxHeight: 200, overflowY: 'auto', margin: 0 }}>{points.map((point, index) => <li key={index}>#{index + 1}: {point[1].toFixed(6)}, {point[0].toFixed(6)}</li>)}</ol>,
+    }]} />}
     <p className="form-hint">{points.length} điểm{points.length >= 3 ? ` · diện tích ước tính ${area.toFixed(2)} ha` : ''}</p>
     {!loading && !active && !completed ? <p className="form-hint" role="status">{points.length < 3 ? 'Chọn ít nhất 3 điểm để tạo ranh giới.' : blockOutside ? 'Còn điểm nằm ngoài ảnh orthophoto.' : locked ? 'Ranh giới đã khóa. Bạn có thể cắt tiles.' : 'Bấm Khóa ranh giới để bật nút Cắt tiles.'}</p> : null}
     <Flex vertical gap={12}>
-      {loading ? <Alert type="info" showIcon message="Đang kiểm tra trạng thái cắt tiles…" /> : null}
-      {active ? <Alert type="info" showIcon message={job?.status === 'QUEUED' ? 'Đang chờ cắt tiles' : 'Đang cắt tiles'} /> : null}
+      {loading ? <StatusNote tone="progress" title="Đang kiểm tra trạng thái cắt tiles…" /> : null}
+      {active ? <StatusNote tone="progress" title={job?.status === 'QUEUED' ? 'Đang chờ cắt tiles' : 'Đang cắt tiles'} /> : null}
       {job?.status === 'FAILED' ? <Alert type="error" showIcon message="Cắt tiles thất bại" description={job.error || 'Bạn có thể thử cắt lại.'} /> : null}
       {job?.status === 'COMPLETED' && !editing && !completed ? <Alert type="warning" showIcon message="Lượt cắt tiles thiếu dữ liệu để chạy YOLO. Hãy cắt lại." /> : null}
       {submitError ? <Alert type="error" showIcon message={missionError(submitError)} /> : null}

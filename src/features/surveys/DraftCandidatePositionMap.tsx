@@ -14,6 +14,7 @@ import { isWithinOrthophotoBounds } from '../missions/missionWorkflow'
 import { getFarmContext } from './farmOperationsApi'
 import type { BaseMapDraft, MappingCandidate } from './baseMapTypes'
 import { reviewMapPosition, stateToken, validGuid, type ReviewMapPosition } from './baseMapWorkflow'
+import { StatusNote } from '../../components/StatusNote'
 
 // Số phiên bản cũ đã phát hành hiện thành tab ảnh để so sánh với ảnh đợt bay đang duyệt.
 const OLDER_VERSION_TABS = 3
@@ -113,7 +114,7 @@ export default function DraftCandidatePositionMap({ token, draft, candidate, sel
     return true
   }
 
-  if (!point && !imageBounds) return <Alert type="info" showIcon className="workflow-notice" title={image.isFetching ? 'Đang tải ảnh trực giao…' : 'Chưa có tọa độ để mở bản đồ.'} />
+  if (!point && !imageBounds) return <StatusNote tone={image.isFetching ? 'progress' : 'neutral'} title={image.isFetching ? 'Đang tải ảnh trực giao…' : 'Chưa có tọa độ để mở bản đồ.'} />
 
   return <section className="draft-position-section" aria-label="Bản đồ chỉnh vị trí trụ">
     <div className="draft-position-toolbar">
