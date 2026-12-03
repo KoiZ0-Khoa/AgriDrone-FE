@@ -340,6 +340,7 @@ test('survey screens render real BE response shapes for public, Admin, Owner and
     assert.match(health, /Chi tiết nhãn và bộ dữ liệu/)
     assert.ok(health.indexOf('Thêm hướng dẫn') < health.indexOf('Chi tiết nhãn và bộ dữ liệu'))
     assert.doesNotMatch(health, /DATASET_V1/)
+    assert.doesNotMatch(health, /Tạo bản mới/)
     const sunburn = { id: 'existing-sunburn-label', code: 'SUNBURN', name: 'Sunburn', labelKind: 'CONFUSING_NON_DISEASE' }
     const renderSunburnGuidance = label => render(PlantHealthPage, 'SYSTEM_ADMIN', [
       [['plant-health-master-data'], { labels: [label], guidance: [] }],
@@ -347,6 +348,15 @@ test('survey screens render real BE response shapes for public, Admin, Owner and
     ])
     assert.match(renderSunburnGuidance(sunburn), /<button[^>]*disabled[^>]*><span>Thêm hướng dẫn<\/span><\/button>/)
     assert.match(renderSunburnGuidance({ ...sunburn, canCreateGuidance: true }), /<button(?:(?!disabled)[^>])*><span>Thêm hướng dẫn<\/span><\/button>/)
+    const retired = { id: 'old-guide', code: 'BROWN_SPOT', versionNumber: 1, status: 'RETIRED',
+      plantConditionId: 'old-condition', sourceTitle: 'Field reference', suspectedClassCode: 'BROWN_SPOT' }
+    const currentLabel = { id: 'current-condition', code: 'BROWN_SPOT', labelKind: 'SUSPECTED_DISEASE' }
+    const renderRetired = labels => render(PlantHealthPage, 'SYSTEM_ADMIN', [
+      [['plant-health-master-data'], { labels, guidance: [] }],
+      [['plant-health-guidance-history'], [retired]],
+    ])
+    assert.match(renderRetired([currentLabel]), /<button(?:(?!disabled)[^>])*><span>Tạo bản mới<\/span><\/button>/)
+    assert.match(renderRetired([]), /<button[^>]*disabled[^>]*><span>Tạo bản mới<\/span><\/button>/)
     for (const client of clients) client.clear()
   } finally {
     if (originalStorage) Object.defineProperty(globalThis, 'sessionStorage', originalStorage)

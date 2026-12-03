@@ -5,7 +5,7 @@ import { useState } from 'react'
 import { Link } from 'react-router-dom'
 import { CommonState } from '../../components/CommonState'
 import { ActionModal } from '../../management/ActionModal'
-import { text, type Action } from '../../management/actions'
+import { text, type Action, type Field } from '../../management/actions'
 import { useAuth } from '../auth/AuthContext'
 import { changeGuidanceState, createAndActivateGuidance, getGuidanceHistory, getPlantHealth, type PlantHealthLabel, type SourcedGuidance } from './plantHealthApi'
 import { comboFindingLabel } from './resultReviewWorkflow'
@@ -34,36 +34,50 @@ export function PlantHealthPage() {
   const guidanceLabels = labels.filter(label => label.canCreateGuidance ?? (label.labelKind === 'SUSPECTED_DISEASE'))
   const guidanceLabel = (item: SourcedGuidance) =>
     labelName(item.suspectedClassCode, labels.find(label => label.code === item.suspectedClassCode)?.name)
-  function createAction(): Action {
-    return { title: 'Thêm hướng dẫn', description: 'Hướng dẫn được kích hoạt khi lưu và áp dụng theo thời gian hiệu lực đã chọn.', submitLabel: 'Lưu và kích hoạt', fields: [
-      { key: 'conditionId', label: 'Tình trạng cần hướng dẫn', kind: 'select',
-        options: guidanceLabels.map(label => ({ value: label.id, label: labelName(label.code, label.name) })) },
-      { key: 'guidanceText', label: 'Cách phòng tránh và xử lý', kind: 'multiline', max: 4000 },
-      { key: 'sourceTitle', label: 'Tên tài liệu tham khảo', max: 300 },
-      { key: 'sourceReference', label: 'Đường dẫn hoặc mã tài liệu', max: 1000 },
-      { key: 'code', label: 'Mã hướng dẫn (để trống sẽ dùng mã bệnh)', max: 80, optional: true },
+  function createAction(source?: { guide: SourcedGuidance; label: PlantHealthLabel }): Action {
+    const fields: Field[] = []
+    if (!source) fields.push({ key: 'conditionId', label: 'Tình trạng cần hướng dẫn', kind: 'select',
+      options: guidanceLabels.map(label => ({ value: label.id, label: labelName(label.code, label.name) })) })
+    fields.push(
+      { key: 'guidanceText', label: 'Cách phòng tránh và xử lý', kind: 'multiline', max: 4000, value: source?.guide.guidanceText },
+      { key: 'sourceTitle', label: 'Tên tài liệu tham khảo', max: 300, value: source?.guide.sourceTitle },
+      { key: 'sourceReference', label: 'Đường dẫn hoặc mã tài liệu', max: 1000, value: source?.guide.sourceReference },
+    )
+    if (!source) fields.push({ key: 'code', label: 'Mã hướng dẫn (để trống sẽ dùng mã bệnh)', max: 80, optional: true })
+    fields.push(
       { key: 'from', label: 'Bắt đầu hiệu lực', kind: 'datetime-local', optional: true },
       { key: 'to', label: 'Kết thúc hiệu lực', kind: 'datetime-local', optional: true },
-    ], run: async values => {
-      const label = guidanceLabels.find(item => item.id === values.conditionId)
-      if (!label) throw new Error('Chọn tình trạng đang sử dụng và được hỗ trợ hướng dẫn.')
-      const defaultCode = validCode.test(label.code) && label.code.length <= 80 ? label.code : `HD_${label.id}`
-      const code = text(values, 'code') || defaultCode
-      if (!validCode.test(code)) throw new Error('Mã hướng dẫn phải bắt đầu bằng chữ, chỉ gồm chữ, số, gạch dưới hoặc gạch ngang.')
-      const effectiveFrom = values.from ? new Date(values.from).toISOString() : null
-      const effectiveTo = values.to ? new Date(values.to).toISOString() : null
-      if (effectiveTo && Date.parse(effectiveTo) <= (effectiveFrom ? Date.parse(effectiveFrom) : Date.now())) throw new Error('Thời điểm hết hiệu lực phải sau thời điểm bắt đầu.')
-      const result = await createAndActivateGuidance(token, { code, plantConditionId: label.id, sourceTitle: text(values, 'sourceTitle'), sourceReference: text(values, 'sourceReference'), guidanceText: text(values, 'guidanceText'), effectiveFrom, effectiveTo })
-      const { guidance } = result
-      client.setQueryData<SourcedGuidance[]>(guidanceHistoryKey, current => [guidance, ...(current ?? []).filter(item => item.id !== guidance.id)])
-      setSelectedId(guidance.id)
-      if ('activationError' in result) {
-        setActivationFailure({ id: guidance.id, message: workflowError(result.activationError) })
-        setAction(null)
-        void client.invalidateQueries({ queryKey: guidanceHistoryKey })
-        throw result.activationError
-      }
-    }, success: 'Đã lưu và kích hoạt hướng dẫn' }
+    )
+
+    return {
+      title: source ? `Tạo bản mới · ${guidanceLabel(source.guide)}` : 'Thêm hướng dẫn',
+      description: source
+        ? `Nội dung lấy từ ${source.guide.code} · Bản ${source.guide.versionNumber}. Kiểm tra nguồn và chọn thời gian hiệu lực cho bản mới.`
+        : 'Hướng dẫn được kích hoạt khi lưu và áp dụng theo thời gian hiệu lực đã chọn.',
+      submitLabel: 'Lưu và kích hoạt',
+      fields,
+      run: async values => {
+        const label = source?.label ?? guidanceLabels.find(item => item.id === values.conditionId)
+        if (!label) throw new Error('Chọn tình trạng đang sử dụng và được hỗ trợ hướng dẫn.')
+        const defaultCode = validCode.test(label.code) && label.code.length <= 80 ? label.code : `HD_${label.id}`
+        const code = source?.guide.code ?? (text(values, 'code') || defaultCode)
+        if (!validCode.test(code)) throw new Error('Mã hướng dẫn phải bắt đầu bằng chữ, chỉ gồm chữ, số, gạch dưới hoặc gạch ngang.')
+        const effectiveFrom = values.from ? new Date(values.from).toISOString() : null
+        const effectiveTo = values.to ? new Date(values.to).toISOString() : null
+        if (effectiveTo && Date.parse(effectiveTo) <= (effectiveFrom ? Date.parse(effectiveFrom) : Date.now())) throw new Error('Thời điểm hết hiệu lực phải sau thời điểm bắt đầu.')
+        const result = await createAndActivateGuidance(token, { code, plantConditionId: label.id, sourceTitle: text(values, 'sourceTitle'), sourceReference: text(values, 'sourceReference'), guidanceText: text(values, 'guidanceText'), effectiveFrom, effectiveTo })
+        const { guidance } = result
+        client.setQueryData<SourcedGuidance[]>(guidanceHistoryKey, current => [guidance, ...(current ?? []).filter(item => item.id !== guidance.id)])
+        setSelectedId(guidance.id)
+        if ('activationError' in result) {
+          setActivationFailure({ id: guidance.id, message: workflowError(result.activationError) })
+          setAction(null)
+          void client.invalidateQueries({ queryKey: guidanceHistoryKey })
+          throw result.activationError
+        }
+      },
+      success: 'Đã lưu và kích hoạt hướng dẫn',
+    }
   }
   return <>
     <section className="resource-page-heading">
@@ -83,7 +97,15 @@ export function PlantHealthPage() {
         { title: 'Tình trạng', render: (_, item) => <><strong>{guidanceLabel(item)}</strong><div><Typography.Text type="secondary">{item.code} · Bản {item.versionNumber}</Typography.Text></div></> },
         { title: 'Nguồn tham khảo', dataIndex: 'sourceTitle' },
         { title: 'Trạng thái', render: (_, item) => <Tag color={statusColors[item.status]}>{statusLabels[item.status] ?? item.status}</Tag> },
-        { title: 'Thao tác', render: (_, item) => <Button onClick={() => setSelectedId(item.id)}>{item.status === 'DRAFT' ? 'Xem bản nháp' : 'Xem hướng dẫn'}</Button> },
+        { title: 'Thao tác', render: (_, item) => {
+          const label = catalogue.isSuccess && guidanceLabels.find(label => label.code === item.suspectedClassCode)
+          return <Space wrap>
+            <Button onClick={() => setSelectedId(item.id)}>{item.status === 'DRAFT' ? 'Xem bản nháp' : 'Xem hướng dẫn'}</Button>
+            {item.status === 'RETIRED' ? <Button disabled={!label}
+              title={label ? undefined : 'Cần có tình trạng đang sử dụng được hỗ trợ hướng dẫn'}
+              onClick={() => { if (label) setAction(createAction({ guide: item, label })) }}>Tạo bản mới</Button> : null}
+          </Space>
+        } },
       ]} />}
     </section>
     <Collapse className="workflow-section" items={[{
