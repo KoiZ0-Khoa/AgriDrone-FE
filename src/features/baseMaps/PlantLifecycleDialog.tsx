@@ -36,9 +36,10 @@ export function PlantLifecycleDialog({ token, scopeKey, farmId, plantId, close, 
             {otherPlant ? <Tag>Trụ {otherPlant}</Tag> : null}
           </Space>
           <p className="form-hint">{dateTime(event.createdAt)}{event.missionCode ? ` · ${event.missionCode}` : ''}</p>
-          {event.summary || event.notes ? <p>{event.summary || event.notes}</p> : null}
+          {event.summary && event.summary !== event.notes ? <p>{event.summary}</p> : null}
           {lifecycleMoved(event) ? <p className="form-hint">{position(event.oldPosition) ?? 'Chưa có vị trí'} → {position(event.newPosition) ?? 'Không có vị trí mới'}</p>
             : kept && (event.newPosition || event.oldPosition) ? <p className="form-hint">Vị trí giữ nguyên: {position(event.newPosition ?? event.oldPosition)}</p> : null}
+          {event.notes ? <p className="workflow-prewrap"><strong>Ghi chú</strong><br />{event.notes}</p> : null}
         </> }
       })} /> : <Empty description="Chưa có sự kiện vòng đời." />}
 

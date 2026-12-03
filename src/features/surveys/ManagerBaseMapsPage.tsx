@@ -74,7 +74,14 @@ export function BaseMapDraftDetail({ token, farmId, draftId, farmName, initialDr
     return result
   }, onSuccess: async result => {
     setApproved(result); setApproveOpen(false); setValidation(null); setSelected([])
-    await Promise.all([client.invalidateQueries({ queryKey }), client.invalidateQueries({ queryKey: ['manager-farm-context', farmId] }), client.invalidateQueries({ queryKey: ['manager-orders'] }), client.invalidateQueries({ queryKey: ['manager-order-context'] }), client.invalidateQueries({ queryKey: ['manager-order-scope'] })])
+    await Promise.all([
+      client.invalidateQueries({ queryKey }),
+      client.invalidateQueries({ queryKey: ['manager-farm-context', farmId] }),
+      client.invalidateQueries({ queryKey: ['manager-orders'] }),
+      client.invalidateQueries({ queryKey: ['manager-order-context'] }),
+      client.invalidateQueries({ queryKey: ['manager-order-scope'] }),
+      client.invalidateQueries({ predicate: ({ queryKey }) => queryKey[0] === 'plant-lifecycle' && queryKey[2] === farmId }),
+    ])
   }, onError: () => { setApproveOpen(false); setValidation(null) }, onSettled: () => { submitting.current = false } })
   // Bản đồ Version 2+: ghép tự động các điểm chưa duyệt với cây cũ trong ngưỡng của lô; quyết định đã có được giữ nguyên.
   const autoMatch = useMutation({ retry: false, mutationFn: async (snapshot: BaseMapDraft) => {
