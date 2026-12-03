@@ -31,13 +31,13 @@ export function PlantHealthPage() {
   const history = useQuery({ queryKey: guidanceHistoryKey, queryFn: ({ signal }) => getGuidanceHistory(token, signal) })
   const selected = history.data?.find(item => item.id === selectedId)
   const labels = catalogue.data?.labels ?? []
-  const suspected = labels.filter(label => label.labelKind === 'SUSPECTED_DISEASE')
+  const guidanceLabels = labels.filter(label => label.canCreateGuidance ?? (label.labelKind === 'SUSPECTED_DISEASE'))
   const guidanceLabel = (item: SourcedGuidance) =>
     labelName(item.suspectedClassCode, labels.find(label => label.code === item.suspectedClassCode)?.name)
   function createAction(): Action {
     return { title: 'Thêm hướng dẫn', description: 'Hướng dẫn được kích hoạt khi lưu và áp dụng theo thời gian hiệu lực đã chọn.', submitLabel: 'Lưu và kích hoạt', fields: [
-      { key: 'conditionId', label: 'Bệnh cần hướng dẫn', kind: 'select',
-        options: suspected.map(label => ({ value: label.id, label: labelName(label.code, label.name) })) },
+      { key: 'conditionId', label: 'Tình trạng cần hướng dẫn', kind: 'select',
+        options: guidanceLabels.map(label => ({ value: label.id, label: labelName(label.code, label.name) })) },
       { key: 'guidanceText', label: 'Cách phòng tránh và xử lý', kind: 'multiline', max: 4000 },
       { key: 'sourceTitle', label: 'Tên tài liệu tham khảo', max: 300 },
       { key: 'sourceReference', label: 'Đường dẫn hoặc mã tài liệu', max: 1000 },
@@ -45,8 +45,8 @@ export function PlantHealthPage() {
       { key: 'from', label: 'Bắt đầu hiệu lực', kind: 'datetime-local', optional: true },
       { key: 'to', label: 'Kết thúc hiệu lực', kind: 'datetime-local', optional: true },
     ], run: async values => {
-      const label = suspected.find(item => item.id === values.conditionId)
-      if (!label) throw new Error('Chọn nhãn nghi ngờ bệnh đang sử dụng.')
+      const label = guidanceLabels.find(item => item.id === values.conditionId)
+      if (!label) throw new Error('Chọn tình trạng đang sử dụng và được hỗ trợ hướng dẫn.')
       const defaultCode = validCode.test(label.code) && label.code.length <= 80 ? label.code : `HD_${label.id}`
       const code = text(values, 'code') || defaultCode
       if (!validCode.test(code)) throw new Error('Mã hướng dẫn phải bắt đầu bằng chữ, chỉ gồm chữ, số, gạch dưới hoặc gạch ngang.')
@@ -67,20 +67,20 @@ export function PlantHealthPage() {
   }
   return <>
     <section className="resource-page-heading">
-      <div><h1>Hướng dẫn xử lý bệnh</h1><p>Thêm cách phòng tránh, xử lý và tài liệu tham khảo cho từng nhãn nghi ngờ bệnh.</p></div>
+      <div><h1>Hướng dẫn chăm sóc và xử lý</h1><p>Thêm hướng dẫn và nguồn tham khảo cho các tình trạng cây được hỗ trợ.</p></div>
       <Space wrap>
         <Button icon={<ReloadOutlined />} loading={catalogue.isFetching || history.isFetching} onClick={() => { void catalogue.refetch(); void history.refetch() }}>Tải lại</Button>
-        <Button type="primary" disabled={!catalogue.isSuccess || !suspected.length} onClick={() => setAction(createAction())}>Thêm hướng dẫn</Button>
+        <Button type="primary" disabled={!catalogue.isSuccess || !guidanceLabels.length} onClick={() => setAction(createAction())}>Thêm hướng dẫn</Button>
       </Space>
     </section>
-    {catalogue.isError ? <Alert className="workflow-notice" showIcon type="error" title="Chưa tải được danh mục bệnh" description={workflowError(catalogue.error)} /> : null}
-    {catalogue.isSuccess && !suspected.length ? <Alert className="workflow-notice" showIcon type="info" title="Cần có nhãn nghi ngờ bệnh để thêm hướng dẫn"
+    {catalogue.isError ? <Alert className="workflow-notice" showIcon type="error" title="Chưa tải được danh mục tình trạng cây" description={workflowError(catalogue.error)} /> : null}
+    {catalogue.isSuccess && !guidanceLabels.length ? <Alert className="workflow-notice" showIcon type="info" title="Cần có tình trạng đang sử dụng được hỗ trợ hướng dẫn"
       action={<Link to="/system/plant-ai/conditions">Quản lý tình trạng cây</Link>} /> : null}
     <section className="resource-panel" aria-label="Danh sách hướng dẫn">
       {history.isError ? <CommonState type="error" description={workflowError(history.error)} retry={() => history.refetch()} /> : <Table<SourcedGuidance>
         rowKey="id" loading={history.isPending} dataSource={history.data ?? []} pagination={{ pageSize: 10, hideOnSinglePage: true }}
         locale={{ emptyText: 'Chưa có hướng dẫn. Chọn Thêm hướng dẫn để tạo bản đầu tiên.' }} scroll={{ x: 560 }} columns={[
-        { title: 'Bệnh', render: (_, item) => <><strong>{guidanceLabel(item)}</strong><div><Typography.Text type="secondary">{item.code} · Bản {item.versionNumber}</Typography.Text></div></> },
+        { title: 'Tình trạng', render: (_, item) => <><strong>{guidanceLabel(item)}</strong><div><Typography.Text type="secondary">{item.code} · Bản {item.versionNumber}</Typography.Text></div></> },
         { title: 'Nguồn tham khảo', dataIndex: 'sourceTitle' },
         { title: 'Trạng thái', render: (_, item) => <Tag color={statusColors[item.status]}>{statusLabels[item.status] ?? item.status}</Tag> },
         { title: 'Thao tác', render: (_, item) => <Button onClick={() => setSelectedId(item.id)}>{item.status === 'DRAFT' ? 'Xem bản nháp' : 'Xem hướng dẫn'}</Button> },
@@ -88,8 +88,8 @@ export function PlantHealthPage() {
     </section>
     <Collapse className="workflow-section" items={[{
       key: 'labels', label: 'Chi tiết nhãn và bộ dữ liệu', children: <>
-        <Alert className="workflow-notice" showIcon type="info" title="Chỉ nhãn nghi ngờ bệnh có thể thêm hướng dẫn"
-          description="Ví dụ cháy nắng thuộc nhóm dễ nhầm theo danh mục hiện tại. Các nhãn chỉ hỗ trợ nhận định sơ bộ, không thay thế chẩn đoán." />
+        <Alert className="workflow-notice" showIcon type="info" title="Các nhãn hỗ trợ nhận định sơ bộ"
+          description="Kiểm tra thực tế tại vườn để xác nhận tình trạng cây." />
         <p><Link className="workflow-detail-link" to="/system/plant-ai/conditions">Quản lý tình trạng cây →</Link></p>
         <Table<PlantHealthLabel> rowKey="id" loading={catalogue.isPending} dataSource={labels} pagination={false} scroll={{ x: 720 }} columns={[
           { title: 'Nhãn', render: (_, label) => <><strong>{labelName(label.code, label.name)}</strong><div><Typography.Text type="secondary">{label.code}</Typography.Text></div></> },

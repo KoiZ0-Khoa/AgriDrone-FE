@@ -1,6 +1,6 @@
 import { apiRequest } from '../../api/client'
 
-export type PlantHealthLabel = { id: string; code: string; name: string; scientificName: string | null; conditionType: string; labelKind: 'SUSPECTED_DISEASE' | 'CONFUSING_NON_DISEASE'; revisionNumber: number; datasetVersion: string; annotationRuleVersion: string; teamLabelLimitation: string }
+export type PlantHealthLabel = { id: string; code: string; name: string; scientificName: string | null; conditionType: string; labelKind: 'SUSPECTED_DISEASE' | 'CONFUSING_NON_DISEASE'; revisionNumber: number; datasetVersion: string; annotationRuleVersion: string; teamLabelLimitation: string; canCreateGuidance?: boolean }
 export type SourcedGuidance = { id: string; code: string; versionNumber: number; plantConditionId: string; plantConditionRevisionNumber: number; suspectedClassCode: string; sourceTitle: string; sourceReference: string; guidanceText: string; status: 'DRAFT' | 'ACTIVE' | 'RETIRED'; effectiveFrom: string; effectiveTo: string | null; version: number }
 export type DiseaseGuide = Pick<SourcedGuidance, 'code' | 'versionNumber' | 'suspectedClassCode' | 'sourceTitle' | 'sourceReference' | 'guidanceText'> & { guidanceId: string }
 export type PlantHealthMasterData = { labels: PlantHealthLabel[]; guidance: SourcedGuidance[]; evaluatedAt: string; resultNature: string; claimBoundary: string }

@@ -340,6 +340,13 @@ test('survey screens render real BE response shapes for public, Admin, Owner and
     assert.match(health, /Chi tiết nhãn và bộ dữ liệu/)
     assert.ok(health.indexOf('Thêm hướng dẫn') < health.indexOf('Chi tiết nhãn và bộ dữ liệu'))
     assert.doesNotMatch(health, /DATASET_V1/)
+    const sunburn = { id: 'existing-sunburn-label', code: 'SUNBURN', name: 'Sunburn', labelKind: 'CONFUSING_NON_DISEASE' }
+    const renderSunburnGuidance = label => render(PlantHealthPage, 'SYSTEM_ADMIN', [
+      [['plant-health-master-data'], { labels: [label], guidance: [] }],
+      [['plant-health-guidance-history'], []],
+    ])
+    assert.match(renderSunburnGuidance(sunburn), /<button[^>]*disabled[^>]*><span>Thêm hướng dẫn<\/span><\/button>/)
+    assert.match(renderSunburnGuidance({ ...sunburn, canCreateGuidance: true }), /<button(?:(?!disabled)[^>])*><span>Thêm hướng dẫn<\/span><\/button>/)
     for (const client of clients) client.clear()
   } finally {
     if (originalStorage) Object.defineProperty(globalThis, 'sessionStorage', originalStorage)
