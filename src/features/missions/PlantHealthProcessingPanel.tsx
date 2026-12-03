@@ -5,6 +5,7 @@ import { Link } from 'react-router-dom'
 import { FormSubmit } from '../../components/FormSubmit'
 import { SurveyMutationError } from '../surveys/SurveyMutationError'
 import type { GeoJsonPolygon } from '../farms/types'
+import { DiseaseGuideSection } from '../surveys/DiseaseGuideSection'
 import { surveyOrderIdFromMissionCode } from './missionWorkflow'
 import { detectMissionDiseases, getMissionDiseaseJob, isDiseaseJobActive, publishMissionPlantHealth, publishMissionComboAnalysis, type DiseaseDetectOptions, type DiseaseDetectResult, type HealthHandoffResult, type MissionDiseaseJob } from './plantHealthProcessingApi'
 
@@ -119,5 +120,6 @@ export function PlantHealthProcessingPanel({ token, farmId, missionId, missionCo
       </> : null}
       <SurveyMutationError error={publish.error} />
     </>}
+    <DiseaseGuideSection guides={result?.guides} embedded />
   </section>
 }

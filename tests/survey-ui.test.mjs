@@ -336,8 +336,10 @@ test('survey screens render real BE response shapes for public, Admin, Owner and
     assert.match(health, /Suspected label/)
     assert.match(health, /GUIDE-1/)
     assert.match(health, /Bản nháp/)
-    assert.match(health, /Soạn hướng dẫn/)
-    assert.match(health, /không thay thế chẩn đoán/)
+    assert.match(health, /Thêm hướng dẫn/)
+    assert.match(health, /Chi tiết nhãn và bộ dữ liệu/)
+    assert.ok(health.indexOf('Thêm hướng dẫn') < health.indexOf('Chi tiết nhãn và bộ dữ liệu'))
+    assert.doesNotMatch(health, /DATASET_V1/)
     for (const client of clients) client.clear()
   } finally {
     if (originalStorage) Object.defineProperty(globalThis, 'sessionStorage', originalStorage)

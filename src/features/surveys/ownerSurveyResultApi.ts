@@ -1,5 +1,6 @@
 import { ApiError, apiRequest, apiRequestFile } from '../../api/client'
 import type { EvidenceMediaRef } from './evidenceMedia'
+import type { DiseaseGuide } from './plantHealthApi'
 import type { GeoJsonPolygonV3 } from './v3Types'
 
 export type PublishedSurveySummary = {
@@ -20,6 +21,7 @@ export type PublishedSurveyResult = {
   summary: PublishedSurveySummary; verifiedPoleCount: number; boundaryGeoJson: string | null; poles: SurveyPole[]
   healthAssessmentStatus: string; limitationNotice: string | null; imageIds: string[]
   findings: PublishedSurveyFinding[]
+  guides?: DiseaseGuide[]
   zones: { sourceProposalId: string; suspectedClassCode: string; geometry: GeoJsonPolygonV3; findingIds: string[]
     guidanceId: string | null; guidanceVersion: number | null }[]
 }

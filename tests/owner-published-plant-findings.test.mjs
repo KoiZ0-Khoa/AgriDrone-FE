@@ -100,6 +100,23 @@ test('Owner maps keep the plant inspection off the map and highlight only matchi
     const farmMap = h(MapVersionPanel, { token: 'fixture', scopeKey, farmId, versionId, farmName: 'Tam Vu', path: '/farms', manager: false })
     const resultPath = `/survey-payments/${orderId}/result`
     const renderResult = () => render(h(OwnerSurveyResultPage), resultPath, '/survey-payments/:orderId/result')
+    assert.doesNotMatch(renderResult(), /Hướng dẫn tham khảo/)
+    client.setQueryData(resultKey, { ...result, guides: [] })
+    assert.doesNotMatch(renderResult(), /Hướng dẫn tham khảo/)
+    const guide = { guidanceId: 'owner-guide', code: 'OWNER_GUIDE', versionNumber: 1, suspectedClassCode: 'ANTHRACNOSE',
+      sourceTitle: 'Nguồn hướng dẫn đã phát hành', sourceReference: 'https://guide.example.test/released', guidanceText: 'Nội dung hướng dẫn của kết quả đã phát hành.' }
+    client.setQueryData(resultKey, { ...result, guides: [guide, { ...guide, guidanceId: 'additional-guide', suspectedClassCode: 'DISEASE_ANTHRACNOSE',
+      guidanceText: 'Hướng dẫn bổ sung cho cùng loại bệnh.', sourceReference: 'Trích dẫn mẫu, trang 2' }] })
+    const resultWithGuides = renderResult()
+    const guideSection = resultWithGuides.match(/<section[^>]+aria-label="Hướng dẫn tham khảo"[^>]*>(.*?)<\/section>/s)?.[1] ?? ''
+    assert.equal(guideSection.match(/Thán thư/g)?.length, 1)
+    assert.match(guideSection, /không thay thế chẩn đoán/)
+    assert.match(guideSection, /Nội dung hướng dẫn của kết quả đã phát hành/)
+    assert.match(guideSection, /Hướng dẫn bổ sung cho cùng loại bệnh/)
+    assert.match(guideSection, /Nguồn hướng dẫn đã phát hành/)
+    assert.match(guideSection, /href="https:\/\/guide\.example\.test\/released"/)
+    assert.match(guideSection, /Trích dẫn mẫu, trang 2/)
+    client.setQueryData(resultKey, result)
     const farmHtml = render(farmMap)
     assert.doesNotMatch(farmHtml, /data-bounds="\[\[10,106\],\[11,107\]\]"/)
     for (const html of [farmHtml, renderResult()]) {
