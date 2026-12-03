@@ -1,5 +1,6 @@
 import type { OwnerAppointment, OwnerSurveyFlight } from './ownerOrderTypes'
-export type AdminCancellationKind = 'OPERATIONAL_POSTPONEMENT' | 'SERVICE_FAILURE'
+// Nghiệp vụ V3: Admin chỉ hủy khi khách hàng vi phạm, giữ cọc và không hoàn. Lỗi vận hành xử lý bằng dời lịch hẹn.
+export type AdminCancellationKind = 'CUSTOMER_VIOLATION'
 export type AdminCancellationBody = {
   requesterId: string
   decisionKind: AdminCancellationKind

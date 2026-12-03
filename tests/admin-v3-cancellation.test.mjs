@@ -25,21 +25,26 @@ test('Admin cancel decision uses the V3 route, order version and replay key', as
 
     const order = { surveyOrderId: orderId, serviceCode: 'MAP', status: 'AWAITING_REFLIGHT_DECISION', orderVersion: 52, farmName: 'Hàm Thuận' }
     const action = systemOrderCancellationAction(token, readAuthUserId(token), order)
-    const values = { kind: 'SERVICE_FAILURE', reason: '  Chuyến bay không thể thực hiện lại.  ' }
+    assert.match(action.description, /giữ lại và không hoàn tiền/)
+    assert.deepEqual(action.fields.find(field => field.key === 'violation').options.map(option => option.value),
+      ['CUSTOMER_TERMS_VIOLATION', 'CUSTOMER_NO_ACCESS', 'CUSTOMER_OTHER_VIOLATION'])
+    const values = { violation: 'CUSTOMER_NO_ACCESS', reason: '  Chủ vườn không cho đội bay vào vườn.  ' }
     await action.run(values)
     await action.run(values)
-    await action.run({ ...values, kind: 'OPERATIONAL_POSTPONEMENT' })
+    await action.run({ ...values, violation: 'CUSTOMER_TERMS_VIOLATION' })
     const [submitted, retry, newDecision] = requests
     const { operationId, payloadFingerprint, ...body } = submitted
     assert.deepEqual(body, {
-      requesterId: userId, decisionKind: 'SERVICE_FAILURE', requestedRetentionAmount: 0,
-      reasonCode: 'SERVICE_FAILURE', reasonDescription: 'Chuyến bay không thể thực hiện lại.', expectedOrderVersion: 52,
+      requesterId: userId, decisionKind: 'CUSTOMER_VIOLATION', requestedRetentionAmount: 0,
+      reasonCode: 'CUSTOMER_NO_ACCESS', reasonDescription: 'Chủ vườn không cho đội bay vào vườn.', expectedOrderVersion: 52,
     })
+    assert.equal(newDecision.decisionKind, 'CUSTOMER_VIOLATION')
+    assert.equal(newDecision.reasonCode, 'CUSTOMER_TERMS_VIOLATION')
     assert.match(operationId, /^[0-9a-f-]{36}$/)
     assert.match(payloadFingerprint, /^[0-9a-f]{64}$/)
     assert.deepEqual(retry, submitted)
     assert.notEqual(newDecision.operationId, operationId)
-    await assert.rejects(action.run({ ...values, kind: 'CUSTOMER_BEFORE_CAPTURE' }), /chọn trường hợp/)
+    await assert.rejects(action.run({ ...values, violation: 'SERVICE_FAILURE' }), /chọn vi phạm/)
     assert.equal(requests.length, 3)
   } finally {
     globalThis.fetch = originalFetch

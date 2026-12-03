@@ -111,7 +111,7 @@ function OwnerOrderDetail({ token, tenantId, orderId }: { token: string; tenantI
     let operation: V3Operation | null = null
     setCancelAction({
       title: 'Hủy đơn khảo sát',
-      description: 'Máy chủ sẽ áp dụng chính sách hủy đã chốt của đơn và ghi nhận khoản phải hoàn nếu có.',
+      description: 'Đơn sẽ chuyển sang Đã hủy. Tiền cọc đã thanh toán (nếu có) sẽ không được hoàn lại.',
       danger: true,
       fields: [{ key: 'reason', label: 'Lý do hủy', kind: 'multiline', max: 500 }],
       run: async values => {

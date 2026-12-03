@@ -14,28 +14,32 @@ export const canCancelSystemOrder = (order: SystemOrder) =>
   v3ServiceKind(order.serviceCode) !== null && cancellationStatuses.has(order.status)
   && Number.isInteger(order.orderVersion) && order.orderVersion > 0 && order.orderVersion <= 4_294_967_295
 
+// Mã lý do lưu vào reasonCode của quyết định hủy (BE nhận chuỗi tự do); decisionKind luôn là CUSTOMER_VIOLATION.
+export const customerViolationReasons = [
+  { label: 'Khách hàng vi phạm điều khoản dịch vụ', value: 'CUSTOMER_TERMS_VIOLATION' },
+  { label: 'Khách hàng không hợp tác / không cho tiếp cận vườn', value: 'CUSTOMER_NO_ACCESS' },
+  { label: 'Vi phạm khác của khách hàng', value: 'CUSTOMER_OTHER_VIOLATION' },
+] as const
+
 export function systemOrderCancellationAction(token: string, requesterId: string, order: SystemOrder): Action {
   let operation: V3Operation | null = null
   return {
     title: `Hủy đơn khảo sát · ${order.farmName}`,
-    description: 'Đơn sẽ chuyển sang Đã hủy. Hệ thống tính khoản phải hoàn theo chính sách đã chốt của đơn và ghi nhận nghĩa vụ hoàn nếu có.',
+    description: 'Đơn sẽ chuyển sang Đã hủy. Tiền cọc đã thu (nếu có) sẽ được giữ lại và không hoàn tiền. Nếu cần đổi ngày bay do lỗi vận hành, hãy dùng chức năng dời lịch hẹn.',
     danger: true,
     fields: [
-      { key: 'kind', label: 'Trường hợp hủy', kind: 'select', options: [
-        { label: 'Hoãn do vận hành', value: 'OPERATIONAL_POSTPONEMENT' },
-        { label: 'Dịch vụ thất bại', value: 'SERVICE_FAILURE' },
-      ] },
-      { key: 'reason', label: 'Lý do hủy', kind: 'multiline', max: 500 },
+      { key: 'violation', label: 'Vi phạm của khách hàng', kind: 'select', options: customerViolationReasons.map(reason => ({ ...reason })) },
+      { key: 'reason', label: 'Mô tả vi phạm', kind: 'multiline', max: 500 },
     ],
     run: async values => {
       if (!canCancelSystemOrder(order)) throw new Error('Trạng thái đơn chưa cho phép hủy. Hãy tải lại và kiểm tra.')
-      const decisionKind = text(values, 'kind')
-      if (decisionKind !== 'OPERATIONAL_POSTPONEMENT' && decisionKind !== 'SERVICE_FAILURE') throw new Error('Hãy chọn trường hợp hủy.')
+      const reasonCode = text(values, 'violation')
+      if (!customerViolationReasons.some(reason => reason.value === reasonCode)) throw new Error('Hãy chọn vi phạm của khách hàng.')
       const body = {
         requesterId,
-        decisionKind,
+        decisionKind: 'CUSTOMER_VIOLATION' as const,
         requestedRetentionAmount: 0,
-        reasonCode: decisionKind,
+        reasonCode,
         reasonDescription: text(values, 'reason'),
         expectedOrderVersion: order.orderVersion,
       } satisfies Omit<AdminCancellationBody, 'operationId' | 'payloadFingerprint'>
