@@ -6,6 +6,8 @@ import { BrowserRouter, Navigate, Route, Routes } from 'react-router-dom'
 import { AuthProvider } from '../features/auth/AuthContext'
 import { ProtectedRoute } from '../features/auth/ProtectedRoute'
 import { SystemAdminRoute, SystemManagerRoute, TenantRoute } from '../features/auth/RoleRoutes'
+import { SectionTabs } from '../layouts/navigation'
+import { plantAiBase, plantAiTabs, surveyOrderTabs } from '../layouts/systemAdminNav'
 
 const HomePage = lazy(() =>
   import('../features/home/HomePage').then((module) => ({ default: module.HomePage })),
@@ -149,10 +151,15 @@ export function App() {
                         <Route path="/system" element={<SystemDashboardPage />} />
                         <Route path="/system/tenants" element={<SystemPage section="tenants" />} />
                         <Route path="/system/users" element={<SystemPage section="users" />} />
-                        <Route path="/system/plant-conditions" element={<SystemPage section="plant-conditions" />} />
-                        <Route path="/system/plant-health" element={<PlantHealthPage />} />
-                        <Route path="/system/combo-inference-policy" element={<ComboInferencePolicyPage />} />
-                        <Route path="/system/harvest-quality-grades" element={<SystemPage section="harvest-quality-grades" />} />
+                        <Route element={<SectionTabs tabs={plantAiTabs} ariaLabel="Chẩn đoán cây trồng" />}>
+                          <Route path={plantAiTabs[0].to} element={<SystemPage section="plant-conditions" />} />
+                          <Route path={plantAiTabs[1].to} element={<PlantHealthPage />} />
+                          <Route path={plantAiTabs[2].to} element={<ComboInferencePolicyPage />} />
+                        </Route>
+                        <Route path={plantAiBase} element={<Navigate to={plantAiTabs[0].to} replace />} />
+                        <Route path="/system/plant-conditions" element={<Navigate to={plantAiTabs[0].to} replace />} />
+                        <Route path="/system/plant-health" element={<Navigate to={plantAiTabs[1].to} replace />} />
+                        <Route path="/system/combo-inference-policy" element={<Navigate to={plantAiTabs[2].to} replace />} />
                         <Route path="/system/account" element={<AccountPage />} />
                         <Route path="/system/managers" element={<ManagersPage />} />
                         <Route path="/system/drones" element={<DronesPage />} />
@@ -160,10 +167,12 @@ export function App() {
                         <Route path="/system/survey-services" element={<ServicesPage />} />
                         <Route path="/system/survey-requests" element={<RequestsPage />} />
                         <Route path="/system/survey-requests/:requestId" element={<RequestDetailPage />} />
-                        <Route path="/system/survey-orders" element={<SystemOrdersPage />} />
-                        <Route path="/system/survey-orders/:orderId" element={<SystemOrderDetailPage />} />
-                        <Route path="/system/survey-orders/quality-refunds" element={<AdminQualityRefundPage />} />
-                        <Route path="/system/survey-orders/quality-refunds/:orderId" element={<AdminQualityRefundPage />} />
+                        <Route element={<SectionTabs tabs={surveyOrderTabs} ariaLabel="Đơn khảo sát" />}>
+                          <Route path="/system/survey-orders" element={<SystemOrdersPage />} />
+                          <Route path="/system/survey-orders/:orderId" element={<SystemOrderDetailPage />} />
+                          <Route path="/system/survey-orders/quality-refunds" element={<AdminQualityRefundPage />} />
+                          <Route path="/system/survey-orders/quality-refunds/:orderId" element={<AdminQualityRefundPage />} />
+                        </Route>
                         <Route path="/system/revenue" element={<RevenueDashboardPage />} />
                         <Route path="/system/survey-orders/:orderId/authorizations" element={<Navigate to="/system/survey-orders" replace />} />
                       </Route>
