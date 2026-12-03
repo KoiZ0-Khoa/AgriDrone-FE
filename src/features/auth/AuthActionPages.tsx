@@ -1,9 +1,8 @@
 import { useMutation } from '@tanstack/react-query'
 import { Alert, Button, Form, Input } from 'antd'
-import type { ReactNode } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
 import { ApiError } from '../../api/client'
-import { BrandMark } from '../../components/BrandMark'
+import { AuthPageShell } from './AuthPageShell'
 import { forgotPassword, resetPassword } from './authApi'
 
 
@@ -11,20 +10,6 @@ function getErrorMessage(error: Error) {
   if (error instanceof ApiError && error.status === 409) return 'Email hoặc mã đơn vị đã được sử dụng.'
   if (error instanceof TypeError) return 'Không kết nối được tới máy chủ. Hãy kiểm tra backend đang chạy.'
   return error.message || 'Không thể xử lý yêu cầu. Vui lòng thử lại.'
-}
-
-function AuthPageShell({ children, wide = false }: { children: ReactNode; wide?: boolean }) {
-  return (
-    <main className="login-page">
-      <a className="skip-link" href="#auth-form">Chuyển đến biểu mẫu</a>
-      <section className={`login-main ${wide ? 'has-wide-card' : ''}`} id="auth-form">
-        <div className="login-brand"><Link to="/" aria-label="AgriDrone - Trang chủ"><BrandMark /></Link></div>
-        <div className={`login-card auth-action-card ${wide ? 'is-wide' : ''}`}>
-          {children}
-        </div>
-      </section>
-    </main>
-  )
 }
 
 export function ForgotPasswordPage() {

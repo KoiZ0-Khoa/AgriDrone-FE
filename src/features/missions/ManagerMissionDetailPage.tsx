@@ -6,6 +6,7 @@ import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import { ApiError } from '../../api/client'
 import { CommonState } from '../../components/CommonState'
 import { CopyReference } from '../../components/RecordReference'
+import { StatusNote } from '../../components/StatusNote'
 import { ActionModal } from '../../management/ActionModal'
 import { text, type Action } from '../../management/actions'
 import { useAuth } from '../auth/AuthContext'
@@ -766,10 +767,10 @@ export function ManagerMissionDetailPage() {
         ? !diseaseCapture && orthophotoStatusQuery.data?.status === 'COMPLETED' ? 5 : nextCaptureStep
         : missionStepIndex(status ?? mission.status, preflightDone)}
       items={(diseaseCapture ? diseaseCaptureStepTitles : v3Capture ? v3MissionStepTitles : isPlantHealth ? ['Preflight', 'Bay', 'Upload & Telemetry', 'Nhận diện bệnh', 'Chuyển kết quả kiểm duyệt'] : missionStepTitles).map(title => ({ title }))} />
-    {!draft && !scheduled && !inFlight && !flightFailed && !postFlight && !orthophotoEligible && !canResetUpload ? <Alert className="workflow-notice" type="info" showIcon message={`Nhiệm vụ đang ở trạng thái "${missionStatusLabel(status ?? mission.status)}", không ở bước có thao tác trong phạm vi đã triển khai.`} /> : null}
+    {!draft && !scheduled && !inFlight && !flightFailed && !postFlight && !orthophotoEligible && !canResetUpload ? <StatusNote title={`Nhiệm vụ đang ở trạng thái "${missionStatusLabel(status ?? mission.status)}"`} description="Không có thao tác nào ở bước này." /> : null}
     {flightFailed ? <Alert className="workflow-notice" type="warning" showIcon message="Chuyến bay trước đã lỗi." description={v3Capture ? 'Xem quyết định bay lại trên đơn khảo sát.' : 'Chỉ lên lịch lại được nếu quyết định khắc phục khi báo lỗi là "Cần lên lịch lại".'} /> : null}
     {!draft ? <StepSection title="Checklist trước khi bay" status={scheduled && !preflightDone ? 'active' : 'done'} summary={preflightDone ? `Phù hợp để bay: ${preflightSuitable ? 'Có' : 'Không'}.` : undefined}>
-      {preflightDone ? <Alert type="success" showIcon message="Đã hoàn tất checklist preflight." description={`Phù hợp để bay: ${preflightSuitable ? 'Có' : 'Không'}.`} />
+      {preflightDone ? <StatusNote tone={preflightSuitable ? 'success' : 'attention'} title="Đã hoàn tất checklist preflight" description={`Phù hợp để bay: ${preflightSuitable ? 'Có' : 'Không'}.`} />
         : checklistQuery.isPending ? <CommonState type="loading" />
         : checklistQuery.isError ? <CommonState type="error" description={missionError(checklistQuery.error)} retry={() => checklistQuery.refetch()} />
         : checklistQuery.data ? <>
@@ -791,7 +792,7 @@ export function ManagerMissionDetailPage() {
           <Button type="primary" loading={preflightMutation.isPending} onClick={() => preflightMutation.mutate()}>Hoàn tất checklist</Button>
         </> : null}
     </StepSection> : null}
-    {scheduled && !preflightDone ? <Alert className="workflow-notice" type="info" showIcon message="Hoàn tất checklist trước khi bay để mở bước &quot;Bắt đầu bay&quot;." /> : null}
+    {scheduled && !preflightDone ? <StatusNote tone="waiting" title="Chờ hoàn tất checklist trước khi bay" description="Bước &quot;Bắt đầu bay&quot; mở sau khi checklist hoàn tất." /> : null}
     {v3Capture && ((scheduled && preflightDone) || inFlight) ? <StepSection title={scheduled ? 'Bắt đầu bay' : 'Kết thúc chuyến bay'} status="active">
       <V3CaptureFlightActions key={`${captureOrderId}:${missionId}`} token={token} orderId={captureOrderId} farmId={farmId} missionId={missionId} scheduled={scheduled} preflightSuitable={preflightSuitable}
         refreshMission={async () => { await missionQuery.refetch(); setLatest(null) }} />
@@ -808,8 +809,8 @@ export function ManagerMissionDetailPage() {
     </StepSection> : null}
     {v3Capture && postFlight ? <div ref={uploadAnchor} /> : null}
     {postFlight ? <StepSection title="Upload ảnh/video" status={v3Capture ? canEditMedia ? 'active' : 'done' : status === 'FLIGHT_COMPLETED' || uploading || status === 'UPLOAD_FAILED' ? 'active' : 'done'} summary={mediaQuery.data ? `${mediaQuery.data.totalCount} file đã upload.` : 'Xem danh sách tệp'}>
-      {v3Capture && !canEditMedia && (orthophotoEligible || diseaseInputApproved) ? <Alert showIcon type="info"
-        title="Bộ dữ liệu đã duyệt, không thể xoá hoặc thay ảnh trên lần bay này."
+      {v3Capture && !canEditMedia && (orthophotoEligible || diseaseInputApproved) ? <StatusNote tone="success"
+        title="Bộ dữ liệu đã duyệt, không thể xoá hoặc thay ảnh trên lần bay này"
         description={canReplaceApprovedInput
           ? 'Nếu ảnh bị sai, dùng nút "Quay lại Upload" ở bước Chốt & duyệt dữ liệu đầu vào để tải bộ ảnh thay thế.'
           : canRejectQuality ? 'Nếu ảnh chụp không đạt và cần bay lại, chọn "Từ chối chất lượng" ở đầu trang.' : undefined} /> : null}
@@ -912,7 +913,7 @@ export function ManagerMissionDetailPage() {
             { title: 'Thời gian', render: (_, segment) => segment.firstRecordedAt ? `${dateTime(segment.firstRecordedAt)} – ${dateTime(segment.lastRecordedAt)}` : '—' },
             { title: 'Hợp lệ để import', render: (_, segment) => <Tag color={segment.fitsPointCountLimit ? 'success' : 'default'}>{segment.fitsPointCountLimit ? 'Đạt' : 'Không đạt (2–50.000 điểm)'}</Tag> },
           ]} />
-        {importResult ? <Alert type="success" showIcon message={importResult.reusedOperation ? 'Telemetry đã được ghi nhận từ trước.' : 'Đã import telemetry.'} description={`${importResult.pointCount} điểm · phiên bản nhiệm vụ mới: v${importResult.missionVersion}.`} /> : null}
+        {importResult ? <StatusNote tone="success" title={importResult.reusedOperation ? 'Telemetry đã được ghi nhận từ trước' : 'Đã import telemetry'} description={`${importResult.pointCount} điểm · phiên bản nhiệm vụ mới: v${importResult.missionVersion}.`} /> : null}
         {importMutation.error ? <Alert type="error" showIcon message={missionError(importMutation.error)} /> : null}
         {!v3Capture || telemetryEligible ? <Button type="primary" disabled={selectedSegmentIndexes.length === 0 || (v3Capture && uploadMutation.isPending)} loading={importMutation.isPending} onClick={() => importMutation.mutate()}>Import telemetry đã chọn</Button> : null}
       </> : null}
@@ -922,12 +923,12 @@ export function ManagerMissionDetailPage() {
         token={token} orderId={captureOrderId} orderVersion={captureOrder.data.orderVersion} attempt={captureAttempt} replaceApprovedInput
         refreshing={captureRefreshing} refresh={refreshReplacementUpload}
         onReopened={() => { setConfirmFreeze(null); freezeMutation.reset(); freezeOperation.current = null }} /> : null}>
-      {!readCapture ? <Alert showIcon type="info" title="Mở nhiệm vụ từ đơn khảo sát để tải dữ liệu lần bay." action={<Link to="/manager/orders">Đơn khảo sát được giao</Link>} />
+      {!readCapture ? <StatusNote title="Chưa tải được dữ liệu lần bay" description="Mở nhiệm vụ từ đơn khảo sát để tải dữ liệu lần bay." extra={<Link to="/manager/orders">Đơn khảo sát được giao</Link>} />
         : captureOrder.isError || captureAttempts.isError ? <SurveyMutationError error={captureOrder.error ?? captureAttempts.error} />
         : captureOrder.isPending || captureAttempts.isPending ? <CommonState type="loading" />
         : !linkedCapture ? <Alert showIcon type="warning" title="Nhiệm vụ không thuộc lần bay của đơn này." />
         : captureAttempt?.status === 'UPLOADED' || (frozenInput && captureAwaitingUpload) ? <Flex vertical gap="middle">
-          <Alert showIcon type="info" title="Đã chốt bộ dữ liệu · Chờ duyệt đầu vào"
+          <StatusNote tone="waiting" title="Đã chốt bộ dữ liệu · Chờ duyệt đầu vào"
             description={frozenInput ? `${frozenInput.totalFileCount} tệp · ${fileSizeLabel(frozenInput.totalSizeBytes)}` : undefined} />
           {captureAwaitingReview && captureOrder.data && captureAttempt
             ? <CaptureInputReview key={captureAttempt.captureAttemptId} token={token} orderId={captureOrderId}
@@ -943,9 +944,9 @@ export function ManagerMissionDetailPage() {
               onClick={() => { void refreshCaptureInput() }}>Kiểm tra lại</Button></Space>}
         </Flex>
         : captureFrozen ? <Flex vertical gap="middle">
-          <Alert showIcon type="success" title="Đã duyệt bộ dữ liệu đầu vào" />
+          <StatusNote tone="success" title="Đã duyệt bộ dữ liệu đầu vào" />
           {captureCanProcess && !orthophotoEligible && !diseaseReady ? <>
-            <Alert showIcon type="info" title={diseaseCapture ? 'Chờ nhiệm vụ sẵn sàng nhận diện bệnh' : 'Chờ nhiệm vụ sẵn sàng ghép bản đồ'}
+            <StatusNote tone="waiting" title={diseaseCapture ? 'Chờ nhiệm vụ sẵn sàng nhận diện bệnh' : 'Chờ nhiệm vụ sẵn sàng ghép bản đồ'}
               description={`Trạng thái nhiệm vụ: ${missionStatusLabel(status ?? mission.status)}.`} />
             <Space wrap>
               {canRecoverCaptureMission ? <Button type="primary" loading={recoverCaptureMutation.isPending} disabled={captureRefreshing}
@@ -1092,7 +1093,7 @@ export function ManagerMissionDetailPage() {
           <span>{v3Capture ? 'Lưu tọa độ từ kết quả nhận diện và gửi sang bước duyệt nội bộ bản đồ.' : 'Lưu nháp lại danh sách cây ở trên rồi gửi yêu cầu publish cho đơn khảo sát. Chỉ áp dụng cho nhiệm vụ Khảo sát bản đồ nền.'}</span>
         </div></div>
         {captureMayMarkBoundary ? <Flex vertical gap="middle">
-          <Alert showIcon type="info" title="Cần xác nhận ranh giới của đơn khảo sát lần đầu"
+          <StatusNote tone="waiting" title="Cần xác nhận ranh giới của đơn khảo sát lần đầu"
             description={captureVertices
               ? `Dùng ${captureVertices.length} điểm đã vẽ làm ranh giới chính thức của nông trại và lần bay.`
               : 'Quay lại bản đồ và vẽ ít nhất 3 điểm khác nhau theo thứ tự quanh vườn. Sau đó cắt tiles và chạy YOLO lại.'} />
@@ -1108,7 +1109,7 @@ export function ManagerMissionDetailPage() {
         {v3Capture && !captureMayMarkBoundary && !captureBoundaryBound ? <Alert showIcon type="warning" title="Đơn khảo sát chưa có ranh giới đã gắn với lần bay." /> : null}
         {followUpTilingStale ? <Alert showIcon type="warning" title="Kết quả YOLO đang dựa trên vùng cắt khác ranh giới đã duyệt"
           description="Cắt lại tiles theo ranh giới đã duyệt ở bước trên và chạy YOLO lại trước khi gửi GPS." /> : null}
-        {followUpCapture && captureBoundaryBound ? <Alert showIcon type="success" title="Đang dùng ranh giới đã duyệt của vườn"
+        {followUpCapture && captureBoundaryBound ? <StatusNote tone="success" title="Đang dùng ranh giới đã duyệt của vườn"
           description={`Đơn khảo sát lần sau dùng ranh giới đã duyệt${followUpBoundary ? ` (phiên bản ${followUpBoundary.versionNumber})` : ''}, không cần xác nhận ranh giới mới. Gửi GPS để duyệt bản đồ.`} /> : null}
         <Flex className="workflow-section" vertical gap="small">
           <strong>{savedGrid ? 'Thông số đã lưu trên bản nháp' : 'Thông số gợi ý từ YOLO'}</strong>
@@ -1137,13 +1138,13 @@ export function ManagerMissionDetailPage() {
           </details>
         </Flex>
         {!v3Capture && !isBaselineMapping ? <Alert type="warning" showIcon message="Nhiệm vụ này không phải Khảo sát bản đồ nền — yêu cầu sẽ bị từ chối." /> : null}
-        {!v3Capture && isBaselineMapping && farmBoundaryMissing ? <Alert type="info" showIcon message="Nông trại này chưa có ranh giới nào." description="Ranh giới đã vẽ ở bước trên sẽ được dùng để set luôn ranh giới chính thức của nông trại khi bấm nút bên dưới." /> : null}
+        {!v3Capture && isBaselineMapping && farmBoundaryMissing ? <StatusNote title="Nông trại này chưa có ranh giới nào" description="Ranh giới đã vẽ ở bước trên sẽ được dùng để set luôn ranh giới chính thức của nông trại khi bấm nút bên dưới." /> : null}
         {publishPlantGpsMutation.error ? <Alert type="error" showIcon message={publishPlantGpsError(publishPlantGpsMutation.error)} /> : null}
-        {publishResult ? <Alert type="success" showIcon message={v3Capture ? 'Đã gửi GPS để duyệt bản đồ' : `Đã gửi yêu cầu (${publishResult.status})`}
+        {publishResult ? <StatusNote tone="success" title={v3Capture ? 'Đã gửi GPS để duyệt bản đồ' : `Đã gửi yêu cầu (${publishResult.status})`}
           description={v3Capture ? <Link to={`/manager/farms/${encodeURIComponent(farmId)}/base-map-drafts?surveyOrderId=${encodeURIComponent(captureOrderId)}`}>Mở trang duyệt bản đồ →</Link> :
             `messageId: ${publishResult.messageId} — hệ thống xử lý không đồng bộ, kiểm tra lại sau ít phút.`} /> : null}
         {v3Capture && savedGrid && !publishResult ? <Link className="workflow-detail-link" to={`/manager/farms/${encodeURIComponent(farmId)}/base-map-drafts?surveyOrderId=${encodeURIComponent(captureOrderId)}`}>Đã gửi GPS — mở trang duyệt bản đồ →</Link> : null}
-        {boundaryUpdateResult?.boundaryId ? <Alert type="success" showIcon message="Đã set ranh giới nông trại." description={`boundaryId: ${boundaryUpdateResult.boundaryId} · phiên bản ${boundaryUpdateResult.boundaryVersionNumber} · ${boundaryUpdateResult.boundaryPointCount} điểm.`} /> : null}
+        {boundaryUpdateResult?.boundaryId ? <StatusNote tone="success" title="Đã set ranh giới nông trại" description={`boundaryId: ${boundaryUpdateResult.boundaryId} · phiên bản ${boundaryUpdateResult.boundaryVersionNumber} · ${boundaryUpdateResult.boundaryPointCount} điểm.`} /> : null}
         <Button type="primary" disabled={v3Capture && (!canPublishCaptureGps || markCaptureBoundaryMutation.isPending)}
           loading={publishPlantGpsMutation.isPending} onClick={() => publishPlantGpsMutation.mutate()}>
           {v3Capture ? 'Gửi GPS để duyệt' : 'Đưa vào hệ thống chính thức'}

@@ -5,6 +5,11 @@ import { Alert, App, Button, Pagination, Select, Space, Table, Tag } from 'antd'
 import { useState } from 'react'
 import { Link, useParams } from 'react-router-dom'
 import { CommonState } from '../../components/CommonState'
+import { StatusNote, type StatusTone } from '../../components/StatusNote'
+
+// Chấm màu của dòng trạng thái theo bước đơn: đang chờ người khác / đang chạy / còn lại là trung tính.
+const stageTone = (status: string): StatusTone =>
+  status.startsWith('AWAITING_') ? 'waiting' : status === 'CAPTURING' || status === 'PROCESSING' ? 'progress' : 'neutral'
 import { useAuth } from '../auth/AuthContext'
 import { getMapVersions } from '../baseMaps/api'
 import { mapState } from '../baseMaps/workflow'
@@ -94,6 +99,11 @@ export function ManagerOrderDetailPage() {
   const preparingFirstFlight = consistent && v3Order && scope.orderStatus === 'READY_FOR_CAPTURE' && attempts.isSuccess && attempts.data.length === 0
   const captureWindow = preparingFirstFlight && attempts.data ? capturePreparationWindow(order, scope, attempts.data) : null
   const missionPurpose = consistent && !v3Order ? missionPurposeFor(order, scope.orderStatus) : null
+  // Lịch đã đề xuất và đang chờ Owner: gộp với ghi chú bước "Chờ chốt lịch bay" thành một dòng trạng thái.
+  const proposedPending = consistent && order.currentAppointmentStatus === 'PROPOSED'
+  const proposedLabel = appointment?.surveyOrderId === orderId && appointment.appointmentId === order.currentAppointmentId
+    ? appointmentScheduleLabel(appointment.scheduledDate, appointment.scheduledStartDate, appointment.scheduledEndDate, appointment.proposedStartAt, appointment.proposedEndAt)
+    : order.currentAppointmentStartAt && order.currentAppointmentEndAt ? appointmentScheduleLabel(null, null, null, order.currentAppointmentStartAt, order.currentAppointmentEndAt) : null
   return <>
     {back}
     <section className="resource-page-heading"><div><span className="page-kicker">Đơn khảo sát</span><h1>{order.farmName}</h1><p>{order.surveyServiceName} · {dateTime(order.createdAt)}</p><CopyReference value={scope.orderNumber} label="Sao chép mã đơn" /></div><Space wrap><Button icon={<CopyOutlined />} onClick={async () => {
@@ -104,6 +114,8 @@ export function ManagerOrderDetailPage() {
     {consistent && rescheduleRequested ? <Alert className="workflow-notice" type="warning" showIcon title="Cần đề xuất lịch bay mới" description="Owner đã yêu cầu đổi lịch. Đề xuất thời gian mới bằng nút bên dưới; Owner cần xác nhận lại lịch trước khi tiếp tục." /> : null}
     <section className="resource-panel"><div className="resource-panel-heading"><div><strong>Tiến độ khảo sát</strong><span>{orderStatusLabels[scope.orderStatus] ?? scope.orderStatus}</span></div><Tag>{scope.requiresBaselineMapping ? 'Cần bản đồ nền' : 'Đã có bản đồ nền'}</Tag></div>
       <dl className="detail-list"><div><dt>Nông trại</dt><dd><Link className="workflow-detail-link" to={`/manager/farms/${encodeURIComponent(order.farmId)}`}>{order.farmName}</Link></dd></div><div><dt>{diseaseAppointment ? 'Lịch bay bệnh' : 'Lịch bay'}</dt><dd>{order.currentAppointmentStatus ? appointmentStatusLabels[order.currentAppointmentStatus] ?? order.currentAppointmentStatus : 'Chưa có lịch hiện tại'}{diseaseAppointment && order.currentAppointmentStartAt && order.currentAppointmentEndAt ? <div>{appointmentScheduleLabel(null, null, null, order.currentAppointmentStartAt, order.currentAppointmentEndAt)}</div> : null}</dd></div><div><dt>Ranh giới đã xác minh</dt><dd>{scope.currentApprovedBoundary ? `Phiên bản ${scope.currentApprovedBoundary.versionNumber}` : 'Chưa có'}</dd></div><div><dt>Cập nhật</dt><dd>{dateTime(order.updatedAt)}</dd></div></dl>
+      {proposedPending ? <StatusNote tone="waiting" title="Đã đề xuất lịch bay, chờ Owner xác nhận" description={proposedLabel ?? 'Owner xác nhận lịch trước khi trả cọc.'} />
+        : stage && stage.type !== 'warning' ? <StatusNote tone={stageTone(scope.orderStatus)} title={stage.title} description={stage.description} /> : null}
       <Space wrap>{canPropose ? <Button type="primary" disabled={busy} onClick={() => setAction('appointment')}>{rescheduleRequested ? 'Đề xuất lịch bay mới' : 'Đề xuất lịch bay'}</Button> : null}
         {captureWindow && prepared?.orderId !== orderId ? <Button type="primary" disabled={busy || attempts.isFetching} onClick={() => setAction('prepare-capture')}>Chuẩn bị lần bay</Button> : null}
         {canScheduleDisease ? <Button type="primary" disabled={busy || attempts.isFetching || mappingVersions.isFetching} onClick={() => setAction('schedule-disease')}>Tạo chuyến bay bệnh</Button> : null}
@@ -113,12 +125,12 @@ export function ManagerOrderDetailPage() {
         {consistent && scope.requiresBaselineMapping && scope.orderStatus === 'AWAITING_BASELINE_REVIEW' ? <Button type="primary" disabled={busy} onClick={() => setAction('corners')}>Đánh dấu 4 góc trên ảnh trực giao</Button> : null}
         {missionPurpose ? <Button disabled={busy} onClick={() => setAction('prepare-mission')}>Chuẩn bị nhiệm vụ bay · {missionPurposeLabels[missionPurpose]}</Button> : null}</Space>
       {preparingFirstFlight && order.currentAppointmentStatus === 'CONFIRMED' && !captureWindow ? <Alert className="workflow-notice" showIcon type="warning" title="Chưa thể chuẩn bị lần bay" description={order.currentAppointmentEndAt && Date.parse(order.currentAppointmentEndAt) <= Date.now() ? 'Lịch bay đã hết giờ. Cần chốt lại lịch với Owner.' : 'Thiếu thông tin khung giờ Capture đã xác nhận. Tải lại đơn để kiểm tra.'} /> : null}
-      {prepared?.orderId === orderId ? <Alert className="workflow-notice" showIcon type="success" title={`Đã chuẩn bị lần bay ${prepared.attemptIndex}`} description={<Link className="workflow-detail-link" to={`/manager/farms/${encodeURIComponent(order.farmId)}/missions/${encodeURIComponent(prepared.missionId)}?orderId=${encodeURIComponent(orderId)}`}>Mở nhiệm vụ để làm checklist trước bay →</Link>} /> : null}
+      {prepared?.orderId === orderId ? <StatusNote tone="success" title={`Đã chuẩn bị lần bay ${prepared.attemptIndex}`} description={<Link className="workflow-detail-link" to={`/manager/farms/${encodeURIComponent(order.farmId)}/missions/${encodeURIComponent(prepared.missionId)}?orderId=${encodeURIComponent(orderId)}`}>Mở nhiệm vụ để làm checklist trước bay →</Link>} /> : null}
       {canLookUpMapping && mappingVersions.isError ? <Alert className="workflow-notice" type="warning" showIcon title="Không kiểm tra được bản đồ đã duyệt" description={workflowError(mappingVersions.error)} /> : null}
-      {diseaseSchedule?.orderId === orderId ? <Alert className="workflow-notice" showIcon type="success"
+      {diseaseSchedule?.orderId === orderId ? <StatusNote tone="success"
         title={diseaseSchedule.rescheduled ? 'Đã đổi lịch bay bệnh' : 'Đã tạo chuyến bay bệnh'}
         description={<Link className="workflow-detail-link" to={`/manager/farms/${encodeURIComponent(order.farmId)}/missions/${encodeURIComponent(diseaseSchedule.missionId)}?orderId=${encodeURIComponent(orderId)}`}>Mở nhiệm vụ bay bệnh để làm checklist →</Link>} /> : null}
-      {reflight?.orderId === orderId ? <Alert className="workflow-notice" showIcon type="success" title={`Đã tạo lần bay lại (lần ${reflight.successorAttemptIndex})`} description={<>{reflight.disease ? 'Manager đã xác nhận lịch bay bệnh. Hoàn tất checklist trên nhiệm vụ mới rồi bắt đầu bay. ' : 'Lịch bay mới đang chờ Owner xác nhận. Sau khi xác nhận, hoàn tất checklist trên nhiệm vụ mới rồi bắt đầu bay. '}<Link className="workflow-detail-link" to={`/manager/farms/${encodeURIComponent(order.farmId)}/missions/${encodeURIComponent(reflight.newMissionId)}?orderId=${encodeURIComponent(orderId)}`}>Mở nhiệm vụ mới →</Link></>} /> : null}
+      {reflight?.orderId === orderId ? <StatusNote tone="success" title={`Đã tạo lần bay lại (lần ${reflight.successorAttemptIndex})`} description={<>{reflight.disease ? 'Manager đã xác nhận lịch bay bệnh. Hoàn tất checklist trên nhiệm vụ mới rồi bắt đầu bay. ' : 'Lịch bay mới đang chờ Owner xác nhận. Sau khi xác nhận, hoàn tất checklist trên nhiệm vụ mới rồi bắt đầu bay. '}<Link className="workflow-detail-link" to={`/manager/farms/${encodeURIComponent(order.farmId)}/missions/${encodeURIComponent(reflight.newMissionId)}?orderId=${encodeURIComponent(orderId)}`}>Mở nhiệm vụ mới →</Link></>} /> : null}
       {!v3Order && missionsQuery.isError ? <Alert className="workflow-notice" type="warning" showIcon title="Không tải được danh sách nhiệm vụ bay của đơn này" description={workflowError(missionsQuery.error)} /> : null}
       {!v3Order && missionsQuery.data && missionsQuery.data.length > 0 ? <div className="form-hint">
         <strong>Nhiệm vụ bay: </strong>
@@ -127,10 +139,8 @@ export function ManagerOrderDetailPage() {
       {v3Order && ['PROCESSING', 'AWAITING_SETTLEMENT', 'COMPLETED'].includes(scope.orderStatus) ? <p><Link className="workflow-detail-link" to={`/manager/orders/${encodeURIComponent(orderId)}/result-review`}>{scope.orderStatus === 'PROCESSING' ? 'Duyệt và chốt kết quả →' : 'Xem kết quả đã chốt →'}</Link></p> : null}
       {!v3Order && canOpenHealthReview(order.surveyServiceCode, scope) ?<p><Link className="workflow-detail-link" to={`/manager/orders/${encodeURIComponent(orderId)}/health-review`}>{scope.orderStatus === 'PENDING_REVIEW' ? 'Kiểm duyệt kết quả sức khỏe cây →' : 'Xem kết quả kiểm duyệt sức khỏe cây →'}</Link></p> : null}
       {scope.requiresBaselineMapping ? <>{stage || scope.orderStatus === 'AWAITING_BASELINE_APPOINTMENT' ? <p className="form-hint">Chốt lịch khảo sát bản đồ trước. Owner xác nhận lịch và thanh toán cọc trước khi thực hiện. Sau khi có ảnh trực giao, đối chiếu bốn góc ranh giới trước khi duyệt bản đồ nền.</p> : null}<Link className="workflow-detail-link" to={`/manager/farms/${encodeURIComponent(order.farmId)}/base-map-drafts?surveyOrderId=${encodeURIComponent(order.surveyOrderId)}`}>Duyệt bản đồ nền →</Link></> : null}
-      {consistent && order.currentAppointmentStatus === 'PROPOSED' && !appointment ? <p className="form-hint">Lịch bay đang chờ Owner xác nhận.</p> : null}
-      {appointment?.surveyOrderId === orderId && appointment.appointmentId === order.currentAppointmentId && order.currentAppointmentStatus === 'PROPOSED' ? <Alert className="workflow-notice" showIcon type="success" title="Đã đề xuất lịch bay, chờ Owner xác nhận" description={appointmentScheduleLabel(appointment.scheduledDate, appointment.scheduledStartDate, appointment.scheduledEndDate, appointment.proposedStartAt, appointment.proposedEndAt)} /> : null}
     </section>
-    {stage ? <Alert className="workflow-notice" type={stage.type} showIcon title={stage.title} description={stage.description} /> : null}
+    {stage?.type === 'warning' ? <Alert className="workflow-notice" type="warning" showIcon title={stage.title} description={stage.description} /> : null}
     {v3Order ? <CaptureAttemptHistory attempts={attempts.data} error={attempts.isError ? attempts.error : null} loading={attempts.isPending} farmId={order.farmId} orderId={orderId} /> : null}
     {consistent && order.boundaryCaptureSessionId ? <BoundaryCapturePanel key={orderId} token={token} orderId={orderId} farmId={order.farmId} sessionId={order.boundaryCaptureSessionId} /> : null}
     {consistent && scope.orderStatus === 'COMPLETED' && ['MAP', 'COMBO', 'PLANT_HEALTH'].includes(order.surveyServiceCode) ? <ManagerQualityRefundPanel key={orderId} token={token} actor={session.email} orderId={orderId} /> : null}

@@ -17,6 +17,7 @@ import { dateTime, workflowError } from './workflow'
 import { getFarmMissions } from '../missions/missionApi'
 import type { MissionListItem } from '../missions/missionTypes'
 import { missionStatusLabel } from '../missions/missionWorkflow'
+import { StatusNote } from '../../components/StatusNote'
 
 export function ManagerFarmDetailPage() {
   const { farmId = '' } = useParams()
@@ -54,7 +55,7 @@ export function ManagerFarmDetailPage() {
       }}>Chỉnh sửa nông trại</Button></Space>
     </section>
     {!validVersion ? <Alert className="workflow-notice" showIcon type="warning" title="Thiếu phiên bản nông trại. Tải lại trước khi cập nhật." /> : null}
-    {farm.centerPoint === undefined ? <Alert className="workflow-notice" showIcon type="info" title="Chưa thể sửa thông tin chung" description="Thông tin vị trí tâm chưa được cung cấp đầy đủ. Chức năng chỉnh sửa tạm khóa để tránh làm mất tọa độ đã lưu. Bạn vẫn có thể xem và xử lý ranh giới bên dưới." /> : null}
+    {farm.centerPoint === undefined ? <StatusNote tone="neutral" title="Chưa thể sửa thông tin chung" description="Thông tin vị trí tâm chưa được cung cấp đầy đủ. Chức năng chỉnh sửa tạm khóa để tránh làm mất tọa độ đã lưu. Bạn vẫn có thể xem và xử lý ranh giới bên dưới." /> : null}
     <div className="detail-layout"><section className="resource-panel detail-main-panel"><div className="resource-panel-heading"><div><strong>Thông tin nông trại</strong><span>Thông tin hiện tại của nông trại được phân công</span></div></div>
       <dl className="detail-list">{readableCode(farm.code) ? <div><dt>Mã nông trại</dt><dd>{readableCode(farm.code)}</dd></div> : null}<div><dt>Trạng thái</dt><dd>{active ? 'Đang hoạt động' : farm.status}</dd></div><div><dt>Diện tích</dt><dd>{farm.areaHectares == null ? 'Chưa cập nhật' : `${farm.areaHectares.toLocaleString('vi-VN')} ha`}</dd></div><div><dt>Kinh độ</dt><dd>{coordinates ? coordinates[0].toLocaleString('vi-VN', { maximumFractionDigits: 7 }) : farm.centerPoint === undefined ? 'Chưa có dữ liệu vị trí tâm' : 'Chưa cập nhật'}</dd></div><div><dt>Vĩ độ</dt><dd>{coordinates ? coordinates[1].toLocaleString('vi-VN', { maximumFractionDigits: 7 }) : farm.centerPoint === undefined ? 'Chưa có dữ liệu vị trí tâm' : 'Chưa cập nhật'}</dd></div><div><dt>Phân công từ</dt><dd>{dateTime(assignment.assignedAt)}</dd></div></dl>
     </section><aside className="resource-panel boundary-panel"><span className="resource-icon"><EnvironmentOutlined aria-hidden="true" /></span><strong>Ranh giới đã duyệt</strong><p>{boundary ? `Phiên bản ${boundary.versionNumber} · ${boundary.geometry?.coordinates[0]?.length ?? 0} điểm` : 'Chưa xác lập ranh giới. Thu thập tại buổi khảo sát bản đồ nền.'}</p>{boundary ? <><p>{boundary.reviewReason}</p><p>{dateTime(boundary.reviewedAt)}</p><Button icon={<EditOutlined />} disabled={busy || !active || !validVersion || !boundary.geometry || !Number.isSafeInteger(boundary.versionNumber) || boundary.versionNumber < 1} onClick={() => setBoundaryOpen(true)}>Cập nhật ranh giới</Button></> : <Link className="workflow-detail-link" to="/manager/orders">Mở công việc khảo sát →</Link>}</aside></div>

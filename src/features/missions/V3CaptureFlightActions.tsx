@@ -9,6 +9,7 @@ import { completeCaptureFlight, failCaptureFlight, getCaptureAttempts, startCapt
 import { v3OperationFor, v3ServiceKind, type V3Operation } from '../surveys/v3Workflow'
 import { workflowError } from '../surveys/workflow'
 import { ApiError } from '../../api/client'
+import { StatusNote } from '../../components/StatusNote'
 import { dateTime } from './missionWorkflow'
 
 type FlightAction = 'start' | 'complete' | 'fail'
@@ -79,7 +80,7 @@ export function V3CaptureFlightActions({ token, orderId, farmId, missionId, sche
     setEvidence('')
     setConfirmation({ action, orderVersion, attemptVersion })
   }
-  if (!enabled) return <Alert type="info" showIcon title="Mở nhiệm vụ từ đơn khảo sát để thực hiện chuyến bay." action={<Link to="/manager/orders">Đơn khảo sát được giao</Link>} />
+  if (!enabled) return <StatusNote title="Chưa mở được thao tác bay" description="Mở nhiệm vụ từ đơn khảo sát để thực hiện chuyến bay." extra={<Link to="/manager/orders">Đơn khảo sát được giao</Link>} />
   if (order.isError || attempts.isError) return <Alert type="error" showIcon title="Không tải được đơn hoặc lần bay" description={workflowError(order.error ?? attempts.error)} action={<Button onClick={() => { void refresh() }}>Tải lại</Button>} />
   if (order.isPending || attempts.isPending) return <p className="form-hint">Đang tải lần bay…</p>
   if (!linked) return <Alert type="warning" showIcon title="Nhiệm vụ không thuộc lần bay của đơn này." />

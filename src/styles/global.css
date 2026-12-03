@@ -126,6 +126,18 @@ a { color: inherit; }
   font-size: 16px;
 }
 .login-card .ant-input { background: transparent; }
+.login-card .ant-input:not(.ant-input-affix-wrapper .ant-input) {
+  min-height: 58px;
+  padding-inline: 16px;
+  background: #f4f1f1;
+  border-color: transparent;
+  border-radius: 8px;
+  box-shadow: none;
+  font-size: 16px;
+}
+.login-card .ant-input:not(.ant-input-affix-wrapper .ant-input):hover { border-color: #c9c6c6; }
+.login-card .ant-input:not(.ant-input-affix-wrapper .ant-input):focus { border-color: var(--mint); box-shadow: 0 0 0 2px rgba(12, 140, 94, .1); }
+.login-card .ant-input.ant-input-status-error:not(.ant-input-affix-wrapper .ant-input) { border-color: #ff4d4f; }
 .login-card .ant-input-affix-wrapper:hover { border-color: #c9c6c6; }
 .login-card .ant-input-affix-wrapper-focused { border-color: var(--mint); box-shadow: 0 0 0 2px rgba(12, 140, 94, .1); }
 .login-card .ant-btn-primary {
@@ -170,6 +182,17 @@ a { color: inherit; }
   text-decoration: none;
 }
 .auth-primary-link:hover { color: #fff; background: #252628; }
+.invitation-summary { margin: 0 0 24px; border: 1px solid var(--cloud); border-radius: 8px; }
+.invitation-summary > div { display: flex; justify-content: space-between; gap: 16px; padding: 12px 16px; font-size: 15px; }
+.invitation-summary > div + div { border-top: 1px solid var(--cloud); }
+.invitation-summary dt { color: var(--muted); }
+.invitation-summary dd { margin: 0; color: var(--ink); font-weight: 500; text-align: right; overflow-wrap: anywhere; }
+.invitation-success { margin-bottom: 28px; text-align: center; }
+.invitation-success-icon { display: grid; place-items: center; width: 56px; height: 56px; margin: 0 auto 18px; color: var(--mint); background: var(--mint-soft); border-radius: 50%; font-size: 26px; font-weight: 600; }
+.invitation-success h1 { margin: 0 0 10px; color: var(--ink); font-size: 32px; font-weight: 600; line-height: 1.2; letter-spacing: -.5px; text-wrap: balance; }
+.invitation-success p { margin: 0; color: var(--muted); font-size: 15px; line-height: 1.6; }
+.invitation-success strong { color: var(--ink); font-weight: 500; }
+.invitation-steps { margin: 32px 0 0; padding: 24px 0 0 20px; color: #53555a; border-top: 1px solid var(--cloud); font-size: 14px; line-height: 2; }
 .tenant-options { display: grid; gap: 10px; }
 .tenant-option {
   display: flex;
@@ -629,7 +652,28 @@ a { color: inherit; }
 .workflow-toolbar .ant-select { min-width: 200px; }
 .workflow-detail-link { display: inline-flex; gap: 8px; align-items: center; color: var(--mint); font-weight: 600; text-decoration: underline; text-underline-offset: 4px; }
 .workflow-notice { margin: 20px 0; }
+/* StatusNote: dòng trạng thái quy trình, không có khung nền. */
+.status-note { display: flex; gap: 12px; align-items: flex-start; margin: 16px 0; }
+.status-note-dot { flex: 0 0 10px; width: 10px; height: 10px; margin-top: 7px; border-radius: 50%; background: #9aa59f; }
+.status-note.is-waiting .status-note-dot { background: #c58a1a; }
+.status-note.is-progress .status-note-dot { background: var(--mint); box-shadow: 0 0 0 0 rgba(12, 140, 94, .45); animation: status-pulse 1.8s ease-out infinite; }
+.status-note.is-success .status-note-dot { background: var(--mint); }
+.status-note.is-attention .status-note-dot { background: #b42318; }
+.status-note-copy { display: flex; flex: 1; flex-direction: column; gap: 2px; min-width: 0; }
+.status-note-copy strong { color: var(--ink); font-size: 15px; font-weight: 600; line-height: 1.5; }
+.status-note-copy span { color: var(--muted); font-size: 14px; line-height: 1.55; }
+.status-note-extra { flex: 0 0 auto; }
+@keyframes status-pulse { 0% { box-shadow: 0 0 0 0 rgba(12, 140, 94, .45); } 70% { box-shadow: 0 0 0 7px rgba(12, 140, 94, 0); } 100% { box-shadow: 0 0 0 0 rgba(12, 140, 94, 0); } }
+@media (prefers-reduced-motion: reduce) { .status-note.is-progress .status-note-dot { animation: none; } }
 .workflow-section { margin-top: 24px; }
+.disease-ai-note { display: flex; gap: 8px; align-items: baseline; margin: 4px 0 0; }
+.disease-job-status { display: grid; gap: 16px; padding: 18px 20px; background: #fff; border: 1px solid var(--cloud); border-radius: 8px; }
+.disease-job-status-head { display: flex; gap: 14px; align-items: center; }
+.disease-job-status-copy { display: flex; flex: 1; flex-direction: column; gap: 2px; min-width: 0; }
+.disease-job-status-copy strong { color: var(--ink); font-size: 16px; font-weight: 600; }
+.disease-job-status-copy span { color: var(--muted); font-size: 14px; font-variant-numeric: tabular-nums; }
+.disease-job-status .ant-progress { margin: 0; }
+.disease-job-status p.form-hint { margin: 0; padding: 0; background: none; }
 
 .page-container > :where(.resource-panel, .detail-layout) + :is(.resource-panel, .ant-btn) { margin-block-start: 24px; }
 

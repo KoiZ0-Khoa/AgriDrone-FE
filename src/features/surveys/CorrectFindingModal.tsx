@@ -101,7 +101,7 @@ export function CorrectFindingModal({ token, orderId, page, item, row, labels, p
         <Input.TextArea rows={3} maxLength={MAX_REVIEW_REASON_LENGTH} value={reason} onChange={event => setReason(event.target.value)} />
       </Form.Item>
     </Form>
-    {formError && !mutation.error ? <Alert type="info" showIcon title={formError} /> : null}
+    {formError && !mutation.error ? <Alert type="error" showIcon title={formError} /> : null}
     {selectedDistance !== null && selectedDistance > FAR_PLANT_METERS ? <Alert type="warning" showIcon title={`Trụ ${selectedPlant?.plantCode} cách vị trí phát hiện ${selectedDistance.toFixed(1)} m`} description="Kiểm tra lại đã chọn đúng trụ chưa. Các trụ gần nhất nằm đầu danh sách." /> : null}
     {fields ? <p className="form-hint">Sẽ gửi: {[
       fields.correctedClassCode ? `loại bệnh → ${fields.correctedClassCode}` : null,

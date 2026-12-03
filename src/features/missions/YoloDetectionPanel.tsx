@@ -4,6 +4,7 @@ import { Alert, App, Button, Form, InputNumber, Popconfirm, Space, Tag } from 'a
 import { useState } from 'react'
 import { CircleMarker, ImageOverlay, MapContainer, Polygon, Popup, useMapEvents } from 'react-leaflet'
 import { MapBaseLayers } from '../../components/MapBaseLayers'
+import { StatusNote } from '../../components/StatusNote'
 import * as api from './missionApi'
 import type { DetectedTree, DetectMissionTreesOptions, GeoJsonPolygon, MissionTreeDetection, MissionYoloJob, OrthophotoBounds } from './missionTypes'
 import { isMissionYoloActive, isWithinOrthophotoBounds, missionError } from './missionWorkflow'
@@ -170,8 +171,8 @@ export function YoloDetectionPanel({
         </CircleMarker>)}
       </MapContainer>
     </div>
-    {loading ? <Alert type="info" showIcon message="Đang kiểm tra lượt YOLO gần nhất…" /> : null}
-    {active ? <Alert type="info" showIcon message={job?.status === 'QUEUED' ? 'YOLO đang chờ xử lý' : 'YOLO đang nhận diện cây'} /> : null}
+    {loading ? <StatusNote tone="progress" title="Đang kiểm tra lượt YOLO gần nhất…" /> : null}
+    {active ? <StatusNote tone="progress" title={job?.status === 'QUEUED' ? 'YOLO đang chờ xử lý' : 'YOLO đang nhận diện cây'} /> : null}
     {job?.tilingJobId === tilingJobId && job.status === 'FAILED' ? <Alert type="error" showIcon message="Chạy YOLO thất bại" description={job.error || 'Bạn có thể chạy lại YOLO.'} /> : null}
     {job?.tilingJobId === tilingJobId && job.status === 'COMPLETED' && !result ? <Alert type="warning" showIcon message="Lượt YOLO đã kết thúc nhưng thiếu dữ liệu nhận diện. Hãy kiểm tra lại hoặc chạy lại YOLO." /> : null}
     {startError ? <Alert type="error" showIcon message={missionError(startError)} /> : null}
@@ -182,7 +183,7 @@ export function YoloDetectionPanel({
       {active || !!statusError || !!startError ? <Button loading={checking} disabled={starting} onClick={onRefresh}>Kiểm tra lại YOLO</Button> : null}
     </Space>
     {result ? <>
-      <Alert type="success" showIcon message={`Quét ${result.totalTilesScanned} tile · ${result.totalUniqueTrees} cây phát hiện · ${result.totalMissingTrees} cây thiếu (nội suy).`} description={`Model: ${result.modelName}`} />
+      <StatusNote tone="success" title={`Quét ${result.totalTilesScanned} tile · ${result.totalUniqueTrees} cây phát hiện · ${result.totalMissingTrees} cây thiếu (nội suy)`} description={`Model: ${result.modelName}`} />
       <Space wrap>
         <Tag color="success">🟢 Trụ nhận diện: {result.activeTrees.length}</Tag>
         <Tag color="default">🔴 Nghi ngờ khuyết: {result.missingTrees.length}</Tag>

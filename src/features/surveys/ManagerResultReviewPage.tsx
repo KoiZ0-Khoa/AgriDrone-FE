@@ -5,6 +5,7 @@ import { useEffect, useRef, useState } from 'react'
 import { Link, useParams } from 'react-router-dom'
 import { ApiError } from '../../api/client'
 import { CommonState } from '../../components/CommonState'
+import { StatusNote } from '../../components/StatusNote'
 import { useAuth } from '../auth/AuthContext'
 import { PlantHealthProcessingPanel } from '../missions/PlantHealthProcessingPanel'
 import { getMapVersion } from '../baseMaps/api'
@@ -101,7 +102,7 @@ export function ManagerResultReviewPage() {
         <div><dt>Loại bản đồ</dt><dd>{review.mappingKind === 'FirstBaseline' ? 'Bản đồ nền lần đầu' : review.mappingKind === 'FollowUp' ? 'Bản đồ khảo sát lại' : review.mappingKind}</dd></div>
         <div><dt>Kết quả nội bộ</dt><dd>{isFrozen(review) ? <Tag color="success">Đã chốt</Tag> : <Tag>Chưa chốt</Tag>}</dd></div>
       </dl>
-      {isFrozen(review) || frozen ? <Alert className="workflow-notice" showIcon type="success" title="Đã chốt kết quả nội bộ"
+      {isFrozen(review) || frozen ? <StatusNote tone="success" title="Đã chốt kết quả nội bộ"
         description={<>{frozen ? `Chốt lúc ${dateTime(frozen.frozenAt)} · ${frozen.verifiedBillablePoleCount.toLocaleString('vi-VN')} trụ · ${frozen.healthAssessmentStatus}. ` : ''}Sau khi chốt hóa đơn, Owner có thể kiểm tra số tiền còn lại.</>} /> : null}
     </section>
     {combo ? <ComboReviewSection key={`${review.comboPendingBatch?.batchId}:${review.currentComboReview?.reviewRevisionId}`} token={token} review={review} reload={reload} checkHandoff={checkComboHandoff} /> : null}
@@ -139,9 +140,9 @@ function PendingComboAnalysis({ token, orderId, reload, checkHandoff }: { token:
     ? attempts.data.findLast(item => item.mappingSourceAttemptId && ['AWAITING_UPLOAD', 'UPLOADED'].includes(item.status) &&
       item.history?.some(transition => transition.action === 'ReopenApprovedUpload')) : undefined
   if (replacement?.missionId && assigned && ownerGuid(assigned.farmId) && ownerGuid(replacement.missionId)) {
-    return <Alert className="workflow-notice" showIcon type="info" title="Chờ bộ dữ liệu thay thế của chuyến bay bệnh"
+    return <StatusNote tone="waiting" title="Chờ bộ dữ liệu thay thế của chuyến bay bệnh"
       description="Hoàn tất upload, nhập telemetry và duyệt bộ dữ liệu thay thế trước khi chạy nhận diện."
-      action={<Link to={`/manager/farms/${encodeURIComponent(assigned.farmId)}/missions/${encodeURIComponent(replacement.missionId)}?orderId=${encodeURIComponent(orderId)}`}>Mở nhiệm vụ bay bệnh</Link>} />
+      extra={<Link to={`/manager/farms/${encodeURIComponent(assigned.farmId)}/missions/${encodeURIComponent(replacement.missionId)}?orderId=${encodeURIComponent(orderId)}`}>Mở nhiệm vụ bay bệnh</Link>} />
   }
   const orderPath = `/manager/orders/${encodeURIComponent(orderId)}`
   const diseaseAttempts = attempts.data.filter(item => item.mappingSourceAttemptId)
@@ -150,9 +151,9 @@ function PendingComboAnalysis({ token, orderId, reload, checkHandoff }: { token:
     const missionPath = ownerGuid(assigned.farmId) && diseaseMissionId && ownerGuid(diseaseMissionId)
       ? `/manager/farms/${encodeURIComponent(assigned.farmId)}/missions/${encodeURIComponent(diseaseMissionId)}?orderId=${encodeURIComponent(orderId)}`
       : null
-    return <Alert className="workflow-notice" showIcon type="info" title={diseaseAttempts.length ? 'Chờ duyệt dữ liệu chuyến bay bệnh' : 'Cần tạo chuyến bay bệnh'}
+    return <StatusNote tone="waiting" title={diseaseAttempts.length ? 'Chờ duyệt dữ liệu chuyến bay bệnh' : 'Cần tạo chuyến bay bệnh'}
       description={diseaseAttempts.length ? 'Hoàn tất chuyến bay bệnh, tải ảnh và duyệt bộ dữ liệu trên nhiệm vụ của chuyến đó.' : 'Dùng bản đồ đã duyệt để tạo chuyến bay bệnh từ trang đơn khảo sát.'}
-      action={missionPath ? <Link to={missionPath}>Mở nhiệm vụ bay bệnh</Link> : <Link to={orderPath}>Mở đơn khảo sát</Link>} />
+      extra={missionPath ? <Link to={missionPath}>Mở nhiệm vụ bay bệnh</Link> : <Link to={orderPath}>Mở đơn khảo sát</Link>} />
   }
   if (!assigned || !isAssignedCombo || assigned.status !== 'PROCESSING' || !ownerGuid(assigned.farmId) || !missionId || !ownerGuid(missionId)) {
     return <Alert className="workflow-notice" showIcon type="warning" title="Chưa xác định được nhiệm vụ để nhận diện bệnh"
@@ -160,10 +161,10 @@ function PendingComboAnalysis({ token, orderId, reload, checkHandoff }: { token:
   }
   const inputReopenedAt = attempt?.history?.findLast(transition => transition.action === 'ReopenApprovedUpload')?.createdAt
   return <>
-    {!assigned.requiresBaselineMapping && !attempt?.mappingSourceAttemptId ? <Alert className="workflow-notice" showIcon type="info"
+    {!assigned.requiresBaselineMapping && !attempt?.mappingSourceAttemptId ? <StatusNote
       title="Cần tải bộ ảnh soi bệnh riêng?"
       description="Sau khi duyệt bản đồ của đơn này, tạo chuyến bay bệnh và tải ảnh có GPS trên nhiệm vụ mới."
-      action={<Link to={orderPath}>Mở đơn khảo sát</Link>} /> : null}
+      extra={<Link to={orderPath}>Mở đơn khảo sát</Link>} /> : null}
     <PlantHealthProcessingPanel key={`${missionId}:${inputReopenedAt ?? ''}`} token={token} farmId={assigned.farmId} missionId={missionId}
       surveyOrderId={orderId} disabled={false} onComboHandoff={checkHandoff} inputReopenedAt={inputReopenedAt} />
   </>
@@ -202,7 +203,7 @@ function ComboReviewSection({ token, review, reload, checkHandoff }: { token: st
       return <PlantHealthProcessingPanel key={review.missionId} token={token} farmId={review.farmId} missionId={review.missionId}
         surveyOrderId={review.orderId} disabled={false} onComboHandoff={checkHandoff} />
     }
-    return <Alert className="workflow-notice" showIcon type="info" title="Chưa có kết quả phân tích COMBO"
+    return <StatusNote tone="waiting" title="Chưa có kết quả phân tích COMBO"
       description="Nhận diện bệnh sẽ mở khi đơn và lần bay ở bước xử lý kết quả." />
   }
   if (!draft) return null
@@ -264,9 +265,14 @@ function ComboReviewSection({ token, review, reload, checkHandoff }: { token: st
       <Tag color={pendingGroups ? 'warning' : 'success'}>Nhóm cần xử lý: {pendingGroups}/{groups.length}</Tag>
     </Space>
     {batch.limitationNotice ? <Alert className="workflow-notice" showIcon type="info" title="Giới hạn của kết quả" description={batch.limitationNotice} /> : null}
-    {current ? <Alert className="workflow-notice" showIcon type={current.outcome === 'Approved' && current.unresolvedBlockersCount === 0 ? 'success' : 'warning'}
-      title={`Lần duyệt ${current.revisionNumber}: ${outcomeLabels[current.outcome as keyof typeof outcomeLabels] ?? current.outcome}`}
-      description={`${dateTime(current.reviewedAt)} · Chấp nhận ${current.acceptedFindingsCount}/${current.findingsCount} phát hiện · Duyệt ${current.approvedZonesCount}/${current.zonesCount} vùng · Còn ${current.unresolvedBlockersCount} mục chặn chưa xử lý.`} /> : null}
+    {current ? (() => {
+      const title = `Lần duyệt ${current.revisionNumber}: ${outcomeLabels[current.outcome as keyof typeof outcomeLabels] ?? current.outcome}`
+      const description = `${dateTime(current.reviewedAt)} · Chấp nhận ${current.acceptedFindingsCount}/${current.findingsCount} phát hiện · Duyệt ${current.approvedZonesCount}/${current.zonesCount} vùng · Còn ${current.unresolvedBlockersCount} mục chặn chưa xử lý.`
+      // Duyệt xong, không còn mục chặn → chỉ là trạng thái; còn mục chặn → cần xử lý nên giữ Alert warning.
+      return current.outcome === 'Approved' && current.unresolvedBlockersCount === 0
+        ? <StatusNote tone="success" title={title} description={description} />
+        : <Alert className="workflow-notice" showIcon type="warning" title={title} description={description} />
+    })() : null}
 
     {editable && review.captureAttemptStatus.toUpperCase() === 'PROCESSING' ? <details className="combo-review-list">
       <summary>Phân tích lại ảnh chuyến bay bệnh</summary>
@@ -418,7 +424,7 @@ function FreezeSection({ token, review, reload, done }: { token: string; review:
   }, onSuccess: done })
   return <section className="resource-panel workflow-section" aria-label="Chốt kết quả nội bộ">
     <div className="resource-panel-heading"><div><strong>Chốt kết quả nội bộ</strong><span>Khóa số trụ{isCombo(review) ? ' và kết quả duyệt COMBO' : ''} để chốt hóa đơn. Chưa hiện cho Owner.</span></div></div>
-    {blocked ? <Alert showIcon type="info" title={blocked} /> : <Form layout="vertical">
+    {blocked ? <StatusNote tone="waiting" title={blocked} /> : <Form layout="vertical">
       <Form.Item label="Kết luận"><Select value={decision} disabled={mutation.isPending} onChange={setDecision} options={Object.entries(freezeDecisionLabels).map(([value, label]) => ({ value, label }))} style={{ maxWidth: 320 }} /></Form.Item>
       <Form.Item label="Lý do chốt" required><Input.TextArea rows={2} maxLength={500} showCount disabled={mutation.isPending} value={reason} onChange={event => setReason(event.target.value)} /></Form.Item>
       <Button type="primary" disabled={!reason.trim() || isStaleReviewError(mutation.error)} loading={mutation.isPending} onClick={() => { if (!mutation.isPending) mutation.mutate() }}>Chốt kết quả nội bộ</Button>

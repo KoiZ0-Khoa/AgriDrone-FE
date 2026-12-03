@@ -8,6 +8,7 @@ import type { BaseMapDraft, ReviewDecision } from './baseMapTypes'
 import { batchReviewBody, candidateReviewBody, decisionLabels, draftFingerprint, editableDraft, isFollowUpDraft, matchThresholdM, reviewMapPosition, stateToken, suggestedReview, suggestionGroup, suggestionText, type ReviewValues, type SubmittedReview } from './baseMapWorkflow'
 import { ExistingPlantPicker } from './ExistingPlantPicker'
 import { mutationNeedsReload, SurveyMutationError } from './SurveyMutationError'
+import { StatusNote } from '../../components/StatusNote'
 
 const DraftCandidatePositionMap = lazy(() => import('./DraftCandidatePositionMap'))
 
@@ -48,13 +49,13 @@ export function BaseMapReviewDialog({ token, selection, current, disabled, close
       longitude: candidate.correctedLongitude, latitude: candidate.correctedLatitude, row: candidate.correctedRowIndex, column: candidate.correctedColumnIndex,
       plantId: candidate.correctedMatchedPlantId ?? candidate.proposedMatchedPlantId, reason: candidate.reviewReason }} onFinish={values => { if (blocked || pending.current) return; pending.current = true; mutation.mutate(values) }}>
       <FormSubmit disabled={blocked || mutation.isPending} />
-      {group === 'match' ? <Alert className="workflow-notice" showIcon type="success" title={`Gợi ý ghép với cây ${suggestionText(candidate)}`} description="Điểm nằm trong ngưỡng ghép. Quyết định Ghép cây hiện có đã được chọn sẵn." /> : null}
-      {group === 'new' ? <Alert className="workflow-notice" showIcon type="info" title="Không có cây cũ tương ứng" description="Điểm này có thể là cây mới trồng. Quyết định Tạo cây mới đã được chọn sẵn." /> : null}
+      {group === 'match' ? <StatusNote tone="success" title={`Gợi ý ghép với cây ${suggestionText(candidate)}`} description="Điểm nằm trong ngưỡng ghép. Quyết định Ghép cây hiện có đã được chọn sẵn." /> : null}
+      {group === 'new' ? <StatusNote tone="neutral" title="Không có cây cũ tương ứng" description="Điểm này có thể là cây mới trồng. Quyết định Tạo cây mới đã được chọn sẵn." /> : null}
       {group === 'check' ? <Alert className="workflow-notice" showIcon type="warning" title={candidate.suggestedPlantCode ? `Lệch lớn so với cây ${suggestionText(candidate)}` : 'Cây gợi ý chưa xác định được độ lệch'}
         description={`Ngưỡng ghép là ${thresholdM.toLocaleString('vi-VN')} m. Đối chiếu ảnh và vị trí, sửa vị trí, chọn cây khác hoặc loại bỏ điểm.`} /> : null}
       <Form.Item label="Quyết định" name="decision" rules={[{ required: true, message: 'Chọn quyết định duyệt.' }]}><Select placeholder="Chọn cách xử lý điểm" options={(batch ? ['CreateNew', 'MatchExisting', 'Reject'] : Object.keys(decisionLabels).filter(value => value !== 'Pending')).map(value => ({ value, label: decisionLabels[value as ReviewDecision] }))} /></Form.Item>
-      {decision === 'CreateNew' ? <Alert className="workflow-notice" showIcon type="info" title="Các điểm này sẽ tạo cây mới khi phát hành bản đồ." /> : null}
-      {batch && decision === 'MatchExisting' ? <Alert className="workflow-notice" showIcon type="info" title="Mỗi điểm được ghép với cây gợi ý của nó (xem cột Gợi ý ghép). Điểm không có cây gợi ý cần duyệt riêng." /> : null}
+      {decision === 'CreateNew' ? <p className="form-hint">Các điểm này sẽ tạo cây mới khi phát hành bản đồ.</p> : null}
+      {batch && decision === 'MatchExisting' ? <p className="form-hint">Mỗi điểm được ghép với cây gợi ý của nó (xem cột Gợi ý ghép). Điểm không có cây gợi ý cần duyệt riêng.</p> : null}
       {!batch && ['MatchExisting', 'Relocate', 'Replace'].includes(decision) ? <Form.Item name="plantId" label="Cây hiện có" rules={[{ required: true, message: 'Chọn cây cần ghép, di chuyển hoặc thay thế.' }]}>
         <ExistingPlantPicker token={token} farmId={snapshot.farmId} draftId={snapshot.draftId} candidate={candidate} />
       </Form.Item> : null}

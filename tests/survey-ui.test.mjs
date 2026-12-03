@@ -190,7 +190,9 @@ test('survey screens render real BE response shapes for public, Admin, Owner and
     assert.doesNotMatch(firstProposal, />Xác minh ranh giới<|Lên lịch bay bệnh|Chốt lịch bay bệnh|Báo khách vắng mặt/)
     const proposed = { ...order, currentAppointmentId: 'appointment', currentAppointmentVersion: 9, currentAppointmentStatus: 'PROPOSED', currentAppointmentPurpose: 'CAPTURE' }
     const waitingOwner = renderOrder(proposed, scope)
-    assert.match(waitingOwner, /Lịch bay đang chờ Owner xác nhận/)
+    // Lịch đã đề xuất: một dòng trạng thái duy nhất, không lặp thêm ghi chú bước "Đề xuất ngày bay".
+    assert.match(waitingOwner, /Đã đề xuất lịch bay, chờ Owner xác nhận/)
+    assert.doesNotMatch(waitingOwner, /Đề xuất ngày bay\. Owner xác nhận lịch/)
     assert.doesNotMatch(waitingOwner, /<button[^>]*><span>Đề xuất lịch bay<\/span><\/button>/)
     const ready = { ...proposed, status: 'READY_FOR_CAPTURE', currentAppointmentStatus: 'CONFIRMED' }
     const readyScope = { ...scope, orderStatus: 'READY_FOR_CAPTURE' }

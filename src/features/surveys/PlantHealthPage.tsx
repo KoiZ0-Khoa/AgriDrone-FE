@@ -10,6 +10,7 @@ import { useAuth } from '../auth/AuthContext'
 import { changeGuidanceState, createAndActivateGuidance, getGuidanceHistory, getPlantHealth, type PlantHealthLabel, type SourcedGuidance } from './plantHealthApi'
 import { comboFindingLabel, normalizeComboClassCode } from './resultReviewWorkflow'
 import { dateTime, workflowError } from './workflow'
+import { StatusNote } from '../../components/StatusNote'
 
 const statusLabels = { EFFECTIVE: 'Có hiệu lực', SCHEDULED: 'Lên lịch', DRAFT: 'Bản nháp', EXPIRED: 'Hết hiệu lực', RETIRED: 'Ngừng sử dụng' }
 const statusColors = { EFFECTIVE: 'success', SCHEDULED: 'blue', DRAFT: 'warning', EXPIRED: 'default', RETIRED: 'default' }
@@ -148,8 +149,8 @@ export function PlantHealthPage() {
       </Space>
     </section>
     {catalogue.isError ? <Alert className="workflow-notice" showIcon type="error" title="Chưa tải được danh mục tình trạng cây" description={workflowError(catalogue.error)} /> : null}
-    {catalogue.isSuccess && !guidanceLabels.length ? <Alert className="workflow-notice" showIcon type="info" title="Cần có tình trạng đang sử dụng được hỗ trợ hướng dẫn"
-      action={<Link to="/system/plant-ai/conditions">Quản lý tình trạng cây</Link>} /> : null}
+    {catalogue.isSuccess && !guidanceLabels.length ? <StatusNote tone="waiting" title="Cần có tình trạng đang sử dụng được hỗ trợ hướng dẫn"
+      extra={<Link to="/system/plant-ai/conditions">Quản lý tình trạng cây</Link>} /> : null}
     <section className="resource-panel" aria-label="Danh sách hướng dẫn">
       {history.isError ? <CommonState type="error" description={workflowError(history.error)} retry={() => history.refetch()} /> : <>
         <Space wrap className="workflow-toolbar">
@@ -179,8 +180,7 @@ export function PlantHealthPage() {
     </section>
     <Collapse className="workflow-section" items={[{
       key: 'labels', label: 'Chi tiết nhãn và bộ dữ liệu', children: <>
-        <Alert className="workflow-notice" showIcon type="info" title="Các nhãn hỗ trợ nhận định sơ bộ"
-          description="Kiểm tra thực tế tại vườn để xác nhận tình trạng cây." />
+        <p className="form-hint">Các nhãn hỗ trợ nhận định sơ bộ. Kiểm tra thực tế tại vườn để xác nhận tình trạng cây.</p>
         <p><Link className="workflow-detail-link" to="/system/plant-ai/conditions">Quản lý tình trạng cây →</Link></p>
         <Table<PlantHealthLabel> rowKey="id" loading={catalogue.isPending} dataSource={labels} pagination={false} scroll={{ x: 720 }} columns={[
           { title: 'Nhãn', render: (_, label) => <><strong>{labelName(label.code, label.name)}</strong><div><Typography.Text type="secondary">{label.code}</Typography.Text></div></> },

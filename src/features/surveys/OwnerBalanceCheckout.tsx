@@ -9,6 +9,7 @@ import type { OwnerSurveyInvoice, OwnerSurveyOrder } from './ownerOrderTypes'
 import { money, type PaymentHistory } from './paymentWorkflow'
 import { SurveyMutationError } from './SurveyMutationError'
 import { dateTime } from './workflow'
+import { StatusNote } from '../../components/StatusNote'
 
 type InvoiceSnapshot = Pick<OwnerSurveyInvoice, 'invoiceRevisionNumber' | 'dueAmount' | 'currency'>
 
@@ -63,7 +64,7 @@ export function OwnerBalanceCheckout({ token, tenantId, order, invoice, history,
     try { url = balanceCheckoutUrl(checkout, order.surveyOrderId) }
     catch (error) { linkError = error instanceof Error ? error : new Error('Liên kết thanh toán không hợp lệ.') }
   }
-  if (invoice.dueAmount === 0) return <Alert className="workflow-notice" type="info" showIcon title="Đã đủ tiền. Đang chờ hệ thống phát hành kết quả." />
+  if (invoice.dueAmount === 0) return <StatusNote tone="waiting" title="Đã đủ tiền. Đang chờ hệ thống phát hành kết quả." />
   const changed = confirmed && (confirmed.invoiceRevisionNumber !== invoice.invoiceRevisionNumber ||
     confirmed.dueAmount !== invoice.dueAmount || confirmed.currency !== invoice.currency)
   return <div className="workflow-notice">

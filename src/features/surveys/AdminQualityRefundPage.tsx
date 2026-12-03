@@ -1,6 +1,6 @@
 import { ArrowLeftOutlined } from '@ant-design/icons'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { Alert, App, Button, Checkbox, Form, Input, Modal, Pagination, Table, Tag } from 'antd'
+import { App, Button, Checkbox, Form, Input, Modal, Pagination, Table, Tag } from 'antd'
 import { useRef, useState } from 'react'
 import { Link, useLocation, useParams } from 'react-router-dom'
 import { CommonState } from '../../components/CommonState'
@@ -13,6 +13,7 @@ import { mutationNeedsReload, SurveyMutationError } from './SurveyMutationError'
 import { decideRefund, getAdminRefundQueue, getAdminRefunds, recordRefundTransfer, uploadRefundEvidence, type RefundCaseDetails, type RefundQueueItem } from './qualityRefundApi'
 import { QualityRefundCaseCard, RefundCaseDetailsView, RefundEvidenceButton, refundStatusLabel } from './QualityRefundCaseCard'
 import { dateTime, workflowError } from './workflow'
+import { StatusNote } from '../../components/StatusNote'
 
 const queuePath = '/system/survey-orders/quality-refunds'
 
@@ -140,7 +141,7 @@ function RecordTransferDialog({ token, item, currency, close, refresh }: {
     cancelButtonProps={{ disabled: mutation.isPending }} closable={!mutation.isPending} keyboard={!mutation.isPending} mask={{ closable: false }}
     onOk={() => { if (!blocked && confirmed && file && reference.trim() && !submitting.current) { submitting.current = true; mutation.mutate() } }}
     onCancel={() => { if (conflict) void refresh(); close() }}>
-    <Alert type="info" showIcon title={`Số tiền được duyệt: ${money(item.approvedAmount ?? 0, currency)}`} description="Chuyển tiền trong ứng dụng ngân hàng trước, sau đó ghi nhận giao dịch tại đây." />
+    <StatusNote tone="waiting" title={`Số tiền được duyệt: ${money(item.approvedAmount ?? 0, currency)}`} description="Chuyển tiền trong ứng dụng ngân hàng trước, sau đó ghi nhận giao dịch tại đây." />
     <RefundRecipient item={item} />
     <Form layout="vertical" disabled={blocked}>
       <Form.Item label="Mã giao dịch ngân hàng" required htmlFor="refund-transfer-reference">

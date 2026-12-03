@@ -103,7 +103,7 @@ function ReportRefundDialog({ token, tenantId, order, publishedResult, preview, 
     onOk={() => form.submit()} onCancel={() => { if (conflict) void refresh(); close() }}>
     <p><strong>{order.farmName}</strong> · Đơn {order.orderNumber}</p>
     {plants.isError ? <CommonState type="error" description={workflowError(plants.error)} retry={() => plants.refetch()} /> : null}
-    {!plants.isFetching && plantOptions.length === 0 ? <Alert type="info" title="Nông trại chưa có dữ liệu cây để báo sai." /> : null}
+    {!plants.isFetching && plantOptions.length === 0 ? <p className="form-hint">Nông trại chưa có dữ liệu cây để báo sai.</p> : null}
     <Form form={form} layout="vertical" disabled={blocked} initialValues={{ plants: [] }} onFinish={values => {
       if (blocked || submitting.current) return
       submitting.current = true

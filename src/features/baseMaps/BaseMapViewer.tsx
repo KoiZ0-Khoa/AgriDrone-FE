@@ -8,6 +8,7 @@ import { OwnerMapViewport, ownerMapFitOptions } from '../../components/OwnerMapV
 import { readableCode } from '../../components/RecordReference'
 import type { GeoCoordinate, MapPlant, MapVersionDetail } from './types'
 import { lifecycleLabel, mapBoundary, previewUrl, viewerBounds } from './workflow'
+import { StatusNote } from '../../components/StatusNote'
 
 export type MapInteraction = {
   mode?: 'CreateNew' | 'Relocate'; point?: GeoCoordinate; disabled: boolean
@@ -38,7 +39,7 @@ export function BaseMapViewer({ map, selectPlant, interaction, onImageState, ren
   const selectedPlant = ownerSelection?.selectedId ? map.plants.find(plant => plant.plantId === ownerSelection.selectedId) : undefined
   const imageBounds = viewerBounds({ ...map, plants: [], boundaryGeoJson: null }), image = imageBounds ? previewUrl(map.previewUrl) : null
   const imageFailed = image !== null && failedImage === image
-  if (!bounds) return <Alert showIcon type="info" title="Bản đồ chưa có tọa độ để hiển thị" />
+  if (!bounds) return <StatusNote tone="neutral" title="Bản đồ chưa có tọa độ để hiển thị" />
   return <>
     {imageFailed ? <Alert showIcon type="warning" title="Chưa tải được ảnh trực giao. Các điểm trụ và ranh giới vẫn hiển thị." /> : null}
     {!image ? <p className="form-hint">Chưa có liên kết ảnh trực giao hợp lệ. Đang hiển thị ranh giới và tọa độ trụ.</p> : null}

@@ -5,7 +5,10 @@ import { Link } from 'react-router-dom'
 import { FormSubmit } from '../../components/FormSubmit'
 import { SurveyMutationError } from '../surveys/SurveyMutationError'
 import type { GeoJsonPolygon } from '../farms/types'
+import { InfoCircleOutlined } from '@ant-design/icons'
+import { StatusNote } from '../../components/StatusNote'
 import { DiseaseGuideSection } from '../surveys/DiseaseGuideSection'
+import { DISEASE_JOB_POLL_MS, DiseaseJobStatus } from './DiseaseJobStatus'
 import { surveyOrderIdFromMissionCode } from './missionWorkflow'
 import { detectMissionDiseases, getMissionDiseaseJob, isDiseaseJobActive, publishMissionPlantHealth, publishMissionComboAnalysis, type DiseaseDetectOptions, type DiseaseDetectResult, type HealthHandoffResult, type MissionDiseaseJob } from './plantHealthProcessingApi'
 
@@ -36,7 +39,8 @@ export function PlantHealthProcessingPanel({ token, farmId, missionId, missionCo
       const job = await getMissionDiseaseJob(token, farmId, missionId, isDiseaseJobActive(current) ? current?.jobId : undefined, signal)
       return job && isCurrentInputJob(job) ? job : null
     },
-    refetchInterval: query => query.state.status !== 'error' && isDiseaseJobActive(query.state.data) ? 5000 : false,
+    // Nhận diện bệnh chạy vài phút trở lên: kiểm tra mỗi phút, người dùng có nút "Kiểm tra ngay" khi cần sớm hơn.
+    refetchInterval: query => query.state.status !== 'error' && isDiseaseJobActive(query.state.data) ? DISEASE_JOB_POLL_MS : false,
     retry: false,
     refetchOnWindowFocus: false,
   })
@@ -84,18 +88,19 @@ export function PlantHealthProcessingPanel({ token, farmId, missionId, missionCo
   const busy = disabled || detect.isPending || publish.isPending || isDiseaseJobActive(job) || !jobQuery.isSuccess || jobQuery.isFetching
   return <section className="resource-panel workflow-section">
     <div className="resource-panel-heading"><div><strong>Nhận diện bệnh và gửi kết quả sơ bộ</strong><span>Phân tích ảnh của chuyến bay dịch vụ trước khi chuyển sang bước kiểm duyệt.</span></div></div>
-    <Alert showIcon type="info" title="Kết quả AI là nhận định nghi ngờ ban đầu" description={combo ? 'Ảnh của lần bay và thông số theo cấu hình COMBO được dùng để nhận diện. Manager duyệt kết quả trước khi phát hành.' : 'Cần kiểm duyệt trước khi phát hành kết quả chính thức. Nhận diện bệnh dùng ảnh chuyến bay dịch vụ.'} />
+    <p className="form-hint disease-ai-note"><InfoCircleOutlined aria-hidden="true" /> Kết quả AI là nhận định nghi ngờ ban đầu. {combo ? 'Ảnh của lần bay và thông số theo cấu hình COMBO được dùng để nhận diện; Manager duyệt trước khi phát hành.' : 'Nhận diện dùng ảnh chuyến bay dịch vụ; cần kiểm duyệt trước khi phát hành kết quả chính thức.'}</p>
     {disabled ? <Alert className="workflow-notice" showIcon type="warning" title="Đang chờ dữ liệu phạm vi khảo sát" description="Tải đủ thông tin nông trại trước khi chạy nhận diện. Nếu tải lỗi, hãy tải lại trang." /> : null}
     {jobQuery.isError ? <>
       <SurveyMutationError error={jobQuery.error} />
       <Button loading={jobQuery.isFetching} onClick={() => { void jobQuery.refetch() }}>Kiểm tra lại tiến độ</Button>
     </> : null}
-    {!jobQuery.isError && isDiseaseJobActive(job) ? <Alert className="workflow-notice" showIcon type="info"
-      title={job?.status === 'QUEUED' ? 'Đang chờ nhận diện bệnh' : 'Đang nhận diện bệnh'}
-      description="Kết quả sẽ xuất hiện tại đây khi xử lý xong. Bạn có thể tải lại trang để tiếp tục theo dõi." /> : null}
+    {!jobQuery.isError && job && isDiseaseJobActive(job) ? <DiseaseJobStatus job={job} checkedAt={jobQuery.dataUpdatedAt}
+      checking={jobQuery.isFetching} onCheckNow={() => { if (!jobQuery.isFetching) void jobQuery.refetch() }} /> : null}
     {job?.status === 'FAILED' ? <Alert className="workflow-notice" showIcon type="error" title="Nhận diện bệnh thất bại"
       description={inputError ? <>{inputError} <code>{inputErrorCode}</code></> : job.error ?? 'Hãy thử chạy nhận diện lại.'} /> : null}
-    {handoff ? <Alert className="workflow-notice" showIcon type="success" title="Đã gửi kết quả sơ bộ, chờ kiểm duyệt" description={onComboHandoff ? <><p>Kết quả đang được nhập. Mã tra cứu <code>{handoff.handoffId ?? handoff.messageId}</code></p><Button onClick={() => { void onComboHandoff() }}>Kiểm tra kết quả phân tích</Button></> : orderId ? <Link className="workflow-detail-link" to={`/manager/orders/${encodeURIComponent(orderId)}`}>Mở đơn khảo sát →</Link> : 'Kết quả được xử lý không đồng bộ; kiểm tra lại đơn khảo sát sau ít phút.'} /> : <>
+    {handoff ? <StatusNote tone="success" title="Đã gửi kết quả sơ bộ, chờ kiểm duyệt"
+      extra={onComboHandoff ? <Button onClick={() => { void onComboHandoff() }}>Kiểm tra kết quả phân tích</Button> : undefined}
+      description={onComboHandoff ? <>Kết quả đang được nhập. Mã tra cứu <code>{handoff.handoffId ?? handoff.messageId}</code></> : orderId ? <Link className="workflow-detail-link" to={`/manager/orders/${encodeURIComponent(orderId)}`}>Mở đơn khảo sát →</Link> : 'Kết quả được xử lý không đồng bộ; kiểm tra lại đơn khảo sát sau ít phút.'} /> : <>
       <Form form={form} layout="vertical" initialValues={{ confidenceThreshold: 0.25, matchingToleranceMeters: 2.5, zoneRadiusMeters: 5, minDiseasedTrees: 3 }} disabled={busy} onFinish={values => { if (busy || detecting.current) return; detecting.current = true; detect.mutate(values) }}>
         <FormSubmit disabled={busy} />
         {!combo ? <div className="mapping-form-grid">

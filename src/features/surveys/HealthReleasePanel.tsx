@@ -8,6 +8,7 @@ import type { HealthApproval, HealthPublishResult, HealthReviewSummary } from '.
 import { conclusionLabels, expectedConclusion, healthReviewError, isStaleReleaseError, nextStepAfterPublish, releaseStage } from './healthReviewWorkflow'
 import { orderStatusLabels } from './orderWorkflow'
 import { dateTime, operationFor } from './workflow'
+import { StatusNote } from '../../components/StatusNote'
 
 // Giai đoạn 3 — phê duyệt rồi phát hành kết quả Plant Health của đơn (contract: docs/plant-health-review-phase3-2026-11-17.md).
 type Props = {
@@ -33,7 +34,7 @@ export function HealthReleasePanel({ token, orderId, orderStatus, summary, appro
   async function closeDialog(reload: boolean) { setDialog(null); if (reload) await refresh() }
 
   let body: ReactNode
-  if (stage === 'blocked') body = <Alert className="workflow-notice" type="info" showIcon title="Chưa thể phê duyệt"
+  if (stage === 'blocked') body = <StatusNote tone="waiting" title="Chưa thể phê duyệt"
     description={orderStatus !== 'PENDING_REVIEW' ? `Đơn đang ở trạng thái ${orderStatusLabels[orderStatus] ?? orderStatus}, không còn chờ duyệt kết quả.` : 'Xử lý hết các mục còn chặn ở phần Tiến độ kiểm duyệt rồi mới phê duyệt được.'} />
   else if (stage === 'ready') body = <>
     <p className="form-hint">Phê duyệt chốt toàn bộ quyết định review hiện tại. Sau khi phê duyệt sẽ <strong>không sửa review được nữa</strong>; kết quả chưa hiện cho chủ nông trại cho tới khi phát hành.</p>
@@ -71,7 +72,7 @@ export function HealthReleasePanel({ token, orderId, orderStatus, summary, appro
           <div><dt>Phát hành lúc</dt><dd>{dateTime(pub.publishedAt)}</dd></div>
         </dl> : publication.isFetching ? <CommonState type="loading" title="Đang tải bản phát hành" />
           : publication.isError ? <ErrorAlert error={publication.error} /> : null}
-        {next ? <Alert className="workflow-notice" type="success" showIcon title="Đã phát hành kết quả" description={next} /> : null}
+        {next ? <StatusNote tone="success" title="Đã phát hành kết quả" description={next} /> : null}
       </>
     }
   }
