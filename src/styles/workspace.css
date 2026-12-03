@@ -64,6 +64,15 @@
 .app-shell .account-copy small { font-size: 12px; }
 .app-shell .sidebar-brand, .app-shell .workspace-context, .app-shell .sidebar-footer { flex-shrink: 0; }
 .app-shell .sidebar-navigation { overflow-y: auto; min-height: 0; padding-bottom: 16px; }
+/* Sidebar chia nhóm chức năng */
+.app-shell .sidebar-navigation-grouped { gap: 18px; align-content: start; }
+.app-shell .sidebar-group { display: grid; gap: 2px; }
+.app-shell .sidebar-group .sidebar-group-label { margin: 0 12px 4px; color: #7c8087; font-size: 11px; font-weight: 600; letter-spacing: .6px; text-transform: uppercase; }
+/* Tab gom các trang cùng chức năng */
+.app-shell .section-tabs { display: flex; gap: 4px; margin-bottom: 20px; overflow-x: auto; border-bottom: 1px solid var(--cloud); }
+.app-shell .section-tabs a { flex-shrink: 0; padding: 10px 14px; margin-bottom: -1px; border-bottom: 2px solid transparent; color: #4e5156; font-size: 14px; font-weight: 500; white-space: nowrap; }
+.app-shell .section-tabs a:hover { color: var(--ink); }
+.app-shell .section-tabs a.active { color: var(--mint); border-bottom-color: var(--mint); }
 .app-shell .app-topbar-heading { display: flex; align-items: center; gap: 16px; min-width: 0; }
 .app-shell .app-topbar-heading strong { font-size: 16px; }
 .app-shell .sidebar-toggle { display: grid; place-items: center; flex-shrink: 0; width: 44px; height: 44px; padding: 0; border: 1px solid var(--cloud); border-radius: 7px; color: var(--ink); background: #fff; font-size: 20px; cursor: pointer; }
@@ -77,6 +86,8 @@
   .app-shell.sidebar-collapsed .brand-symbol { width: 48px; height: 36px; }
   .app-shell.sidebar-collapsed :is(.brand-copy, .workspace-context, .sidebar-group-label, .account-copy, .sidebar-manager-name) { display: none; }
   .app-shell.sidebar-collapsed .sidebar-navigation { padding: 16px 12px; }
+  .app-shell.sidebar-collapsed .sidebar-navigation-grouped { gap: 8px; }
+  .app-shell.sidebar-collapsed .sidebar-group + .sidebar-group { padding-top: 8px; border-top: 1px solid var(--cloud); }
   .app-shell.sidebar-collapsed .sidebar-navigation a { justify-content: center; padding: 10px; min-height: 48px; }
   .app-shell.sidebar-collapsed .sidebar-navigation a > span:not(.anticon) { display: none; }
   .app-shell.sidebar-collapsed .sidebar-navigation a svg { font-size: 20px; }

@@ -1,0 +1,54 @@
+import {
+  BankOutlined,
+  CheckSquareOutlined,
+  DashboardOutlined,
+  ExperimentOutlined,
+  FileTextOutlined,
+  FundOutlined,
+  InboxOutlined,
+  RocketOutlined,
+  SolutionOutlined,
+  TagsOutlined,
+  TeamOutlined,
+} from '@ant-design/icons'
+import type { ExtraTitle, NavGroup, NavTab } from './navigation'
+
+export const surveyOrderTabs: NavTab[] = [
+  { to: '/system/survey-orders', label: 'Danh sách đơn', title: 'Đơn khảo sát' },
+  { to: '/system/survey-orders/quality-refunds', label: 'Báo sai & hoàn tiền', title: 'Hoàn tiền khảo sát' },
+]
+
+export const plantAiBase = '/system/plant-ai'
+export const plantAiTabs: NavTab[] = [
+  { to: `${plantAiBase}/conditions`, label: 'Tình trạng cây', title: 'Danh mục tình trạng cây' },
+  { to: `${plantAiBase}/labels`, label: 'Nhãn & hướng dẫn', title: 'Nhãn và hướng dẫn Plant Health' },
+  { to: `${plantAiBase}/ai-config`, label: 'Cấu hình AI', title: 'Cấu hình AI' },
+]
+
+export const systemAdminNavigation: NavGroup[] = [
+  { items: [
+    { to: '/system', end: true, label: 'Tổng quan hệ thống', icon: <DashboardOutlined aria-hidden="true" /> },
+  ] },
+  { label: 'Kinh doanh', items: [
+    { to: '/system/survey-requests', label: 'Yêu cầu khảo sát', icon: <InboxOutlined aria-hidden="true" /> },
+    { to: '/system/survey-orders', label: 'Đơn khảo sát', icon: <FileTextOutlined aria-hidden="true" />, tabs: surveyOrderTabs },
+    { to: '/system/revenue', label: 'Doanh thu', title: 'Báo cáo doanh thu', icon: <FundOutlined aria-hidden="true" /> },
+    { to: '/system/survey-services', label: 'Dịch vụ & đơn giá', icon: <TagsOutlined aria-hidden="true" /> },
+  ] },
+  { label: 'Vận hành', items: [
+    { to: '/system/managers', label: 'System Manager', icon: <SolutionOutlined aria-hidden="true" /> },
+    { to: '/system/drones', label: 'Drone', title: 'Drone hệ thống', icon: <RocketOutlined aria-hidden="true" /> },
+    { to: '/system/preflight-checklist', label: 'Checklist Preflight', icon: <CheckSquareOutlined aria-hidden="true" /> },
+  ] },
+  { label: 'AI cây trồng', items: [
+    { to: plantAiBase, label: 'Chẩn đoán cây trồng', icon: <ExperimentOutlined aria-hidden="true" />, tabs: plantAiTabs },
+  ] },
+  { label: 'Tổ chức', items: [
+    { to: '/system/tenants', label: 'Đơn vị', title: 'Quản lý đơn vị', icon: <BankOutlined aria-hidden="true" /> },
+    { to: '/system/users', label: 'Người dùng', title: 'Quản lý người dùng', icon: <TeamOutlined aria-hidden="true" /> },
+  ] },
+]
+
+export const systemAdminExtraTitles: ExtraTitle[] = [
+  { to: '/system/account', title: 'Tài khoản quản trị' },
+]
