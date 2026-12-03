@@ -21,7 +21,7 @@ export function ActionModal({ action, close }: { action: Action; close: () => vo
   const forbidden = mutation.error instanceof ApiError && [403, 404].includes(mutation.error.status)
   const blocked = mutation.isPending || Boolean(conflict || forbidden)
   function submit() { if (blocked || submitting.current) return; submitting.current = true; mutation.mutate() }
-  return <Modal open title={action.title} okText="Xác nhận" cancelText={conflict ? 'Đóng và tải lại' : 'Hủy'} confirmLoading={mutation.isPending}
+  return <Modal open title={action.title} okText={action.submitLabel ?? 'Xác nhận'} cancelText={conflict ? 'Đóng và tải lại' : 'Hủy'} confirmLoading={mutation.isPending}
     okButtonProps={{ danger: action.danger, disabled: blocked, autoFocus: action.fields.length === 0 }} cancelButtonProps={{ disabled: mutation.isPending }} closable={!mutation.isPending} maskClosable={!mutation.isPending} keyboard={!mutation.isPending}
     onOk={submit} onCancel={() => { if (!mutation.isPending) { if (conflict) void client.refetchQueries({ type: 'active' }); close() } }}>
     {action.description ? <p>{action.description}</p> : null}

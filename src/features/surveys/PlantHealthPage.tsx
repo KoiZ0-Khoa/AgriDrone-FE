@@ -7,7 +7,7 @@ import { CommonState } from '../../components/CommonState'
 import { ActionModal } from '../../management/ActionModal'
 import { text, type Action } from '../../management/actions'
 import { useAuth } from '../auth/AuthContext'
-import { changeGuidanceState, createGuidance, getGuidanceHistory, getPlantHealth, type PlantHealthLabel, type SourcedGuidance } from './plantHealthApi'
+import { changeGuidanceState, createAndActivateGuidance, getGuidanceHistory, getPlantHealth, type PlantHealthLabel, type SourcedGuidance } from './plantHealthApi'
 import { comboFindingLabel } from './resultReviewWorkflow'
 import { dateTime, workflowError } from './workflow'
 
@@ -26,6 +26,7 @@ export function PlantHealthPage() {
   const client = useQueryClient()
   const [action, setAction] = useState<Action | null>(null)
   const [selectedId, setSelectedId] = useState('')
+  const [activationFailure, setActivationFailure] = useState<{ id: string; message: string }>()
   const catalogue = useQuery({ queryKey: ['plant-health-master-data'], queryFn: ({ signal }) => getPlantHealth(token, signal) })
   const history = useQuery({ queryKey: guidanceHistoryKey, queryFn: ({ signal }) => getGuidanceHistory(token, signal) })
   const selected = history.data?.find(item => item.id === selectedId)
@@ -34,7 +35,7 @@ export function PlantHealthPage() {
   const guidanceLabel = (item: SourcedGuidance) =>
     labelName(item.suspectedClassCode, labels.find(label => label.code === item.suspectedClassCode)?.name)
   function createAction(): Action {
-    return { title: 'Thêm hướng dẫn', description: 'Danh sách chỉ hiện nhãn nghi ngờ bệnh. Sau khi lưu bản nháp, kiểm tra nội dung rồi kích hoạt.', fields: [
+    return { title: 'Thêm hướng dẫn', description: 'Hướng dẫn được kích hoạt khi lưu và áp dụng theo thời gian hiệu lực đã chọn.', submitLabel: 'Lưu và kích hoạt', fields: [
       { key: 'conditionId', label: 'Bệnh cần hướng dẫn', kind: 'select',
         options: suspected.map(label => ({ value: label.id, label: labelName(label.code, label.name) })) },
       { key: 'guidanceText', label: 'Cách phòng tránh và xử lý', kind: 'multiline', max: 4000 },
@@ -52,10 +53,17 @@ export function PlantHealthPage() {
       const effectiveFrom = values.from ? new Date(values.from).toISOString() : null
       const effectiveTo = values.to ? new Date(values.to).toISOString() : null
       if (effectiveTo && Date.parse(effectiveTo) <= (effectiveFrom ? Date.parse(effectiveFrom) : Date.now())) throw new Error('Thời điểm hết hiệu lực phải sau thời điểm bắt đầu.')
-      const draft = await createGuidance(token, { code, plantConditionId: label.id, sourceTitle: text(values, 'sourceTitle'), sourceReference: text(values, 'sourceReference'), guidanceText: text(values, 'guidanceText'), effectiveFrom, effectiveTo })
-      client.setQueryData<SourcedGuidance[]>(guidanceHistoryKey, current => [draft, ...(current ?? []).filter(item => item.id !== draft.id)])
-      setSelectedId(draft.id)
-    }, success: 'Đã tạo bản nháp hướng dẫn' }
+      const result = await createAndActivateGuidance(token, { code, plantConditionId: label.id, sourceTitle: text(values, 'sourceTitle'), sourceReference: text(values, 'sourceReference'), guidanceText: text(values, 'guidanceText'), effectiveFrom, effectiveTo })
+      const { guidance } = result
+      client.setQueryData<SourcedGuidance[]>(guidanceHistoryKey, current => [guidance, ...(current ?? []).filter(item => item.id !== guidance.id)])
+      setSelectedId(guidance.id)
+      if ('activationError' in result) {
+        setActivationFailure({ id: guidance.id, message: workflowError(result.activationError) })
+        setAction(null)
+        void client.invalidateQueries({ queryKey: guidanceHistoryKey })
+        throw result.activationError
+      }
+    }, success: 'Đã lưu và kích hoạt hướng dẫn' }
   }
   return <>
     <section className="resource-page-heading">
@@ -94,6 +102,8 @@ export function PlantHealthPage() {
     <Drawer open={Boolean(selectedId)} title={selected ? guidanceLabel(selected) : 'Hướng dẫn xử lý'} size={600} onClose={() => setSelectedId('')}>
       {selected ? <>
         <Space wrap><Tag color={statusColors[selected.status]}>{statusLabels[selected.status]}</Tag><span>{selected.code} · Bản {selected.versionNumber}</span></Space>
+        {selected.status === 'DRAFT' && activationFailure?.id === selected.id ? <Alert className="workflow-notice" showIcon type="warning"
+          title="Đã lưu bản nháp, chưa kích hoạt được hướng dẫn" description={activationFailure.message} /> : null}
         <h2>Cách phòng tránh và xử lý</h2>
         <p className="workflow-prewrap">{selected.guidanceText}</p>
         <dl className="detail-list">

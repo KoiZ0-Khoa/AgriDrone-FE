@@ -10,3 +10,14 @@ export const getPlantHealth = (token: string, signal?: AbortSignal) => apiReques
 export const getGuidanceHistory = (token: string, signal?: AbortSignal) => apiRequest<SourcedGuidance[]>(base, { token, signal })
 export const createGuidance = (token: string, body: GuidanceBody) => apiRequest<SourcedGuidance>(base, { method: 'POST', token, body })
 export const changeGuidanceState = (token: string, guidanceId: string, state: 'activate' | 'retire', expectedVersion: number) => apiRequest<SourcedGuidance>(`${base}/${encodeURIComponent(guidanceId)}/${state}`, { method: 'POST', token, body: { expectedVersion } })
+
+export async function createAndActivateGuidance(token: string, body: GuidanceBody) {
+  const draft = await createGuidance(token, body)
+  try {
+    if (!Number.isSafeInteger(draft.version) || draft.version < 1) throw new Error('Máy chủ chưa trả phiên bản hướng dẫn để kích hoạt.')
+    const guidance = await changeGuidanceState(token, draft.id, 'activate', draft.version)
+    return { guidance }
+  } catch (activationError) {
+    return { guidance: draft, activationError }
+  }
+}

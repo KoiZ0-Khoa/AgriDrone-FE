@@ -170,6 +170,26 @@ test('guidance draft creation and lifecycle retain references and server concurr
   }
 })
 
+test('saving guidance activates the created draft and retains it if activation fails', async () => {
+  const body = { code: 'SOFT_ROT', plantConditionId: 'condition', sourceTitle: 'Reference', sourceReference: 'reference-id', guidanceText: 'Example', effectiveFrom: null, effectiveTo: null }
+  const draft = { id: 'guidance', status: 'DRAFT', version: 31 }
+  const active = { ...draft, status: 'ACTIVE', version: 32 }
+  const base = 'http://test.local/api/system-admin/plant-health/guidance'
+  for (const activationSucceeds of [true, false]) {
+    const requests = []
+    globalThis.fetch = async (url, options) => {
+      requests.push([url, options.method, JSON.parse(options.body)])
+      if (url === base) return Response.json(draft)
+      if (activationSucceeds) return Response.json(active)
+      return Response.json({ errorCode: 'SourcedGuidance.EffectiveWindowOverlap' }, { status: 409 })
+    }
+    const result = await health.createAndActivateGuidance('admin', body)
+    assert.deepEqual(requests, [[base, 'POST', body], [`${base}/guidance/activate`, 'POST', { expectedVersion: 31 }]])
+    assert.deepEqual(result.guidance, activationSucceeds ? active : draft)
+    assert.equal(result.activationError?.code, activationSucceeds ? undefined : 'SourcedGuidance.EffectiveWindowOverlap')
+  }
+})
+
 test('health review stays reachable read-only after internal publication, but not for unreviewed or other-service orders', () => {
   const reviewed = { serviceReviewedAt: '2026-11-16T03:00:00Z' }
   for (const orderStatus of ['PENDING_REVIEW', 'COMPLETED']) assert.equal(workflow.canOpenHealthReview('PLANT_HEALTH', { orderStatus, serviceReviewedAt: null }), true)
