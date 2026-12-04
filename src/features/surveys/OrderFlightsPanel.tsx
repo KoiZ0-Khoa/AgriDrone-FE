@@ -2,7 +2,15 @@ import { Table, Tag } from 'antd'
 import { attemptStatusView, flightTypeLabel } from './flightLabels'
 import type { OwnerSurveyFlight } from './ownerOrderTypes'
 import { SurveyMutationError } from './SurveyMutationError'
-import { dateTime } from './workflow'
+import { splitDateTime } from './workflow'
+
+// Ngày bắt đầu bay kèm khung giờ bắt đầu – kết thúc; nếu kết thúc khác ngày thì ghi rõ cả ngày đó.
+function flightTimeCell(startedAt: string, endedAt: string | null) {
+  const start = splitDateTime(startedAt)
+  if (!endedAt) return <>{start.date}<div className="form-hint">{start.time}</div></>
+  const end = splitDateTime(endedAt)
+  return <>{start.date}<div className="form-hint">{start.time} – {end.date === start.date ? end.time : `${end.time} ${end.date}`}</div></>
+}
 
 // Các lần bay của đơn (Chủ vườn: GET .../flights; Admin: flights[] trong chi tiết đơn). Lượt bay lại luôn miễn phí trong V3.
 export function OrderFlightsPanel({ flights, loading = false, error = null, flightCount, completedFlightCount }: {
@@ -17,7 +25,7 @@ export function OrderFlightsPanel({ flights, loading = false, error = null, flig
         { title: 'Loại bay', render: (_, flight) => <>{flightTypeLabel(flight)}{flight.isFreeReflight ? <Tag color="green" className="flight-free-tag">Miễn phí</Tag> : null}</> },
         { title: 'Trạng thái', width: 200, render: (_, flight) => { const view = attemptStatusView(flight.status); return <Tag color={view.color}>{view.label}</Tag> } },
         { title: 'Thời gian', width: 230, render: (_, flight) => flight.startedAt
-          ? <>{dateTime(flight.startedAt)}{flight.endedAt ? <div className="form-hint">đến {dateTime(flight.endedAt)}</div> : null}</>
+          ? flightTimeCell(flight.startedAt, flight.endedAt)
           : <span className="form-hint">Chưa bắt đầu</span> },
       ]} />}
   </section>

@@ -7,13 +7,25 @@ export const requestKindLabels: Record<string, string> = { NEW_CUSTOMER: 'Khách
 export const managerLabels: Record<string, string> = { ACTIVE: 'Hoạt động', SUSPENDED: 'Đình chỉ', AVAILABLE: 'Sẵn sàng', UNAVAILABLE: 'Chưa sẵn sàng' }
 export const serviceLabels: Record<string, string> = { ACTIVE: 'Đang cung cấp', EXPERIMENTAL: 'Thử nghiệm', RETIRED: 'Ngừng cung cấp' }
 export const dateTime = (value: string | null) => value ? new Date(value).toLocaleString('vi-VN') : 'Chưa có'
+// Ngày và giờ tách riêng (không giây), dùng để hiển thị gọn hơn dateTime() trong thẻ/bảng.
+export function splitDateTime(value: string) {
+  const d = new Date(value)
+  return { date: `${d.getDate()}/${d.getMonth() + 1}/${d.getFullYear()}`, time: `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}` }
+}
+// Khoảng ngày/giờ gọn hơn dateTime(a) – dateTime(b): bỏ giây, không lặp ngày khi start/end cùng ngày.
+export function dateTimeRangeLabel(startAt: string | null, endAt: string | null): string {
+  if (!startAt || !endAt) return `${dateTime(startAt)} – ${dateTime(endAt)}`
+  const from = splitDateTime(startAt), to = splitDateTime(endAt)
+  return from.date === to.date ? `${from.date}, ${from.time} – ${to.time}` : `${from.date} ${from.time} – ${to.date} ${to.time}`
+}
 // A Propose Appointment window is always a whole Asia/Ho_Chi_Minh day (00:00 -> 00:00 the next day), matching MissionScheduleWindow.ForDate.
 // Show it as that one day instead of a range that visually crosses into the next calendar date.
 export function appointmentWindowLabel(startAt: string, endAt: string): string {
   const start = Date.parse(startAt), end = Date.parse(endAt)
   const isFullDay = Number.isFinite(start) && Number.isFinite(end) && end - start === 24 * 3600_000 && (start + 7 * 3600_000) % (24 * 3600_000) === 0
-  if (!isFullDay) return `${dateTime(startAt)} – ${dateTime(endAt)}`
-  return `Ngày ${new Date(start).toLocaleDateString('vi-VN', { timeZone: 'Asia/Ho_Chi_Minh' })} (cả ngày, giờ Việt Nam)`
+  if (isFullDay) return `Ngày ${new Date(start).toLocaleDateString('vi-VN', { timeZone: 'Asia/Ho_Chi_Minh' })} (cả ngày, giờ Việt Nam)`
+  if (!Number.isFinite(start) || !Number.isFinite(end)) return `${dateTime(startAt)} – ${dateTime(endAt)}`
+  return dateTimeRangeLabel(startAt, endAt)
 }
 const vnDateOnlyLabel = (value: string) => { const [year, month, day] = value.split('-'); return `${Number(day)}/${Number(month)}/${year}` }
 // Prefer BE's own ScheduledDate/ScheduledStartDate/ScheduledEndDate (SurveyAppointmentWindow.ToLocalDates) over deriving the day
