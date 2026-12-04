@@ -26,10 +26,10 @@ export function AppointmentModal({ token, order, scope, close, done }: { token: 
   const locked = cannotRetry(mutation.error)
   const rescheduling = snapshot.order.currentAppointmentStatus === 'RESCHEDULE_REQUESTED'
   return <Modal open title={rescheduling ? 'Đề xuất lịch bay mới' : 'Đề xuất lịch bay'} okText="Gửi đề xuất lịch" cancelText={locked ? 'Đóng và tải lại' : 'Hủy'} confirmLoading={mutation.isPending} okButtonProps={{ disabled: locked }} onOk={() => form.submit()} onCancel={() => { if (!mutation.isPending) close() }} closable={!mutation.isPending} mask={{ closable: !mutation.isPending }}>
-    <p><strong>{snapshot.order.farmName}</strong> · {snapshot.order.surveyServiceName}</p><p>Lịch chỉ chính thức khi Owner xác nhận. Sau khi xác nhận, Owner trả cọc (nếu chưa đủ) rồi đơn chuyển sang bước sẵn sàng bay.</p><p>Chọn ngày theo giờ Việt Nam. Nếu chọn hôm nay, thời gian bắt đầu do hệ thống điều chỉnh theo thời gian còn lại trong ngày.</p>
+    <p><strong>{snapshot.order.farmName}</strong> · {snapshot.order.surveyServiceName}</p><p>Lịch chỉ chính thức khi Owner xác nhận. Sau khi xác nhận, Owner trả cọc (nếu chưa đủ) rồi đơn chuyển sang bước sẵn sàng bay.</p>
     <Form form={form} layout="vertical" disabled={mutation.isPending || locked} onFinish={values => { if (!mutation.isPending && !locked) mutation.mutate(values) }}>
       <FormSubmit disabled={mutation.isPending || locked} />
-      <Form.Item name="date" label="Ngày bay (giờ Việt Nam)" rules={[{ required: true }]}><Input type="date" min={operationsDate()} /></Form.Item>
+      <Form.Item name="date" label="Ngày bay" rules={[{ required: true }]}><Input type="date" min={operationsDate()} /></Form.Item>
     </Form>
     <MutationError error={mutation.error} />
   </Modal>

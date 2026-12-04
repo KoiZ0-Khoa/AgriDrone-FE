@@ -110,7 +110,7 @@ test('appointmentScheduleLabel prefers BE-resolved ScheduledDate/ScheduledStartD
   assert.equal(surveyWorkflow.appointmentScheduleLabel('2026-11-03', null, null, 'irrelevant', 'irrelevant'), 'Ngày 3/11/2026 (giờ Việt Nam)')
   assert.equal(surveyWorkflow.appointmentScheduleLabel(null, '2026-11-10', '2026-11-12', 'irrelevant', 'irrelevant'), '10/11/2026 – 12/11/2026 (giờ Việt Nam)')
   const partialStart = '2026-11-03T01:00:00.000Z', partialEnd = '2026-11-03T03:00:00.000Z'
-  assert.equal(surveyWorkflow.appointmentScheduleLabel(null, null, null, partialStart, partialEnd), `${surveyWorkflow.dateTime(partialStart)} – ${surveyWorkflow.dateTime(partialEnd)}`)
+  assert.equal(surveyWorkflow.appointmentScheduleLabel(null, null, null, partialStart, partialEnd), surveyWorkflow.dateTimeRangeLabel(partialStart, partialEnd))
 })
 
 test('V3 proposal API posts to the capture-appointments route and propagates a conflict without retrying', async () => {

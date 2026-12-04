@@ -8,6 +8,7 @@ import { canCreateQualityReflight, reflightParentAttempt, v3OrderStageNotices, v
 export const orderStatusLabels: Record<string, string> = v3OrderStatusLabels
 export const orderStageNotices: Record<string, { type: 'info' | 'warning'; title: string; description: string } | undefined> = v3OrderStageNotices
 export const appointmentStatusLabels: Record<string, string> = { PROPOSED: 'Chờ Owner xác nhận', CONFIRMED: 'Đã xác nhận', RESCHEDULE_REQUESTED: 'Owner yêu cầu đổi lịch', SUPERSEDED: 'Đã có lịch thay thế', CANCELLED: 'Đã hủy' }
+export const appointmentStatusColors: Record<string, string> = { PROPOSED: 'gold', CONFIRMED: 'green', RESCHEDULE_REQUESTED: 'orange', SUPERSEDED: 'default', CANCELLED: 'default' }
 export function matchingOrderSnapshot(order: AssignedOrder, scope: OrderScope) {
   return order.surveyOrderId === scope.surveyOrderId && order.farmId === scope.farmId && order.tenantId === scope.tenantId && order.orderVersion === scope.orderVersion && order.status === scope.orderStatus && order.requiresBaselineMapping === scope.requiresBaselineMapping && Number.isSafeInteger(scope.orderVersion) && scope.orderVersion > 0
 }

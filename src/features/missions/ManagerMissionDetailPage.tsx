@@ -20,7 +20,7 @@ import { canRejectCaptureQuality, captureAttemptStatusLabels, v3OperationFor, v3
 import { operationFor } from '../surveys/workflow'
 import * as api from './missionApi'
 import type { DetectMissionTreesOptions, GeoJsonPolygon, ImportTelemetryResult, MediaUploadItemResult, MissionDetail, MissionMedia, MissionPlantGpsBoundaryPoint, MissionTilingJob, MissionTreeDetection, MissionYoloJob, NormalizedTelemetryLog, PlantGpsPublishResult, PlantGpsTree, ReplacePlantGpsResult, TelemetrySegment } from './missionTypes'
-import { captureBoundaryVertices, completedMissionTiling, completedMissionYolo, dateTime, fileSizeLabel, isBaselineMappingMissionCode, isMissionTilingActive, isMissionYoloActive, isNotFound, isOrthophotoTerminal, mappingGridSuggestions, mediaRoleLabels, mediaTypeLabels, mediaUploadStatusLabels, missionError, missionPurposeLabel, missionStatusLabel, orthophotoStatusLabel, publishPlantGpsError, surveyOrderIdFromMissionCode, toScreamingSnakeCase, uploadBlockerLabel, validateMappingProcessing, tilingMatchesBoundary } from './missionWorkflow'
+import { captureBoundaryVertices, completedMissionTiling, completedMissionYolo, dateTime, dateTimeRangeLabel, fileSizeLabel, isBaselineMappingMissionCode, isMissionTilingActive, isMissionYoloActive, isNotFound, isOrthophotoTerminal, mappingGridSuggestions, mediaRoleLabels, mediaTypeLabels, mediaUploadStatusLabels, missionError, missionPurposeLabel, missionStatusLabel, orthophotoStatusLabel, publishPlantGpsError, surveyOrderIdFromMissionCode, toScreamingSnakeCase, uploadBlockerLabel, validateMappingProcessing, tilingMatchesBoundary } from './missionWorkflow'
 import { BoundaryTilingPanel } from './BoundaryTilingPanel'
 import { CaptureInputReview } from './CaptureInputReview'
 import { PlantGpsPasteModal } from './PlantGpsPasteModal'
@@ -765,7 +765,7 @@ export function ManagerMissionDetailPage() {
     <section className="resource-panel">
       <dl className="detail-list">
         <div><dt>Drone</dt><dd>{droneQuery.data ? `${droneQuery.data.name} · ${droneQuery.data.code}` : mission.droneId}</dd></div>
-        <div><dt>Lịch bay</dt><dd>{mission.scheduledAt ? `${dateTime(mission.scheduledAt)} – ${dateTime(mission.scheduledEndAt)}` : 'Chưa lên lịch'}</dd></div>
+        <div><dt>Lịch bay</dt><dd>{mission.scheduledAt && mission.scheduledEndAt ? dateTimeRangeLabel(mission.scheduledAt, mission.scheduledEndAt) : 'Chưa lên lịch'}</dd></div>
         <div><dt>Phiên bản</dt><dd>v{version}</dd></div>
       </dl>
     </section>
@@ -919,7 +919,7 @@ export function ManagerMissionDetailPage() {
           columns={[
             { title: 'Segment', dataIndex: 'segmentIndex' },
             { title: 'Số điểm', render: (_, segment) => `${segment.pointCount} (gốc ${segment.sourcePointCount}, loại ${segment.rejectedPointCount})` },
-            { title: 'Thời gian', render: (_, segment) => segment.firstRecordedAt ? `${dateTime(segment.firstRecordedAt)} – ${dateTime(segment.lastRecordedAt)}` : '—' },
+            { title: 'Thời gian', render: (_, segment) => segment.firstRecordedAt && segment.lastRecordedAt ? dateTimeRangeLabel(segment.firstRecordedAt, segment.lastRecordedAt) : '—' },
             { title: 'Hợp lệ để import', render: (_, segment) => <Tag color={segment.fitsPointCountLimit ? 'success' : 'default'}>{segment.fitsPointCountLimit ? 'Đạt' : 'Không đạt (2–50.000 điểm)'}</Tag> },
           ]} />
         {importResult ? <StatusNote tone="success" title={importResult.reusedOperation ? 'Telemetry đã được ghi nhận từ trước' : 'Đã import telemetry'} description={`${importResult.pointCount} điểm · phiên bản nhiệm vụ mới: v${importResult.missionVersion}.`} /> : null}

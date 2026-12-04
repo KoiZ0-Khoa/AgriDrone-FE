@@ -7,7 +7,7 @@ import type { AssignedOrder } from '../surveys/orderTypes'
 import { operationFor } from '../surveys/workflow'
 import * as api from './missionApi'
 import type { PrepareMissionSetResult } from './missionTypes'
-import { dateTime, missionError, missionPurposeFor, missionPurposeLabel, missionStatusLabel } from './missionWorkflow'
+import { dateTimeRangeLabel, missionError, missionPurposeFor, missionPurposeLabel, missionStatusLabel } from './missionWorkflow'
 import { StatusNote } from '../../components/StatusNote'
 
 const flightTime = new Intl.DateTimeFormat('vi-VN', { dateStyle: 'short', timeStyle: 'short', timeZone: 'Asia/Ho_Chi_Minh' })
@@ -59,7 +59,7 @@ export function PrepareMissionModal({ token, order, orderStatus, close }: { toke
       <Table size="small" rowKey="missionId" dataSource={result.missions} pagination={false} columns={[
         { title: 'Mục đích', render: (_, mission) => missionPurposeLabel(mission.purpose) },
         { title: 'Trạng thái', render: (_, mission) => <Tag>{missionStatusLabel(mission.status)}</Tag> },
-        { title: 'Lịch bay', render: (_, mission) => mission.scheduledAt ? `${dateTime(mission.scheduledAt)} – ${dateTime(mission.scheduledEndAt)}` : 'Chưa lên lịch' },
+        { title: 'Lịch bay', render: (_, mission) => mission.scheduledAt && mission.scheduledEndAt ? dateTimeRangeLabel(mission.scheduledAt, mission.scheduledEndAt) : 'Chưa lên lịch' },
         { title: 'Thao tác', render: (_, mission) => <Link className="workflow-detail-link" to={`/manager/farms/${encodeURIComponent(order.farmId)}/missions/${encodeURIComponent(mission.missionId)}`}>Xem chi tiết →</Link> },
       ]} />
     </> : <Form layout="vertical">

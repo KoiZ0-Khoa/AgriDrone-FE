@@ -177,6 +177,12 @@ export function scheduleWindowForDate(date: string) {
 }
 
 export const dateTime = (value: string | null) => value ? new Date(value).toLocaleString('vi-VN') : 'Chưa có'
+// Khoảng ngày/giờ gọn hơn dateTime(a) – dateTime(b): bỏ giây, không lặp ngày khi start/end cùng ngày.
+export function dateTimeRangeLabel(startAt: string, endAt: string): string {
+  const split = (value: string) => { const d = new Date(value); return { date: `${d.getDate()}/${d.getMonth() + 1}/${d.getFullYear()}`, time: `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}` } }
+  const from = split(startAt), to = split(endAt)
+  return from.date === to.date ? `${from.date}, ${from.time} – ${to.time}` : `${from.date} ${from.time} – ${to.date} ${to.time}`
+}
 
 export function missionError(error: unknown) {
   if (error instanceof ApiError) {
