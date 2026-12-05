@@ -100,6 +100,24 @@ test('surveyOrderIdFromMissionCode returns null for a missionCode that does not 
   assert.equal(workflow.surveyOrderIdFromMissionCode('ORD-tooshort-BASE'), null)
 })
 
+test('surveyOrderIdFromMissionCode reads V3 capture, disease, reflight and re-prepared capture codes', () => {
+  const orderId = 'a1b2c3d4-e5f6-7890-abcd-ef1234567890'
+  for (const code of ['V3CAP-a1b2c3d4e5f67890abcdef1234567890', 'V3DIS-A1B2C3D4E5F67890ABCDEF1234567890',
+    'V3R2-a1b2c3d4e5f67890abcdef1234567890', 'V3CAP-a1b2c3d4e5f67890abcdef1234567890-3']) {
+    assert.equal(workflow.surveyOrderIdFromMissionCode(code), orderId, code)
+  }
+  assert.equal(workflow.surveyOrderIdFromMissionCode('V3CAP-a1b2c3d4e5f67890abcdef1234567890-x'), null)
+})
+
+test('effectiveMissionStatus shows a V3 mission as completed once its capture attempt is accepted', () => {
+  assert.equal(workflow.effectiveMissionStatus('AWAITING_REVIEW', 'ACCEPTED'), 'COMPLETED')
+  assert.equal(workflow.effectiveMissionStatus('ReadyForProcessing', 'ACCEPTED'), 'COMPLETED')
+  assert.equal(workflow.effectiveMissionStatus('AWAITING_REVIEW', 'PROCESSING'), 'AWAITING_REVIEW')
+  assert.equal(workflow.effectiveMissionStatus('READY_FOR_PROCESSING', undefined), 'READY_FOR_PROCESSING')
+  assert.equal(workflow.effectiveMissionStatus('CANCELLED', 'ACCEPTED'), 'CANCELLED')
+  assert.equal(workflow.missionStatusLabel(workflow.effectiveMissionStatus('AWAITING_REVIEW', 'ACCEPTED')), 'Hoàn tất')
+})
+
 test('isBaselineMappingMissionCode reads the BASE suffix as a fallback for mission.purpose lost after a page reload', () => {
   assert.equal(workflow.isBaselineMappingMissionCode('ORD-a1b2c3d4e5f67890abcdef1234567890-BASE'), true)
   assert.equal(workflow.isBaselineMappingMissionCode('ORD-a1b2c3d4e5f67890abcdef1234567890-HEALTH'), false)
