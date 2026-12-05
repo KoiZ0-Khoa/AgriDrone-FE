@@ -1,7 +1,7 @@
 import 'leaflet/dist/leaflet.css'
 import { useQuery } from '@tanstack/react-query'
 import { Alert, Button, Select, Space, Table, Tag } from 'antd'
-import { useState } from 'react'
+import { useMemo, useState } from 'react'
 import { CircleMarker, ImageOverlay, MapContainer, Polygon, Popup } from 'react-leaflet'
 import { Link, useParams } from 'react-router-dom'
 import { CommonState } from '../../components/CommonState'
@@ -97,35 +97,57 @@ function PublishedSurveyMap({ preview, result, onViewEvidence }: {
   preview: PublishedMapPreview; result: PublishedSurveyResult; onViewEvidence: (evidence: PublishedPlantEvidence) => void
 }) {
   const [selectedId, setSelectedId] = useState<string>()
+  const [selectedZoneId, setSelectedZoneId] = useState('')
   const { image } = preview
-  let boundary: [number, number][][] = []
-  try {
-    const polygon = result.boundaryGeoJson ? JSON.parse(result.boundaryGeoJson) : null
-    if (polygon?.type === 'Polygon' && Array.isArray(polygon.coordinates)) {
-      boundary = polygon.coordinates.map((ring: [number, number][]) => ring.map(([lng, lat]) => [lat, lng]))
-    }
-  } catch { /* Các vị trí trụ vẫn hiển thị nếu không đọc được ranh giới. */ }
-  const points = boundary.length ? boundary.flat() : result.poles.map(polePosition)
+  const boundary = useMemo((): [number, number][][] => {
+    try {
+      const polygon = result.boundaryGeoJson ? JSON.parse(result.boundaryGeoJson) : null
+      if (polygon?.type === 'Polygon' && Array.isArray(polygon.coordinates)) {
+        return polygon.coordinates.map((ring: [number, number][]) => ring.map(([lng, lat]) => [lat, lng]))
+      }
+    } catch { /* Các vị trí trụ vẫn hiển thị nếu không đọc được ranh giới. */ }
+    return []
+  }, [result.boundaryGeoJson])
+  const zones = useMemo(() => result.zones.map((zone, index) => {
+    const positions = zone.geometry.coordinates.map(ring => ring.map(([lng, lat]): [number, number] => [lat, lng]))
+    return { ...zone, label: `Vùng ${index + 1} · ${comboFindingLabel(zone.suspectedClassCode)}`, positions, points: positions.flat() }
+  }), [result.zones])
+  const points = useMemo(() => {
+    if (boundary.length) return boundary.flat()
+    return [...result.poles.map(polePosition), ...zones.flatMap(zone => zone.points)]
+  }, [boundary, result.poles, zones])
   if (!points.length) return <p>Chưa có tọa độ bản đồ cho đợt khảo sát này.</p>
-  const findingsByProfile = publishedFindingsByProfile(result)
-  const selected = result.poles.find(pole => pole.plantProfileId === selectedId)
-  const plants = result.poles.map(pole => ({
+  const selectedZone = zones.find(zone => zone.sourceProposalId === selectedZoneId)
+  const findingsByProfile = publishedFindingsByProfile(result, selectedZone?.findingIds)
+  const visiblePoles = selectedZone ? result.poles.filter(pole => findingsByProfile.has(pole.plantProfileId.toLowerCase())) : result.poles
+  const selected = visiblePoles.find(pole => pole.plantProfileId === selectedId)
+  const plants = visiblePoles.map(pole => ({
     id: pole.plantProfileId, label: `${pole.plantCode} · Hàng ${pole.row ?? '—'}, cột ${pole.column ?? '—'}`,
     suspected: findingsByProfile.has(pole.plantProfileId.toLowerCase()),
   }))
+  function selectZone(zoneId: string) {
+    setSelectedZoneId(zoneId)
+    setSelectedId(undefined)
+  }
   return <>
     {preview.unavailable ? <Alert className="workflow-notice" type="warning" showIcon title="Chưa tải được ảnh trực giao"
       action={<Button size="small" loading={preview.loading} onClick={preview.retry}>Tải lại ảnh</Button>} /> : null}
+    {zones.length ? <div className="workflow-toolbar">
+      <label htmlFor="owner-survey-zone">Vùng nghi bệnh</label>
+      <Select id="owner-survey-zone" value={selectedZone?.sourceProposalId ?? ''} onChange={selectZone}
+        options={[{ value: '', label: `Tất cả vùng (${zones.length})` }, ...zones.map(zone => ({ value: zone.sourceProposalId, label: zone.label }))]} />
+    </div> : null}
     <OwnerPlantMapLayout plants={plants} selectedId={selectedId} onSelect={setSelectedId}
+      emptyDescription={selectedZone ? 'Vùng này chưa có trụ được liên kết trong kết quả đã phát hành.' : undefined}
       findings={selected ? findingsByProfile.get(selected.plantProfileId.toLowerCase()) ?? [] : []} onViewEvidence={onViewEvidence}>
       <MapContainer bounds={points} boundsOptions={ownerMapFitOptions} maxZoom={22} className="owner-plant-map__survey-canvas">
         <MapBaseLayers />
         {image ? <ImageOverlay key={image.url} url={image.url} bounds={image.bounds}
           eventHandlers={{ error: () => preview.onImageError(image.url) }} /> : null}
         {boundary.length ? <Polygon positions={boundary} pathOptions={{ color: '#147658', fillOpacity: 0.08 }} /> : null}
-        {result.zones.map(zone => <Polygon key={zone.sourceProposalId} positions={zone.geometry.coordinates.map(ring => ring.map(([lng, lat]): [number, number] => [lat, lng]))}
-          pathOptions={{ color: '#ae620e', fillOpacity: 0.22 }}><Popup>Vùng nghi bệnh · {comboFindingLabel(zone.suspectedClassCode)}</Popup></Polygon>)}
-        {result.poles.map(pole => {
+        {(selectedZone ? [selectedZone] : zones).map(zone => <Polygon key={zone.sourceProposalId} positions={zone.positions}
+          pathOptions={{ color: '#ae620e', fillOpacity: 0.22 }}><Popup>{zone.label}</Popup></Polygon>)}
+        {visiblePoles.map(pole => {
           const suspected = findingsByProfile.has(pole.plantProfileId.toLowerCase())
           const active = pole.plantProfileId === selectedId
           const color = suspected ? '#b42318' : '#147658'
@@ -133,7 +155,9 @@ function PublishedSurveyMap({ preview, result, onViewEvidence }: {
             bubblingMouseEvents={false} pathOptions={{ color: active ? '#24476a' : color, fillColor: color, fillOpacity: 0.85 }}
             eventHandlers={{ click: () => setSelectedId(pole.plantProfileId) }} />
         })}
-        <OwnerMapViewport bounds={points} position={selected ? polePosition(selected) : undefined} />
+        <OwnerMapViewport bounds={points} position={selected ? polePosition(selected) : undefined}
+          focusBounds={zones.length ? selectedZone?.points ?? points : undefined}
+          onReset={selectedZone ? () => selectZone('') : undefined} />
       </MapContainer>
     </OwnerPlantMapLayout>
   </>

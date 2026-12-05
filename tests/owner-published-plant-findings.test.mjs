@@ -48,7 +48,7 @@ test('Owner maps keep the plant inspection off the map and highlight only matchi
           export const Popup = ({ children }) => children
           export const ImageOverlay = ({ url, bounds }) => createElement('div', { 'data-orthophoto': url, 'data-photo-bounds': JSON.stringify(bounds) })
           export const GeoJSON = () => null, Marker = () => null, useMapEvents = () => null
-          export const Polygon = () => null, LayersControl = () => null, TileLayer = () => null
+          export const Polygon = ({ children }) => children ?? null, LayersControl = () => null, TileLayer = () => null
           export const useMap = () => ({})
           LayersControl.BaseLayer = () => null
         ` : null,
@@ -101,6 +101,23 @@ test('Owner maps keep the plant inspection off the map and highlight only matchi
     const resultPath = `/survey-payments/${orderId}/result`
     const renderResult = () => render(h(OwnerSurveyResultPage), resultPath, '/survey-payments/:orderId/result')
     assert.doesNotMatch(renderResult(), /Hướng dẫn tham khảo/)
+    assert.doesNotMatch(renderResult(), /id="owner-survey-zone"/)
+
+    const nearbyFinding = { ...finding, findingId: 'finding-4', plantProfileId: healthyProfileId }
+    const geometry = { type: 'Polygon', coordinates: [[[106.39, 10.39], [106.41, 10.39], [106.41, 10.41], [106.39, 10.39]]] }
+    const zones = [finding, nearbyFinding].map(({ findingId, suspectedClassCode }, index) => ({
+      sourceProposalId: `zone-${index + 1}`, suspectedClassCode, geometry, findingIds: [findingId.toUpperCase()],
+    }))
+    const zonedResult = { ...result, zones, findings: [finding, healthy, repeatedFinding, nearbyFinding] }
+    client.setQueryData(resultKey, zonedResult)
+    const zonesHtml = renderResult()
+    assert.match(zonesHtml, /Tất cả vùng \(2\)/)
+    assert.match(zonesHtml, /Vùng 1 · Thối mềm/)
+    assert.match(zonesHtml, /Vùng 2 · Thối mềm/)
+    assert.deepEqual([...publishedFindingsByProfile(zonedResult, zones[0].findingIds)], [[profileId, [finding]]])
+    assert.deepEqual([...publishedFindingsByProfile(zonedResult, zones[1].findingIds)], [[healthyProfileId, [nearbyFinding]]])
+    assert.equal(publishedFindingsByProfile(zonedResult, []).size, 0)
+
     client.setQueryData(resultKey, { ...result, guides: [] })
     assert.doesNotMatch(renderResult(), /Hướng dẫn tham khảo/)
     const guide = { guidanceId: 'owner-guide', code: 'OWNER_GUIDE', versionNumber: 1, suspectedClassCode: 'ANTHRACNOSE',

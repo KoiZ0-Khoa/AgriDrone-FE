@@ -9,10 +9,12 @@ import './ownerPlantMap.css'
 export type PublishedPlantEvidence = { label: string; imageIds: string[]; media?: EvidenceMediaRef[] }
 const confidencePercent = new Intl.NumberFormat('vi-VN', { style: 'percent', maximumFractionDigits: 1 })
 
-export function publishedFindingsByProfile(result: PublishedSurveyResult | null | undefined) {
+export function publishedFindingsByProfile(result: PublishedSurveyResult | null | undefined, findingIds?: string[]) {
   const byProfile = new Map<string, PublishedSurveyFinding[]>()
   if (result?.summary.serviceCode !== 'COMBO') return byProfile
+  const allowedIds = findingIds && new Set(findingIds.map(id => id.toLowerCase()))
   for (const finding of result.findings) {
+    if (allowedIds && !allowedIds.has(finding.findingId.toLowerCase())) continue
     if (finding.suspectedClassCode.toUpperCase().startsWith('HEALTHY_')) continue
     const profileId = finding.plantProfileId.toLowerCase()
     const findings = byProfile.get(profileId) ?? []
@@ -39,10 +41,10 @@ export function groupPublishedFindings(findings: PublishedSurveyFinding[]) {
 
 export type OwnerMapPlantOption = { id: string; label: string; suspected: boolean }
 
-export function OwnerPlantMapLayout({ plants, selectedId, onSelect, findings, onViewEvidence, onViewHistory, children }: {
+export function OwnerPlantMapLayout({ plants, selectedId, onSelect, findings, onViewEvidence, onViewHistory, emptyDescription, children }: {
   plants: OwnerMapPlantOption[]; selectedId?: string; onSelect: (id: string | undefined) => void
   findings: PublishedSurveyFinding[]; onViewEvidence: (evidence: PublishedPlantEvidence) => void
-  onViewHistory?: () => void; children: ReactNode
+  onViewHistory?: () => void; emptyDescription?: string; children: ReactNode
 }) {
   const selected = plants.find(plant => plant.id === selectedId)
   const suspected = plants.filter(plant => plant.suspected).length
@@ -68,7 +70,7 @@ export function OwnerPlantMapLayout({ plants, selectedId, onSelect, findings, on
             </li>)}
           </ul> : <p className="owner-plant-map__hint">Chưa ghi nhận dấu hiệu nghi bệnh trên trụ này.</p>}
           {onViewHistory ? <Button onClick={onViewHistory}>Lịch sử trụ</Button> : null}
-        </> : <p className="owner-plant-map__hint">{plants.length ? 'Chọn một trụ trên bản đồ hoặc trong danh sách.' : 'Phiên bản này chưa có trụ để xem.'}</p>}
+        </> : <p className="owner-plant-map__hint">{plants.length ? 'Chọn một trụ trên bản đồ hoặc trong danh sách.' : emptyDescription ?? 'Phiên bản này chưa có trụ để xem.'}</p>}
       </aside>
     </div>
   </div>
