@@ -31,6 +31,7 @@ export type V3CaptureAttemptHistory = {
   toStatus: CaptureAttemptStatus
   reason: string
   createdAt: string
+  technicalQualityEvidence?: string | null
 }
 
 // V3CaptureAttemptApiResponse — GET api/v3/system-manager/survey-orders/{orderId}/capture-attempts, sắp theo attemptIndex tăng dần.

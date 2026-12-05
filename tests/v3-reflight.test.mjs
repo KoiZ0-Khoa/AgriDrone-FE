@@ -1,7 +1,11 @@
 import { readFileSync } from 'node:fs'
 import { afterEach, test } from 'node:test'
 import assert from 'node:assert/strict'
+import { createElement as h } from 'react'
+import { renderToStaticMarkup } from 'react-dom/server'
+import { MemoryRouter } from 'react-router-dom'
 import ts from 'typescript'
+import { createServer } from 'vite'
 
 // G6 — lịch sử chuyến bay và bay lại (quality re-flight).
 const compile = file => ts.transpileModule(readFileSync(new URL(file, import.meta.url), 'utf8'), { compilerOptions: { module: ts.ModuleKind.ESNext, target: ts.ScriptTarget.ES2023 } }).outputText
@@ -147,5 +151,26 @@ test('disease capture sends one Vietnam-time scheduledDate and the new BE routes
 test('every BE capture attempt action has a Vietnamese history label', () => {
   for (const action of ['CreateInitial', 'CreateSuccessor', 'MarkPreflightReady', 'InvalidatePreflight', 'StartFlight', 'RecordFlightCompleted', 'RecordFlightFailed', 'MarkUploaded', 'StartProcessing', 'AcceptProcessing', 'RequireReflight', 'Cancel']) {
     assert.ok(v3.captureAttemptActionLabels[action], action)
+  }
+})
+
+test('Manager history shows the saved evidence on the reflight entry and accepts older responses', async () => {
+  const server = await createServer({ configFile: false, logLevel: 'silent', server: { middlewareMode: true, hmr: false, watch: null } })
+  try {
+    const { CaptureAttemptHistory } = await server.ssrLoadModule('/src/features/surveys/CaptureAttemptHistory.tsx')
+    const entry = { transitionSequence: 1, action: 'CreateSuccessor', fromStatus: null, toStatus: 'PLANNED',
+      reason: 'Ảnh mờ do gió mạnh', createdAt: '2026-12-05T07:00:00Z' }
+    const first = attempt(1, 'FLIGHT_FAILED', { history: [{ ...entry, action: 'RecordFlightFailed', technicalQualityEvidence: 'Mã nội bộ khác' }] })
+    const reflight = attempt(2, 'PLANNED', { history: [{ ...entry, technicalQualityEvidence: 'LOG-778' }] })
+    const render = attempts => renderToStaticMarkup(h(MemoryRouter, null, h(CaptureAttemptHistory, {
+      attempts, error: null, loading: false, farmId: 'farm', orderId: 'order',
+    })))
+    globalThis.fetch = async () => Response.json([reflight, first])
+    const html = render(await v3Api.getCaptureAttempts('manager', 'order'))
+    assert.match(html, /Lý do bay lại.*Ảnh mờ do gió mạnh.*Căn cứ kỹ thuật.*LOG-778/s)
+    assert.doesNotMatch(html, /Mã nội bộ khác/)
+    assert.doesNotMatch(render([{ ...reflight, history: [entry] }]), /Căn cứ kỹ thuật/)
+  } finally {
+    await server.close()
   }
 })

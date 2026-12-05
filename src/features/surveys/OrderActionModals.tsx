@@ -110,7 +110,11 @@ export function QualityReflightModal({ token, order, scope, attempts, close, don
           options={(drones.data ?? []).map(drone => ({ value: drone.id, label: `${drone.name} · ${drone.code}` }))} />
       </Form.Item>
       <Form.Item name="reason" label="Lý do bay lại" rules={[{ required: true, whitespace: true, message: 'Nhập lý do.' }, { max: 500 }]}><Input.TextArea rows={3} maxLength={500} showCount /></Form.Item>
-      <Form.Item name="technicalQualityEvidence" label="Căn cứ kỹ thuật" extra="Ví dụ: mã sự cố, log bay, ảnh lỗi, kết quả kiểm tra drone." rules={[{ required: true, whitespace: true, message: 'Nhập căn cứ kỹ thuật.' }, { max: 500 }]}><Input maxLength={500} /></Form.Item>
+      <Form.Item name="technicalQualityEvidence" label="Căn cứ kỹ thuật"
+        extra="Nhập mã sự cố, tham chiếu log hoặc ảnh lỗi, hoặc kết quả kiểm tra. Có thể xem lại trong Lịch sử chuyến bay."
+        rules={[{ required: true, whitespace: true, message: 'Nhập căn cứ kỹ thuật.' }, { max: 500 }]}>
+        <Input.TextArea rows={2} maxLength={500} showCount placeholder="VD: LOG-778 ghi nhận mất tín hiệu khi đang chụp ảnh." />
+      </Form.Item>
     </Form>
     <MutationError error={mutation.error} />
   </Modal>
