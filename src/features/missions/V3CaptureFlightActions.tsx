@@ -22,7 +22,7 @@ export function V3CaptureFlightActions({ token, orderId, farmId, missionId, sche
   const { message } = App.useApp()
   const client = useQueryClient()
   const [confirmation, setConfirmation] = useState<{ action: FlightAction; orderVersion: number; attemptVersion: number } | null>(null)
-  const [receipt, setReceipt] = useState('')
+  const [failureReason, setFailureReason] = useState('')
   const [evidence, setEvidence] = useState('')
   const operation = useRef<V3Operation | null>(null)
   const submittedAt = useRef<string | null>(null)
@@ -58,10 +58,14 @@ export function V3CaptureFlightActions({ token, orderId, farmId, missionId, sche
       }
       submittedAt.current ??= new Date().toISOString()
       if (action === 'complete') {
-        const body = { ...expected, endedAt: submittedAt.current, flightCompletedReceipt: receipt.trim() }
+        const body = {
+          ...expected,
+          endedAt: submittedAt.current,
+          flightCompletedReceipt: 'System Manager xác nhận chuyến bay đã kết thúc.',
+        }
         return completeCaptureFlight(token, orderId, attempt.captureAttemptId, { ...body, ...await identify(body) })
       }
-      const body = { ...expected, failedAt: submittedAt.current, failureReason: receipt.trim(), failureIncidentEvidence: evidence.trim() }
+      const body = { ...expected, failedAt: submittedAt.current, failureReason: failureReason.trim(), failureIncidentEvidence: evidence.trim() }
       return failCaptureFlight(token, orderId, attempt.captureAttemptId, { ...body, ...await identify(body) })
     },
     onSuccess: async (_result, action) => {
@@ -76,7 +80,7 @@ export function V3CaptureFlightActions({ token, orderId, farmId, missionId, sche
     mutation.reset()
     operation.current = null
     submittedAt.current = null
-    setReceipt('')
+    setFailureReason('')
     setEvidence('')
     setConfirmation({ action, orderVersion, attemptVersion })
   }
@@ -85,7 +89,7 @@ export function V3CaptureFlightActions({ token, orderId, farmId, missionId, sche
   if (order.isPending || attempts.isPending) return <p className="form-hint">Đang tải lần bay…</p>
   if (!linked) return <Alert type="warning" showIcon title="Nhiệm vụ không thuộc lần bay của đơn này." />
   const selected = confirmation?.action
-  const validText = selected === 'start' || (receipt.trim() && (selected !== 'fail' || evidence.trim()))
+  const missingFailureDetails = selected === 'fail' && (!failureReason.trim() || !evidence.trim())
   return <>
     {scheduled && preflightSuitable !== true ? <p className="form-hint">Cần checklist có kết quả phù hợp để bắt đầu bay.</p> : null}
     <Space wrap>
@@ -96,22 +100,24 @@ export function V3CaptureFlightActions({ token, orderId, farmId, missionId, sche
     </Space>
     <Modal open={!!confirmation} title={selected ? titles[selected] : undefined} okText="Xác nhận" cancelText="Hủy"
       confirmLoading={mutation.isPending} closable={!mutation.isPending} mask={{ closable: !mutation.isPending }}
-      cancelButtonProps={{ disabled: mutation.isPending }} okButtonProps={{ danger: selected === 'fail', disabled: !ready || stale || !validText || (selected === 'start' ? !canStart : !canEnd) }}
+      cancelButtonProps={{ disabled: mutation.isPending }} okButtonProps={{ danger: selected === 'fail', disabled: !ready || stale || missingFailureDetails || (selected === 'start' ? !canStart : !canEnd) }}
       onCancel={() => { if (!mutation.isPending) setConfirmation(null) }}
       onOk={() => {
-        if (!selected || !ready || stale || !validText || submitting.current) return
+        if (!selected || !ready || stale || missingFailureDetails || submitting.current) return
         submitting.current = true
         mutation.mutate(selected)
       }}>
-      {selected === 'start' ? <p>Máy chủ sẽ kiểm tra lịch hẹn, khoản cọc, drone và checklist trước khi ghi nhận bắt đầu bay.</p> : <Form layout="vertical">
-        <Form.Item label={selected === 'complete' ? 'Biên nhận hoàn tất bay' : 'Lý do sự cố'} required>
-          <Input.TextArea maxLength={500} value={receipt} disabled={mutation.isPending || !!submittedAt.current} onChange={event => setReceipt(event.target.value)} />
+      {selected === 'start' ? <p>Máy chủ sẽ kiểm tra lịch hẹn, khoản cọc, drone và checklist trước khi ghi nhận bắt đầu bay.</p> : null}
+      {selected === 'complete' ? <p>Xác nhận drone đã hạ cánh và chuyến bay đã kết thúc.</p> : null}
+      {selected === 'fail' ? <Form layout="vertical">
+        <Form.Item label="Lý do sự cố" required>
+          <Input.TextArea maxLength={500} value={failureReason} disabled={mutation.isPending || !!submittedAt.current} onChange={event => setFailureReason(event.target.value)} />
         </Form.Item>
-        {selected === 'fail' ? <Form.Item label="Bằng chứng sự cố" required>
+        <Form.Item label="Bằng chứng sự cố" required>
           <Input.TextArea maxLength={500} value={evidence} disabled={mutation.isPending || !!submittedAt.current} onChange={event => setEvidence(event.target.value)} />
-        </Form.Item> : null}
-        {submittedAt.current ? <p className="form-hint">Thời điểm ghi nhận {dateTime(submittedAt.current)}</p> : null}
-      </Form>}
+        </Form.Item>
+      </Form> : null}
+      {submittedAt.current ? <p className="form-hint">Thời điểm ghi nhận {dateTime(submittedAt.current)}</p> : null}
       {stale ? <Alert type="warning" showIcon title="Đơn hoặc lần bay đã đổi phiên bản. Mở lại thao tác để kiểm tra." /> : null}
       <SurveyMutationError error={mutation.error} />
     </Modal>

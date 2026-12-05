@@ -14,7 +14,7 @@ import { cancelOwnerOrder, getOwnerOrder, getOwnerOrderFlights, getOwnerOrderInv
 import type { OwnerSurveyOrder } from './ownerOrderTypes'
 import { canConfirmOwnerAppointment, canRescheduleOwnerAppointment, ownerGuid, ownerOrderStatusQuery, validOwnerVersion } from './ownerOrderWorkflow'
 import { getPaymentHistory } from './paymentApi'
-import { appointmentStatusLabels, orderStatusLabels } from './orderWorkflow'
+import { appointmentStatusColors, appointmentStatusLabels, orderStatusLabels } from './orderWorkflow'
 import { SurveyMutationError } from './SurveyMutationError'
 import { appointmentTitle, requestKindLabels } from './flightLabels'
 import { OrderPaymentSummary } from './OrderPaymentSummary'
@@ -23,8 +23,14 @@ import { OrderFlightsPanel } from './OrderFlightsPanel'
 import { SurveyPaymentPanel } from './SurveyPaymentPanel'
 import { SurveyInvoiceLines } from './SurveyInvoiceLines'
 import { v3OperationFor, type V3Operation } from './v3Workflow'
-import { appointmentScheduleLabel, dateTime, workflowError } from './workflow'
+import { dateTime, splitDateTime, workflowError } from './workflow'
 import { StatusNote } from '../../components/StatusNote'
+
+// Ngày bay kèm khung giờ bắt đầu – kết thúc, hiển thị trên 2 dòng thay vì một chuỗi dài kèm giây.
+const appointmentDateParts = (startAt: string, endAt: string) => {
+  const start = splitDateTime(startAt), end = splitDateTime(endAt)
+  return { date: start.date, time: `${start.time} – ${end.time}` }
+}
 
 // Gói (badge serviceCode + tên từ BE), loại khảo sát và đơn giá/trụ đã chốt của đơn.
 function OrderService({ order }: { order: OwnerSurveyOrder }) {
@@ -137,8 +143,8 @@ function OwnerOrderDetail({ token, tenantId, orderId }: { token: string; tenantI
       </div>
     </section> : null}
     {!validOwnerVersion(order.orderVersion) ? <Alert className="workflow-notice" showIcon type="warning" title="Thông tin đơn chưa đầy đủ. Tải lại trước khi xác nhận lịch hoặc thanh toán." /> : null}
-    <section className="resource-panel"><div className="resource-panel-heading"><div><strong>{appointmentTitle(appointment)}</strong><span>{appointment?.purpose === 'DISEASE_CAPTURE' ? 'Manager đã xác nhận lịch bay bệnh' : appointment ? 'Manager đề xuất, bạn xác nhận' : waitingAppointment ? 'Chờ Manager đề xuất lịch' : 'Không có lịch bay đang mở'}</span></div>{appointment ? <Tag>{appointmentStatusLabels[appointment.status] ?? appointment.status}</Tag> : null}</div>
-      {appointment ? <><dl className="detail-list"><div><dt>Ngày bay</dt><dd>{appointmentScheduleLabel(null, null, null, appointment.startAt, appointment.endAt)}</dd></div></dl>
+    <section className="resource-panel"><div className="resource-panel-heading"><div><strong>{appointmentTitle(appointment)}</strong><span>{appointment?.purpose === 'DISEASE_CAPTURE' ? 'Manager đã xác nhận lịch bay bệnh' : appointment ? 'Manager đề xuất, bạn xác nhận' : waitingAppointment ? 'Chờ Manager đề xuất lịch' : 'Không có lịch bay đang mở'}</span></div>{appointment ? <Tag color={appointmentStatusColors[appointment.status]}>{appointmentStatusLabels[appointment.status] ?? appointment.status}</Tag> : null}</div>
+      {appointment ? <><div className="appointment-schedule"><strong>{appointmentDateParts(appointment.startAt, appointment.endAt).date}</strong><span>{appointmentDateParts(appointment.startAt, appointment.endAt).time}</span></div>
         <Space wrap>{canConfirmOwnerAppointment(order) ? <Button type="primary" disabled={busy || !!action} onClick={() => { setNotice(''); setAction({ kind: 'confirm', snapshot: order }) }}>Xác nhận lịch</Button> : null}
           {canRescheduleOwnerAppointment(order) ? <Button disabled={busy || !!action} onClick={() => { setNotice(''); setAction({ kind: 'reschedule', snapshot: order }) }}>Yêu cầu đổi lịch</Button> : null}
         </Space>

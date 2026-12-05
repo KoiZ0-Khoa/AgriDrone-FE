@@ -10,7 +10,7 @@ import { CommonState } from '../../components/CommonState'
 import { useAuth } from '../auth/AuthContext'
 import * as api from './api'
 import type { Approval, RequestDetail, ReviewChecklist, SurveyRequest } from './types'
-import { checklistVersion, dateTime, isEligibleManager, operationFor, requestKindLabels, requestStatusLabels, reviewChecklist, reviewLabels, workflowError } from './workflow'
+import { checklistVersion, dateTime, dateTimeRangeLabel, isEligibleManager, operationFor, requestKindLabels, requestStatusLabels, reviewChecklist, reviewLabels, workflowError } from './workflow'
 import { orderStatusLabels } from './orderWorkflow'
 import { approvalManagerMode } from './v3Workflow'
 import { StatusNote } from '../../components/StatusNote'
@@ -66,7 +66,7 @@ export function RequestDetailPage() {
         <div><dt>Nông trại</dt><dd>{request.farmName}</dd></div><div><dt>Địa chỉ</dt><dd>{request.farmAddress}</dd></div><div><dt>Diện tích ước tính</dt><dd>{request.approximateAreaHa.toLocaleString('vi-VN')} ha</dd></div>
         <div><dt>Số trụ ước tính</dt><dd>{request.estimatedPoleCount?.toLocaleString('vi-VN') ?? 'Chưa có'}</dd></div>
         <div><dt>Vị trí khách cung cấp</dt><dd>{request.candidateLocation.latitude}, {request.candidateLocation.longitude}</dd></div>
-        <div><dt>Thời gian mong muốn</dt><dd>{dateTime(request.preferredStartAt)} – {dateTime(request.preferredEndAt)}</dd></div><div><dt>Ghi chú</dt><dd className="workflow-prewrap">{request.notes ?? 'Không có'}</dd></div>
+        <div><dt>Thời gian mong muốn</dt><dd>{dateTimeRangeLabel(request.preferredStartAt, request.preferredEndAt)}</dd></div><div><dt>Ghi chú</dt><dd className="workflow-prewrap">{request.notes ?? 'Không có'}</dd></div>
       </dl>
       <p className="form-hint">Vị trí và số trụ do khách cung cấp là thông tin ước tính. Manager sẽ xác minh ranh giới và số trụ chính thức.</p>
       <Space wrap>
@@ -118,7 +118,7 @@ function ReviewModal({ token, type, request, close, done }: { token: string; typ
           ? 'Người được chọn sẽ là Manager chính của nông trại mới, không lấy theo Manager của nông trại khác của Owner.'
           : 'Để trống để giao cho Manager chính hiện tại của nông trại. Nếu chọn Manager khác, người đó chỉ phụ trách đơn này; Manager chính vẫn quản lý nông trại và các đơn cũ.'}
         rules={needsManager ? [{ required: true, message: 'Chọn Manager phụ trách' }] : []}><Select showSearch allowClear={optionalManager} optionFilterProp="label" loading={managers.isPending} options={eligible.map(manager => ({ value: manager.id, label: `${manager.fullName} · ${manager.email}` }))} placeholder={needsManager ? 'Chọn Manager đủ điều kiện' : 'Giữ Manager chính hiện tại'} /></Form.Item>
-        <Pagination size="small" current={managerPage} pageSize={20} total={managers.data?.totalCount ?? 0} showSizeChanger={false} onChange={page => { form.setFieldValue('managerId', undefined); setManagerPage(page) }} />
+        <Pagination size="small" hideOnSinglePage current={managerPage} pageSize={20} total={managers.data?.totalCount ?? 0} showSizeChanger={false} onChange={page => { form.setFieldValue('managerId', undefined); setManagerPage(page) }} />
         {managers.isError ? <Alert type="error" title={workflowError(managers.error)} action={<Button onClick={() => { void managers.refetch() }}>Thử lại</Button>} /> : managers.isSuccess && !eligible.length ? <p className="form-hint">Trang này chưa có Manager đủ điều kiện. Kiểm tra hồ sơ và khả năng nhận việc hoặc chuyển trang.</p> : null}
       </> : type === 'approve' ? <p className="form-hint">Giữ Manager hiện đang phụ trách nông trại này.</p> : null}
       <Form.Item label={type === 'approve' ? 'Lý do phê duyệt' : 'Lý do từ chối'} name="reason" rules={[{ required: true, whitespace: true, message: 'Nhập lý do quyết định' }, { max: 4000 }]}><Input.TextArea rows={3} maxLength={4000} /></Form.Item>

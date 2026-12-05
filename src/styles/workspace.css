@@ -8,6 +8,9 @@
 .app-shell .resource-page-heading p { margin-top: 10px; color: var(--muted); font-size: 16px; }
 .app-shell .page-kicker { font-size: 14px; letter-spacing: .4px; overflow-wrap: anywhere; }
 .app-shell .resource-panel { border-color: var(--mist); border-radius: 13px; }
+.app-shell .appointment-schedule { display: flex; align-items: baseline; gap: 10px; margin: 4px 0 16px; }
+.app-shell .appointment-schedule strong { font-size: 18px; }
+.app-shell .appointment-schedule span { color: var(--muted); font-size: 14px; }
 .app-shell .resource-panel-heading { flex-wrap: wrap; gap: 12px; border-color: var(--mist); }
 .app-shell .resource-panel-heading strong { color: var(--ink); font-size: 18px; }
 .app-shell .resource-panel-heading > div > span, .app-shell .scope-note { color: var(--muted); font-size: 14px; }
