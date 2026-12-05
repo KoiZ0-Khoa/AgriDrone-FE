@@ -144,6 +144,19 @@ test('Owner maps keep the plant inspection off the map and highlight only matchi
       assert.match(html, /Về khu vườn/)
     }
 
+    client.setQueryData(resultKey, { ...result, findings: [finding, healthy, nearbyFinding,
+      { ...repeatedFinding, suspectedClassCode: 'SOFT_ROT' },
+      { ...finding, findingId: 'sunburn-1', suspectedClassCode: 'SUNBURN' },
+      { ...finding, findingId: 'off-map', plantProfileId: 'not-in-map', suspectedClassCode: 'BROWN_SPOT' },
+    ] })
+    const healthSummary = render(farmMap).match(/aria-label="Thống kê sàng lọc sức khỏe"(.*?)<small[^>]*>(.*?)<\/small>/s)?.[0] ?? ''
+    assert.match(healthSummary, /<b>2<\/b> trụ có dấu hiệu/)
+    assert.match(healthSummary, /Thối mềm · 2 trụ/)
+    assert.match(healthSummary, /Cháy nắng · 1 trụ/)
+    assert.match(healthSummary, /Một trụ có thể xuất hiện ở nhiều nhãn/)
+    assert.doesNotMatch(healthSummary, /Trái xanh khỏe|Đốm nâu/)
+    client.setQueryData(resultKey, result)
+
     assert.match(renderResult(), /Chưa tải được ảnh trực giao/)
     const versionKey = ['farm-map-version', scopeKey, farmId, versionId]
     const mapWithPreview = { ...map, previewUrl: 'https://media.example.test/released-map.jpg' }
@@ -160,9 +173,11 @@ test('Owner maps keep the plant inspection off the map and highlight only matchi
     client.setQueryData(versionKey, map)
 
     client.setQueryData(resultKey, { ...result, findings: [healthy] })
-    assert.doesNotMatch(render(farmMap), /data-marker="#b42318"/)
+    const healthyMap = render(farmMap)
+    assert.doesNotMatch(healthyMap, /data-marker="#b42318"/)
+    assert.match(healthyMap, /<b>0<\/b> trụ có dấu hiệu/)
     client.setQueryData(resultKey, { ...result, summary: { ...summary, mapVersionId: 'different-map' } })
-    assert.doesNotMatch(render(farmMap), /data-marker="#b42318"/)
+    assert.doesNotMatch(render(farmMap), /data-marker="#b42318"|Thống kê sàng lọc sức khỏe/)
     client.setQueryData(resultKey, result)
     client.setQueryData(historyKey, [{ ...summary, mapVersionId: 'different-map' }])
     assert.doesNotMatch(render(farmMap), /data-marker="#b42318"/)

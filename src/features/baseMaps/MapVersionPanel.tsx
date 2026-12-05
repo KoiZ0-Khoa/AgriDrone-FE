@@ -8,6 +8,7 @@ import { readableCode } from '../../components/RecordReference'
 import { useAuth } from '../auth/AuthContext'
 import { getPublishedSurveyHistory, getPublishedSurveyResult } from '../surveys/ownerSurveyResultApi'
 import { OwnerPlantMapLayout, PublishedFindingEvidenceDialog, publishedFindingsByProfile, type PublishedPlantEvidence } from '../surveys/PublishedPlantFindings'
+import { comboFindingLabel } from '../surveys/resultReviewWorkflow'
 import { dateTime } from '../surveys/workflow'
 import { getMapVersion } from './api'
 import { BaseMapViewer } from './BaseMapViewer'
@@ -52,8 +53,19 @@ function MapDetail({ token, scopeKey, map, farmName, manager, refresh, refreshin
   })
   const result = publication.isError ? null : publication.data
   const matchesMap = result?.summary.mapVersionId === map.versionId && result.summary.farmId === map.farmId
+  const showHealthSummary = !manager && !!tenantId && matchesMap && result?.summary.serviceCode === 'COMBO'
   const findingsByProfile = publishedFindingsByProfile(matchesMap ? result : null)
   const findingsForPlant = (item: MapPlant) => findingsByProfile.get(item.plantProfileId?.toLowerCase() ?? '') ?? []
+  const profileIdsOnMap = new Set(map.plants.map(item => item.plantProfileId?.toLowerCase()))
+  const countsByLabel = new Map<string, number>()
+  let suspectedPlantCount = 0
+  for (const [profileId, findings] of findingsByProfile) {
+    if (!profileIdsOnMap.has(profileId)) continue
+    suspectedPlantCount++
+    const labels = new Set(findings.map(finding => comboFindingLabel(finding.suspectedClassCode.trim().toUpperCase())))
+    for (const label of labels) countsByLabel.set(label, (countsByLabel.get(label) ?? 0) + 1)
+  }
+  const healthCounts = Array.from(countsByLabel).sort(([labelA, countA], [labelB, countB]) => countB - countA || labelA.localeCompare(labelB, 'vi'))
   const selectedPlant = map.plants.find(item => item.plantId === selectedPlantId)
   const plantOptions = tenantId ? map.plants.map(item => {
     const grid = `Hàng ${item.row}, cột ${item.col}`
@@ -71,7 +83,20 @@ function MapDetail({ token, scopeKey, map, farmName, manager, refresh, refreshin
 
   return <>
     <section className="resource-page-heading"><div><span className="page-kicker">{farmName}</span><h1>Bản đồ phiên bản {map.versionNumber}</h1><p>{mapStatusLabel(map.status)}{map.publishedAt ? ` · ${dateTime(map.publishedAt)}` : ''}</p></div><Space wrap>{manager && mapState(map.status) === 'DRAFT' ? <Link className="workflow-detail-link" to={`/manager/farms/${encodeURIComponent(map.farmId)}/base-map-drafts/${encodeURIComponent(map.versionId)}`}>Duyệt bản đồ nháp →</Link> : null}<Button icon={<ReloadOutlined />} loading={refreshing || image.isFetching || history.isFetching || publication.isFetching} onClick={reload}>Tải lại</Button></Space></section>
-    <div className="mapping-summary"><div><span>Số trụ</span><strong>{map.totalPoles}</strong></div><div><span>Khoảng cách hàng</span><strong>{formatGridMeters(map.rowSpacingM)}</strong></div><div><span>Khoảng cách trụ</span><strong>{formatGridMeters(map.plantSpacingM)}</strong></div><div><span>Chỉnh sửa thực địa</span><strong>{map.manualChanges?.length ?? 0}</strong></div></div>
+    <div className="mapping-summary">
+      <div><span>Số trụ</span><strong>{map.totalPoles}</strong></div>
+      <div><span>Khoảng cách hàng</span><strong>{formatGridMeters(map.rowSpacingM)}</strong></div>
+      <div><span>Khoảng cách trụ</span><strong>{formatGridMeters(map.plantSpacingM)}</strong></div>
+      <div><span>Chỉnh sửa thực địa</span><strong>{map.manualChanges?.length ?? 0}</strong></div>
+      {showHealthSummary ? <div className="mapping-health-summary" role="group" aria-label="Thống kê sàng lọc sức khỏe">
+        <span><b>{suspectedPlantCount.toLocaleString('vi-VN')}</b> trụ có dấu hiệu</span>
+        {healthCounts.length ? <Space wrap size={[8, 6]}>{healthCounts.map(([label, count]) => (
+          <Tag key={label}>{label} · {count.toLocaleString('vi-VN')} trụ</Tag>
+        ))}</Space> : null}
+        {healthCounts.reduce((total, [, count]) => total + count, 0) > suspectedPlantCount ?
+          <small className="form-hint">Một trụ có thể xuất hiện ở nhiều nhãn.</small> : null}
+      </div> : null}
+    </div>
     <section className="resource-panel">
       {canReadPublication && (history.isError || publication.isError) ? <Alert className="workflow-notice" showIcon type="warning" title="Chưa tải được kết quả sàng lọc. Bấm Tải lại để thử lại." /> : null}
       {manager ? <EditableBaseMapViewer token={token} scopeKey={scopeKey} map={displayedMap} canEdit={['PUBLISHED', 'DRAFT'].includes(mapState(map.status))} disabled={refreshing} selectPlant={setPlant} />

@@ -122,6 +122,9 @@
 .app-shell .mapping-summary { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 16px; margin: 24px 0; }
 .app-shell .mapping-summary > div { display: grid; gap: 12px; padding: 20px; border: 1px solid var(--cloud); border-radius: 12px; background: white; }
 .app-shell .mapping-summary strong { font-size: 30px; line-height: 1.2; }
+.app-shell .mapping-summary > .mapping-health-summary { grid-column: 1 / -1; display: flex; flex-wrap: wrap; align-items: center; gap: 8px 16px; }
+.mapping-health-summary .ant-tag { margin-inline-end: 0; white-space: normal; overflow-wrap: anywhere; }
+.mapping-health-summary .form-hint { flex-basis: 100%; }
 .app-shell .mapping-filters { display: flex; flex-wrap: wrap; gap: 12px; }
 .app-shell .mapping-filters > * { width: 240px; max-width: 100%; }
 .draft-position-section { margin-bottom: 16px; }
