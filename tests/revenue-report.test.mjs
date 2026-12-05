@@ -94,6 +94,31 @@ test('Revenue errors map HTTP status to actionable Vietnamese messages', () => {
   assert.equal(workflow.isUnauthorized(new ApiError(401, 'x')), true)
 })
 
+test('Order lines display request kind, apply Excel status precedence and preserve negative net cash', () => {
+  assert.equal(workflow.reportRequestKindLabel({ requestKind: 'FIRST' }), 'Khảo sát lần đầu')
+  assert.equal(workflow.reportRequestKindLabel({ requestKind: 'FOLLOW_UP' }), 'Khảo sát định kỳ')
+  assert.equal(workflow.reportRequestKindLabel({ requestKind: null, isLegacy: true }), 'Hệ cũ (Legacy)')
+  assert.equal(workflow.reportRequestKindLabel({}), '—')
+
+  const base = { serviceRefunds: 0, cashReceipts: 100, cashRefunds: 150, cancellationRetention: 50,
+    outstandingBalance: 200, unpriced: true, depositsHeld: 100, publishedInPeriod: true, needsReconciliation: true }
+  assert.equal(workflow.reportLineStatus(base), 'Cần đối soát')
+  const published = { ...base, needsReconciliation: false }
+  assert.equal(workflow.reportLineStatus(published), 'Đã công bố KQ')
+  const holdingDeposit = { ...published, publishedInPeriod: false }
+  assert.equal(workflow.reportLineStatus(holdingDeposit), 'Đang giữ cọc')
+  const unpriced = { ...holdingDeposit, depositsHeld: 0 }
+  assert.equal(workflow.reportLineStatus(unpriced), 'Chưa chốt giá')
+  const outstanding = { ...unpriced, unpriced: false }
+  assert.equal(workflow.reportLineStatus(outstanding), 'Chờ thanh toán')
+  const refunded = { ...outstanding, outstandingBalance: 0 }
+  assert.equal(workflow.reportLineStatus(refunded), 'Phát sinh hoàn tiền')
+  const cancelled = { ...refunded, cashRefunds: 0 }
+  assert.equal(workflow.reportLineStatus(cancelled), 'Hủy đơn (Giữ phí)')
+  assert.equal(workflow.reportLineStatus({ ...cancelled, cancellationRetention: 0 }), 'Phát sinh trong kỳ')
+  assert.equal(workflow.lineNetCash(base), -50)
+})
+
 test('Order column hides generated hex ids, trend periods cross years and deltas never divide by zero', () => {
   assert.equal(workflow.shortOrderRef('SO-01a2185e7a4e7cde884eb01628e40c54'), '#E40C54')
   assert.equal(workflow.shortOrderRef('DH-2026-0012'), 'DH-2026-0012')

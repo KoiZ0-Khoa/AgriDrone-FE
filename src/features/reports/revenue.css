@@ -139,11 +139,15 @@
 .rv-service.is-combo { background: #e9f6ef; color: #0c7a52; }
 .rv-order strong a { color: var(--ink); }
 .rv-order strong a:hover { color: var(--mint); text-decoration: underline; }
-.rv-legacy { margin-left: 4px; font-size: 11px; font-weight: 500; }
 .rv-pricing { display: grid; justify-items: start; gap: 3px; }
+.rv-pricing strong { font-weight: 600; }
 .rv-pricing small { color: var(--muted); font-size: 12px; white-space: nowrap; }
-.rv-flags { display: flex; flex-wrap: wrap; gap: 4px; }
-.rv-flags .ant-tag { margin: 0; }
+.rv-line-status { margin: 0; }
+.rv-money-emphasis .rv-num { font-weight: 700; }
+.rv-line-balances { display: grid; gap: 4px; margin: 0; font-size: 12px; }
+.rv-line-balances > div { display: flex; justify-content: space-between; gap: 8px; }
+.rv-line-balances dt { color: var(--muted); }
+.rv-line-balances dd { margin: 0; }
 .rv-detail { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 24px; padding: 4px 8px 4px 40px; }
 .rv-detail dl { display: grid; gap: 6px; margin: 0; }
 .rv-detail dl > div { display: flex; justify-content: space-between; gap: 12px; font-size: 13px; }

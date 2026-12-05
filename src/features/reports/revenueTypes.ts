@@ -1,6 +1,7 @@
 // Hợp đồng GET /api/v3/system-admin/reports/revenue (BE: MonthlyFinancialReport / FinancialReportLine, camelCase).
 export type RevenueServiceFilter = 'MAP' | 'COMBO'
 export type RevenueLineService = 'MAP' | 'COMBO' | 'UNKNOWN'
+export type RevenueRequestKind = 'FIRST' | 'FOLLOW_UP'
 
 export type RevenueFilters = { year: number; month: number; service: RevenueServiceFilter | null }
 
@@ -20,6 +21,8 @@ interface RefundBreakdown {
 export interface FinancialReportLine extends RefundBreakdown {
   orderId: string
   orderNumber: string
+  ownerName?: string
+  requestKind?: RevenueRequestKind | null
   // BE 588901a+: thông tin hiển thị của đơn; BE cũ không có nên để optional.
   farmName?: string
   farmCode?: string | null

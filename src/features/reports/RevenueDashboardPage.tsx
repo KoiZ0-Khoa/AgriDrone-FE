@@ -17,8 +17,8 @@ import { RevenueTrendChart } from './RevenueTrendChart'
 import type { TrendPoint } from './RevenueTrendChart'
 import type { FinancialReportLine, MonthlyFinancialReport, RevenueFilters, RevenueServiceFilter } from './revenueTypes'
 import {
-  REVENUE_MIN_YEAR, currentVnPeriod, incompleteReasons, isFuturePeriod, isUnauthorized, lineMatchesQuery, lineNetRevenue, percentChange, periodBeforeHistory,
-  complaintRefunds, periodInProgress, parseRevenueFilters, recentPeriods, reportNetRevenue, revenueCount, revenueError, revenueMoney, revenueSearchParams, shiftPeriod, shortOrderRef,
+  REVENUE_MIN_YEAR, currentVnPeriod, incompleteReasons, isFuturePeriod, isUnauthorized, lineMatchesQuery, lineNetCash, lineNetRevenue, percentChange, periodBeforeHistory,
+  complaintRefunds, periodInProgress, parseRevenueFilters, recentPeriods, reportLineStatus, reportNetRevenue, reportRequestKindLabel, revenueCount, revenueError, revenueMoney, revenueSearchParams, shiftPeriod, shortOrderRef,
   vnDate, vnDateTime,
 } from './revenueWorkflow'
 import type { RevenuePeriod } from './revenueWorkflow'
@@ -220,11 +220,11 @@ function ReportBody({ report, previous, trend, trendLoading }: {
 
     <div className="rv-kpis">
       <Kpi tone="primary" label="Doanh thu thuần" value={netRevenue}
-        hint="Giá trị dịch vụ công bố trừ hoàn tiền khiếu nại đã chuyển."
+        hint="Giá trị dịch vụ của các đơn đã công bố kết quả trong kỳ, sau khi trừ các khoản hoàn tiền khiếu nại về chất lượng hoặc dịch vụ trong kỳ."
         footer={<Delta current={netRevenue} previous={previous ? reportNetRevenue(previous) : undefined} previousLabel={previousLabel} />} />
-      <Kpi label="Dòng tiền thuần" value={report.netCash} hint="Tiền thực thu trong kỳ trừ tiền đã hoàn trong kỳ."
+      <Kpi label="Dòng tiền thuần" value={report.netCash} hint="Tiền cọc và thanh toán thực thu trong kỳ trừ tiền thực hoàn trong kỳ. Ví dụ, đơn mới nhận cọc nhưng chưa công bố kết quả đã có dòng tiền, còn doanh thu dịch vụ được ghi nhận khi công bố."
         footer={<Delta current={report.netCash} previous={previous?.netCash} previousLabel={previousLabel} />} />
-      <Kpi label="Dư nợ phải thu" value={report.outstandingBalances} hint="Số tiền khách còn phải thanh toán tại thời điểm lập báo cáo. Đơn chưa chốt giá không được ước tính."
+      <Kpi label="Dư nợ phải thu" value={report.outstandingBalances} hint="Số tiền khách còn phải thanh toán cho các đơn đã chốt giá, tính đến thời điểm lập báo cáo."
         footer={<span className="rv-kpi-note">Tính đến {vnDate(report.asOfUtc ?? report.generatedAt)}</span>} />
       <Kpi count label="Đơn công bố trong kỳ" value={report.publishedOrders} hint="Số đơn có giá trị dịch vụ được ghi nhận trong kỳ."
         footer={<span className="rv-kpi-note">
@@ -258,7 +258,7 @@ function ReportBody({ report, previous, trend, trendLoading }: {
       <section className="rv-card">
         <CardHead title="Số dư tại thời điểm lập báo cáo" subtitle="Không cộng dồn với nhau — mỗi dòng là một nghĩa vụ riêng" />
         <ul className="rv-balances">
-          <BalanceRow label="Cọc đang giữ" hint="Tiền cọc của đơn đang hoạt động, chưa công bố." value={report.depositsHeld} />
+          <BalanceRow label="Cọc đang giữ" hint="Tiền khách đã đặt cọc cho đơn đang xử lý. Doanh thu dịch vụ được ghi nhận khi công bố kết quả." value={report.depositsHeld} />
           <BalanceRow label="Thanh toán đang chờ" hint="Đã khởi tạo nhưng chưa ghi nhận vào tiền thực thu." value={report.pendingPayments} />
           <BalanceRow label="Nghĩa vụ hoàn tiền (khiếu nại)" hint="Khiếu nại kết quả cuối cùng đã duyệt hoàn nhưng chưa chuyển tiền." value={report.refundPayable} />
         </ul>
@@ -307,26 +307,35 @@ function OrderLines({ report }: { report: MonthlyFinancialReport }) {
     .filter(([key]) => key === 'all' || count(key) > 0)
     .map(([key, label]) => ({ value: key, label: <span className="rv-view">{label}<b>{revenueCount(count(key))}</b></span> }))
 
-  const money = (title: string, value: (line: FinancialReportLine) => number, width = 140): ColumnsType<FinancialReportLine>[number] => ({
-    title, key: title, align: 'right', width, sorter: (a, b) => value(a) - value(b), render: (_, line) => <Money value={value(line)} muteZero />,
+  const money = (title: string, value: (line: FinancialReportLine) => number, width: number, emphasis = false): ColumnsType<FinancialReportLine>[number] => ({
+    title, key: title, align: 'right', width, className: emphasis ? 'rv-money-emphasis' : undefined,
+    sorter: (a, b) => value(a) - value(b), render: (_, line) => <Money value={value(line)} muteZero />,
   })
   const columns: ColumnsType<FinancialReportLine> = [
-    { title: 'Đơn hàng', key: 'order', fixed: 'left', width: 240,
-      sorter: (a, b) => orderTitle(a).localeCompare(orderTitle(b), 'vi'),
+    { title: 'Mã đơn & ngày tạo', key: 'order', fixed: 'left', width: 162,
+      sorter: (a, b) => a.orderNumber.localeCompare(b.orderNumber, 'vi'),
       render: (_, line) => <OrderCell line={line} /> },
-    { title: 'Gói & đơn giá', key: 'service', width: 210, filters: (['MAP', 'COMBO', 'UNKNOWN'] as const).map(value => ({ value, text: serviceShort[value] })),
+    { title: 'Chủ vườn & nông trại', key: 'customer', width: 200,
+      sorter: (a, b) => (a.farmName ?? '').localeCompare(b.farmName ?? '', 'vi'),
+      render: (_, line) => <div className="rv-order">
+        <strong title={line.ownerName}>{line.ownerName?.trim() || '—'}</strong>
+        <span title={line.farmName}>{[line.farmName?.trim(), readableCode(line.farmCode)].filter(Boolean).join(' · ') || '—'}</span>
+      </div> },
+    { title: 'Loại đơn & dịch vụ', key: 'service', width: 200, filters: (['MAP', 'COMBO', 'UNKNOWN'] as const).map(value => ({ value, text: serviceShort[value] })),
       onFilter: (value, line) => line.service === value,
       render: (_, line) => <PricingCell line={line} /> },
-    money('Doanh thu thuần', lineNetRevenue, 130),
-    money('Thực thu', line => line.cashReceipts, 110),
-    money('Đã hoàn', line => line.cashRefunds, 110),
-    money('Dư nợ', line => line.outstandingBalance, 110),
-    { title: 'Tình trạng', key: 'flags', width: 150, render: (_, line) => <div className="rv-flags">
-      {line.needsReconciliation ? <Tag color="orange">Cần đối soát</Tag> : null}
-      {line.unpriced ? <Tag color="gold">Chưa chốt giá</Tag> : null}
-      {line.publishedInPeriod ? <Tag color="green">Công bố trong kỳ</Tag> : null}
-      {!line.needsReconciliation && !line.unpriced && !line.publishedInPeriod ? <span className="rv-muted">Số dư kỳ trước</span> : null}
-    </div> },
+    { title: 'Trạng thái kỳ này', key: 'status', width: 155, render: (_, line) =>
+      <Tag className="rv-line-status" color={line.needsReconciliation ? 'orange' : line.publishedInPeriod ? 'green' : undefined}>{reportLineStatus(line)}</Tag> },
+    money('Giá trị DV công bố', line => line.publishedServiceValue, 135),
+    money('Hoàn giảm trừ', line => -Math.max(0, line.completedRefunds ?? complaintRefunds(line)), 125),
+    money('Doanh thu thuần', lineNetRevenue, 135, true),
+    money('Dòng tiền thuần', lineNetCash, 135, true),
+    { title: 'Cọc giữ / Còn phải thu', key: 'balances', width: 182,
+      sorter: (a, b) => a.outstandingBalance - b.outstandingBalance,
+      render: (_, line) => <dl className="rv-line-balances">
+        <div><dt>Cọc giữ</dt><dd><Money value={line.depositsHeld} muteZero /></dd></div>
+        <div><dt>Còn phải thu</dt><dd><Money value={line.outstandingBalance} muteZero /></dd></div>
+      </dl> },
   ]
 
   return <section className="rv-card rv-lines" aria-label="Chi tiết theo đơn">
@@ -336,7 +345,7 @@ function OrderLines({ report }: { report: MonthlyFinancialReport }) {
       <Input allowClear prefix={<SearchOutlined />} placeholder="Tìm nông trại hoặc mã đơn" aria-label="Tìm nông trại hoặc mã đơn"
         value={search} onChange={event => setSearch(event.target.value)} className="rv-search" />
     </div>
-    <Table<FinancialReportLine> rowKey="orderId" dataSource={visible} columns={columns} size="middle" scroll={{ x: 1090 }}
+    <Table<FinancialReportLine> rowKey="orderId" dataSource={visible} columns={columns} size="middle" scroll={{ x: 1477 }}
       rowClassName={line => line.needsReconciliation ? 'rv-row-reconcile' : ''}
       expandable={{ expandedRowRender: line => <LineDetail line={line} />, expandRowByClick: true }}
       pagination={{ pageSize: 10, showSizeChanger: true, pageSizeOptions: [10, 20, 50], hideOnSinglePage: true, showTotal: total => `${revenueCount(total)} đơn` }}
@@ -344,14 +353,12 @@ function OrderLines({ report }: { report: MonthlyFinancialReport }) {
   </section>
 }
 
-// BE cũ chưa trả farmName (hoặc nông trại đã bị xóa): rơi về mã đơn rút gọn.
-const orderTitle = (line: FinancialReportLine) => line.farmName?.trim() || `Đơn ${shortOrderRef(line.orderNumber)}`
-
 const pricingLines = (line: FinancialReportLine) => orderPricingLines({ ...line, serviceCode: line.service })
 
 function PricingCell({ line }: { line: FinancialReportLine }) {
   const lines = pricingLines(line)
   return <div className="rv-pricing">
+    <strong>{reportRequestKindLabel(line)}</strong>
     <span className={`rv-service is-${line.service.toLowerCase()}`}>{serviceShort[line.service] ?? line.service}</span>
     {lines.map(item => <small key={item.label}>{lines.length > 1 ? `${item.label}: ` : ''}{orderPricingText(item)}</small>)}
     {!lines.length ? <small className="rv-muted">{line.isLegacy ? 'Đơn cũ, không có đơn giá V3' : 'Chưa có đơn giá chốt'}</small> : null}
@@ -361,24 +368,22 @@ function PricingCell({ line }: { line: FinancialReportLine }) {
 // Chỉ đơn V3 có trang quản lý đơn; đơn LEGACY không có link (BE caf5003 không trả đơn LEGACY ở /v3/system-admin/survey-orders).
 function OrderCell({ line }: { line: FinancialReportLine }) {
   const ref = shortOrderRef(line.orderNumber)
-  const meta = [readableCode(line.farmCode), line.orderCreatedAt ? `Tạo ${vnDate(line.orderCreatedAt)}` : null].filter(Boolean).join(' · ')
   return <div className="rv-order">
-    <strong>{line.isLegacy
-      ? <>{orderTitle(line)} <Tag className="rv-legacy">Legacy</Tag></>
-      : <Link to={`/system/survey-orders?orderId=${encodeURIComponent(line.orderId)}`} onClick={event => event.stopPropagation()} title="Mở đơn trong Quản lý đơn khảo sát">{orderTitle(line)}</Link>}</strong>
-    <span>
+    <strong>
       <Tooltip title={`Mã đơn đầy đủ: ${line.orderNumber}`}>
-        <Typography.Text className="rv-ref" copyable={{ text: line.orderNumber, tooltips: ['Sao chép mã đơn', 'Đã sao chép'] }} onClick={event => event.stopPropagation()}>{ref}</Typography.Text>
+        <Typography.Text className="rv-ref" copyable={{ text: line.orderNumber, tooltips: ['Sao chép mã đơn', 'Đã sao chép'] }} onClick={event => event.stopPropagation()}>
+          {line.isLegacy ? ref : <Link to={`/system/survey-orders?orderId=${encodeURIComponent(line.orderId)}`} title="Mở đơn trong Quản lý đơn khảo sát">{ref}</Link>}
+        </Typography.Text>
       </Tooltip>
-      {meta ? <span className="rv-muted"> · {meta}</span> : null}
-    </span>
+    </strong>
+    <span>{line.orderCreatedAt ? vnDate(line.orderCreatedAt) || '—' : '—'}</span>
   </div>
 }
 
 function LineDetail({ line }: { line: FinancialReportLine }) {
   const groups: { title: string; rows: [string, number | undefined][] }[] = [
     { title: 'Doanh thu', rows: [['Giá trị dịch vụ công bố', line.publishedServiceValue], ['Hoàn tiền khiếu nại', complaintRefunds(line)], ['Doanh thu thuần', lineNetRevenue(line)], ['Cọc giữ lại do hủy', line.cancellationRetention]] },
-    { title: 'Dòng tiền', rows: [['Tiền thực thu', line.cashReceipts], ['Tiền đã hoàn', line.cashRefunds], ['Đảo giao dịch', line.fundingReversals], ['Thanh toán đang chờ', line.pendingPayments]] },
+    { title: 'Dòng tiền', rows: [['Tiền thực thu', line.cashReceipts], ['Tiền đã hoàn', line.cashRefunds], ['Dòng tiền thuần', lineNetCash(line)], ['Đảo giao dịch', line.fundingReversals], ['Thanh toán đang chờ', line.pendingPayments]] },
     { title: 'Số dư', rows: [['Dư nợ', line.outstandingBalance], ['Cọc đang giữ', line.depositsHeld], ['Nghĩa vụ hoàn (khiếu nại)', line.refundPayable]] },
   ]
   const pricing = pricingLines(line)

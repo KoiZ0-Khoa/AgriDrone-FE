@@ -115,6 +115,25 @@ export const lineNetRevenue = (line: FinancialReportLine) => line.netRevenue ?? 
 export const complaintRefunds = (value: Pick<FinancialReportLine, 'complaintRefunds' | 'completedRefunds' | 'serviceRefunds'>) =>
   value.complaintRefunds ?? value.completedRefunds ?? value.serviceRefunds
 
+export function reportRequestKindLabel(line: Pick<FinancialReportLine, 'requestKind' | 'isLegacy'>) {
+  if (line.requestKind === 'FIRST') return 'Khảo sát lần đầu'
+  if (line.requestKind === 'FOLLOW_UP') return 'Khảo sát định kỳ'
+  return line.isLegacy ? 'Hệ cũ (Legacy)' : '—'
+}
+
+export function reportLineStatus(line: FinancialReportLine) {
+  if (line.needsReconciliation) return 'Cần đối soát'
+  if (line.publishedInPeriod) return 'Đã công bố KQ'
+  if (line.depositsHeld > 0) return 'Đang giữ cọc'
+  if (line.unpriced) return 'Chưa chốt giá'
+  if (line.outstandingBalance > 0) return 'Chờ thanh toán'
+  if ((line.completedRefunds ?? complaintRefunds(line)) > 0 || line.cashRefunds > 0) return 'Phát sinh hoàn tiền'
+  if (line.cancellationRetention > 0) return 'Hủy đơn (Giữ phí)'
+  return 'Phát sinh trong kỳ'
+}
+
+export const lineNetCash = (line: Pick<FinancialReportLine, 'cashReceipts' | 'cashRefunds'>) => line.cashReceipts - line.cashRefunds
+
 // Mã đơn sinh tự động (SO-<hex>) vô nghĩa với người đọc: giữ mã do người đặt, còn lại rút còn 6 ký tự cuối.
 export function shortOrderRef(orderNumber: string) {
   const text = orderNumber.trim()
