@@ -22,7 +22,7 @@ export function CaptureInputReview({ token, orderId, orderVersion, attempt, refr
 }) {
   const { message } = App.useApp()
   const [dialog, setDialog] = useState<{ action: ReviewAction; snapshot: string } | null>(null)
-  const [comment, setComment] = useState('')
+  const [reopenReason, setReopenReason] = useState('')
   // Only the unapproved-reopen branch honours discardPreviousMedia on the BE.
   const [discardPreviousMedia, setDiscardPreviousMedia] = useState(false)
   const operation = useRef<V3Operation | null>(null)
@@ -41,10 +41,10 @@ export function CaptureInputReview({ token, orderId, orderVersion, attempt, refr
     mutationFn: async (action: ReviewAction) => {
       if (refreshing || snapshotChanged || !canReopen || !manifestId) throw new Error('Bộ dữ liệu vừa thay đổi. Tải lại trước khi tiếp tục.')
       const base = { manifestId, expectedOrderVersion: orderVersion, expectedAttemptVersion: version }
-      const note = comment.trim()
       if (action === 'reopen') {
-        if (!note || note.length > 500) throw new Error('Nhập lý do mở lại từ 1 đến 500 ký tự.')
-        const body = { ...base, reason: note, ...(replaceApprovedInput ? { replaceApprovedInput: true } : discardPreviousMedia ? { discardPreviousMedia: true } : {}) }
+        const reason = reopenReason.trim()
+        if (!reason || reason.length > 500) throw new Error('Nhập lý do mở lại từ 1 đến 500 ký tự.')
+        const body = { ...base, reason, ...(replaceApprovedInput ? { replaceApprovedInput: true } : discardPreviousMedia ? { discardPreviousMedia: true } : {}) }
         const next = await v3OperationFor(operation.current, body)
         operation.current = next
         const result = await reopenCaptureInput(token, orderId, captureAttemptId, {
@@ -58,7 +58,7 @@ export function CaptureInputReview({ token, orderId, orderVersion, attempt, refr
         }
       } else {
         if (!canApprove || !manifestFingerprint || !processingJobId) throw new Error('Thiếu thông tin cần thiết để duyệt bộ dữ liệu.')
-        const body = { ...base, manifestFingerprint, processingJobId, ...(note ? { notes: note } : {}) }
+        const body = { ...base, manifestFingerprint, processingJobId }
         const next = await v3OperationFor(operation.current, body)
         operation.current = next
         const result = await approveCaptureInput(token, orderId, captureAttemptId, {
@@ -82,7 +82,7 @@ export function CaptureInputReview({ token, orderId, orderVersion, attempt, refr
   })
 
   function open(action: ReviewAction) {
-    setComment('')
+    setReopenReason('')
     setDiscardPreviousMedia(false)
     review.reset()
     setDialog({ action, snapshot })
@@ -108,10 +108,10 @@ export function CaptureInputReview({ token, orderId, orderVersion, attempt, refr
       styles={{ footer: { paddingBlockStart: 12 } }}
       confirmLoading={review.isPending} closable={!review.isPending} mask={{ closable: !review.isPending }}
       cancelButtonProps={{ disabled: review.isPending }}
-      okButtonProps={{ danger: replaceApprovedInput, disabled: busy || reloadNeeded || (reopening ? !canReopen || !comment.trim() : !canApprove) }}
+      okButtonProps={{ danger: replaceApprovedInput, disabled: busy || reloadNeeded || (reopening ? !canReopen || !reopenReason.trim() : !canApprove) }}
       onCancel={() => { if (!submitting.current) setDialog(null) }}
       onOk={() => {
-        if (!dialog || submitting.current || busy || reloadNeeded || (reopening ? !canReopen || !comment.trim() : !canApprove)) return
+        if (!dialog || submitting.current || busy || reloadNeeded || (reopening ? !canReopen || !reopenReason.trim() : !canApprove)) return
         submitting.current = true
         review.mutate(dialog.action)
       }}>
@@ -124,11 +124,10 @@ export function CaptureInputReview({ token, orderId, orderVersion, attempt, refr
         </Checkbox>
         {discardPreviousMedia ? <Alert style={{ marginTop: 8 }} showIcon type="warning" title="Toàn bộ ảnh/video hiện có của lần bay sẽ bị xoá vĩnh viễn, không khôi phục được." /> : null}
       </Form.Item> : null}
-      <Form.Item layout="vertical" htmlFor="capture-review-comment"
-        label={reopening ? 'Lý do mở lại (bắt buộc)' : 'Ghi chú (không bắt buộc)'}>
-        <Input.TextArea id="capture-review-comment" rows={3} value={comment} onChange={event => setComment(event.target.value)}
+      {reopening ? <Form.Item layout="vertical" htmlFor="capture-reopen-reason" label="Lý do mở lại (bắt buộc)">
+        <Input.TextArea id="capture-reopen-reason" rows={3} value={reopenReason} onChange={event => setReopenReason(event.target.value)}
           maxLength={500} showCount disabled={review.isPending} />
-      </Form.Item>
+      </Form.Item> : null}
       {snapshotChanged ? <Alert showIcon type="warning" title="Dữ liệu vừa thay đổi. Đóng hộp thoại và kiểm tra lại." /> : null}
       <SurveyMutationError error={review.error} />
     </Modal>
