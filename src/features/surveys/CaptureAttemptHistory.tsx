@@ -44,7 +44,9 @@ export function CaptureAttemptHistory({ attempts, error, loading, farmId, orderI
             content: <>
               <strong>{captureAttemptActionLabels[item.action] ?? item.action}</strong>
               <span className="form-hint"> · {dateTime(item.createdAt)} · {statusLabel(item.fromStatus)} → {statusLabel(item.toStatus)}</span>
-              {item.reason ? <div className="form-hint">{item.reason}</div> : null}
+              {item.reason ? <div className="form-hint">{item.action === 'CreateSuccessor' ? <strong>Lý do bay lại · </strong> : null}{item.reason}</div> : null}
+              {item.action === 'CreateSuccessor' && item.technicalQualityEvidence ?
+                <div className="form-hint" style={{ whiteSpace: 'pre-wrap', overflowWrap: 'anywhere' }}><strong>Căn cứ kỹ thuật · </strong>{item.technicalQualityEvidence}</div> : null}
             </>,
           }))} /> : null}
         </article>
