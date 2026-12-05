@@ -20,7 +20,7 @@ import { canRejectCaptureQuality, captureAttemptStatusLabels, v3OperationFor, v3
 import { operationFor } from '../surveys/workflow'
 import * as api from './missionApi'
 import type { DetectMissionTreesOptions, GeoJsonPolygon, ImportTelemetryResult, MediaUploadItemResult, MissionDetail, MissionMedia, MissionPlantGpsBoundaryPoint, MissionTilingJob, MissionTreeDetection, MissionYoloJob, NormalizedTelemetryLog, PlantGpsPublishResult, PlantGpsTree, ReplacePlantGpsResult, TelemetrySegment } from './missionTypes'
-import { captureBoundaryVertices, completedMissionTiling, completedMissionYolo, dateTime, dateTimeRangeLabel, fileSizeLabel, isBaselineMappingMissionCode, isMissionTilingActive, isMissionYoloActive, isNotFound, isOrthophotoTerminal, mappingGridSuggestions, mediaRoleLabels, mediaTypeLabels, mediaUploadStatusLabels, missionError, missionPurposeLabel, missionStatusLabel, orthophotoStatusLabel, publishPlantGpsError, surveyOrderIdFromMissionCode, toScreamingSnakeCase, uploadBlockerLabel, validateMappingProcessing, tilingMatchesBoundary } from './missionWorkflow'
+import { captureBoundaryVertices, completedMissionTiling, completedMissionYolo, dateTime, dateTimeRangeLabel, effectiveMissionStatus, fileSizeLabel, isBaselineMappingMissionCode, isMissionTilingActive, isMissionYoloActive, isNotFound, isOrthophotoTerminal, mappingGridSuggestions, mediaRoleLabels, mediaTypeLabels, mediaUploadStatusLabels, missionError, missionPurposeLabel, missionStatusLabel, orthophotoStatusLabel, publishPlantGpsError, surveyOrderIdFromMissionCode, toScreamingSnakeCase, uploadBlockerLabel, validateMappingProcessing, tilingMatchesBoundary } from './missionWorkflow'
 import { BoundaryTilingPanel } from './BoundaryTilingPanel'
 import { CaptureInputReview } from './CaptureInputReview'
 import { PlantGpsPasteModal } from './PlantGpsPasteModal'
@@ -39,6 +39,7 @@ function gridValue(value: number | null, unit: string) {
 const missionStepTitles = ['Preflight', 'Bay', 'Upload & Telemetry', 'Ghép bản đồ', 'Ranh giới, YOLO & Publish GPS']
 const diseaseCaptureStepTitles = ['Preflight', 'Bay', 'Upload & Telemetry', 'Chốt & duyệt dữ liệu', 'Nhận diện bệnh']
 const v3MissionStepTitles = ['Preflight', 'Bay', 'Upload & Telemetry', 'Chốt & duyệt dữ liệu', 'Ghép bản đồ', 'Ranh giới & YOLO']
+const plantHealthStepTitles = ['Preflight', 'Bay', 'Upload & Telemetry', 'Nhận diện bệnh', 'Chuyển kết quả kiểm duyệt']
 function missionStepIndex(status: string, preflightDone: boolean) {
   if (status === 'DRAFT') return 0
   if (status === 'SCHEDULED') return preflightDone ? 1 : 0
@@ -207,6 +208,7 @@ export function ManagerMissionDetailPage() {
   const diseaseReady = diseaseCapture && captureCanProcess && ['READY_FOR_PROCESSING', 'PROCESSING', 'AWAITING_REVIEW', 'PROCESSING_FAILED', 'COMPLETED'].includes(status ?? '')
   const diseaseInputApproved = diseaseReady || (diseaseCapture && captureAttempt?.status === 'ACCEPTED')
   const captureFrozen = linkedCapture && ['UPLOADED', 'PROCESSING', 'ACCEPTED'].includes(captureAttempt?.status ?? '')
+  const captureAccepted = linkedCapture && captureAttempt?.status === 'ACCEPTED'
   const uploading = status === 'UPLOADING'
   const canResetUpload = !v3Capture && ['UPLOADING', 'UPLOAD_FAILED', 'READY_FOR_PROCESSING', 'PROCESSING_FAILED'].includes(status ?? '')
   const mediaQuery = useQuery({ queryKey: ['mission-media', farmId, missionId, mediaPage.current, mediaPage.pageSize], queryFn: ({ signal }) => api.getMissionMedia(token, farmId, missionId, mediaPage.current, mediaPage.pageSize, signal), enabled: postFlight, placeholderData: keepPreviousData })
@@ -745,6 +747,12 @@ export function ManagerMissionDetailPage() {
   }
 
   const nextCaptureStep = orthophotoEligible || diseaseInputApproved ? 4 : captureFrozen ? 3 : 2
+  const stepTitles = diseaseCapture ? diseaseCaptureStepTitles : v3Capture ? v3MissionStepTitles : isPlantHealth ? plantHealthStepTitles : missionStepTitles
+  // Lần bay đã được chấp nhận: mọi bước đã xong (current = số bước → tất cả hiện dấu tích).
+  const currentStep = v3Capture && captureAccepted ? stepTitles.length
+    : v3Capture && postFlight ? !diseaseCapture && orthophotoStatusQuery.data?.status === 'COMPLETED' ? 5 : nextCaptureStep
+    : missionStepIndex(status ?? mission?.status ?? '', preflightDone)
+  const displayStatus = effectiveMissionStatus(status ?? mission?.status ?? '', captureAccepted ? captureAttempt?.status : null)
   const back = <Link className="back-link" to="/manager/orders"><ArrowLeftOutlined /> Đơn khảo sát được giao</Link>
   if (missionQuery.isPending) return <>{back}<CommonState type="loading" /></>
   if (missionQuery.isError) return <>{back}<CommonState type="error" description={missionError(missionQuery.error)} retry={() => missionQuery.refetch()} /></>
@@ -754,7 +762,7 @@ export function ManagerMissionDetailPage() {
     {back}
     <section className="resource-page-heading">
       <div><span className="page-kicker">Nhiệm vụ bay</span><h1>{diseaseCapture ? 'Nhiệm vụ bay bệnh COMBO' : latest?.purpose ? missionPurposeLabel(latest.purpose) : 'Nhiệm vụ bay'}</h1>{droneQuery.data ? <p>{droneQuery.data.name}</p> : null}<CopyReference value={mission.missionCode} label="Sao chép mã nhiệm vụ" /></div>
-      <Space wrap><Tag color="blue">{missionStatusLabel(status ?? mission.status)}</Tag>
+      <Space wrap><Tag color={displayStatus === 'COMPLETED' ? 'success' : 'blue'}>{missionStatusLabel(displayStatus)}</Tag>
         {canRejectQuality ? <Button danger disabled={captureRefreshing} onClick={openRejectQuality}>Từ chối chất lượng</Button> : null}
         <Button icon={<ReloadOutlined />} onClick={() => {
         void missionQuery.refetch()
@@ -769,11 +777,7 @@ export function ManagerMissionDetailPage() {
         <div><dt>Phiên bản</dt><dd>v{version}</dd></div>
       </dl>
     </section>
-    <Steps className="mission-steps" size="small"
-      current={v3Capture && postFlight
-        ? !diseaseCapture && orthophotoStatusQuery.data?.status === 'COMPLETED' ? 5 : nextCaptureStep
-        : missionStepIndex(status ?? mission.status, preflightDone)}
-      items={(diseaseCapture ? diseaseCaptureStepTitles : v3Capture ? v3MissionStepTitles : isPlantHealth ? ['Preflight', 'Bay', 'Upload & Telemetry', 'Nhận diện bệnh', 'Chuyển kết quả kiểm duyệt'] : missionStepTitles).map(title => ({ title }))} />
+    <Steps className="mission-steps" size="small" current={currentStep} items={stepTitles.map(title => ({ title }))} />
     {!draft && !scheduled && !inFlight && !flightFailed && !postFlight && !orthophotoEligible && !canResetUpload ? <StatusNote title={`Nhiệm vụ đang ở trạng thái "${missionStatusLabel(status ?? mission.status)}"`} description="Không có thao tác nào ở bước này." /> : null}
     {flightFailed ? <Alert className="workflow-notice" type="warning" showIcon message="Chuyến bay trước đã lỗi." description={v3Capture ? 'Xem quyết định bay lại trên đơn khảo sát.' : 'Chỉ lên lịch lại được nếu quyết định khắc phục khi báo lỗi là "Cần lên lịch lại".'} /> : null}
     {!draft ? <StepSection title="Checklist trước khi bay" status={scheduled && !preflightDone ? 'active' : 'done'} summary={preflightDone ? `Phù hợp để bay: ${preflightSuitable ? 'Có' : 'Không'}.` : undefined}>
@@ -927,7 +931,7 @@ export function ManagerMissionDetailPage() {
         {!v3Capture || telemetryEligible ? <Button type="primary" disabled={selectedSegmentIndexes.length === 0 || (v3Capture && uploadMutation.isPending)} loading={importMutation.isPending} onClick={() => importMutation.mutate()}>Import telemetry đã chọn</Button> : null}
       </> : null}
     </StepSection> : null}
-    {v3Capture && postFlight ? <StepSection title="Chốt & duyệt dữ liệu đầu vào" status={orthophotoEligible || diseaseInputApproved ? 'done' : 'active'} summary="Đã duyệt bộ dữ liệu đầu vào."
+    {v3Capture && postFlight ? <StepSection title="Chốt & duyệt dữ liệu đầu vào" status={orthophotoEligible || diseaseInputApproved || captureAccepted ? 'done' : 'active'} summary="Đã duyệt bộ dữ liệu đầu vào."
       actions={canReplaceApprovedInput && captureOrder.data && captureAttempt ? <CaptureInputReview key={captureAttempt.captureAttemptId}
         token={token} orderId={captureOrderId} orderVersion={captureOrder.data.orderVersion} attempt={captureAttempt} replaceApprovedInput
         refreshing={captureRefreshing} refresh={refreshReplacementUpload}
@@ -954,6 +958,8 @@ export function ManagerMissionDetailPage() {
         </Flex>
         : captureFrozen ? <Flex vertical gap="middle">
           <StatusNote tone="success" title="Đã duyệt bộ dữ liệu đầu vào" />
+          {captureAccepted ? <StatusNote tone="success" title="Lần bay đã được chấp nhận · Nhiệm vụ hoàn tất"
+            description={diseaseCapture ? 'Kết quả nhận diện bệnh đã được chốt trên đơn khảo sát.' : 'Bản đồ của lần bay đã được duyệt. Xem kết quả trên đơn khảo sát.'} /> : null}
           {captureCanProcess && !orthophotoEligible && !diseaseReady ? <>
             <StatusNote tone="waiting" title={diseaseCapture ? 'Chờ nhiệm vụ sẵn sàng nhận diện bệnh' : 'Chờ nhiệm vụ sẵn sàng ghép bản đồ'}
               description={`Trạng thái nhiệm vụ: ${missionStatusLabel(status ?? mission.status)}.`} />

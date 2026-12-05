@@ -19,8 +19,9 @@ export function isBaselineMappingMissionCode(missionCode: string): boolean {
 }
 
 export function surveyOrderIdFromMissionCode(missionCode: string): string | null {
-  // V3 Capture and reflight codes also embed the order ID in the N format.
-  const match = /^ORD-([0-9a-f]{32})-/i.exec(missionCode) ?? /^V3(?:CAP|DIS|R\d+)-([0-9a-f]{32})$/i.exec(missionCode)
+  // V3 Capture and reflight codes also embed the order ID in the N format. A re-prepared first capture
+  // gets an attempt-index suffix: V3CAP-{N}-{attemptIndex}.
+  const match = /^ORD-([0-9a-f]{32})-/i.exec(missionCode) ?? /^V3(?:CAP|DIS|R\d+)-([0-9a-f]{32})(?:-\d+)?$/i.exec(missionCode)
   if (!match) return null
   const hex = match[1].toLowerCase()
   return `${hex.slice(0, 8)}-${hex.slice(8, 12)}-${hex.slice(12, 16)}-${hex.slice(16, 20)}-${hex.slice(20)}`
@@ -47,6 +48,12 @@ const missionStatusLabelsByCode: Record<string, string> = {
 }
 export function missionPurposeLabel(raw: string | null) { return raw ? missionPurposeLabelsByCode[toScreamingSnakeCase(raw)] ?? raw : 'Chưa xác định' }
 export function missionStatusLabel(raw: string) { return missionStatusLabelsByCode[toScreamingSnakeCase(raw)] ?? raw }
+// BE chưa chốt Mission V3 (purpose Capture) về COMPLETED khi lần bay được chấp nhận: V3CAP đứng ở AWAITING_REVIEW,
+// V3DIS đứng ở READY_FOR_PROCESSING. Lần bay ACCEPTED là trạng thái cuối, nên hiển thị nhiệm vụ là Hoàn tất.
+export function effectiveMissionStatus(raw: string, attemptStatus?: string | null) {
+  const status = toScreamingSnakeCase(raw)
+  return attemptStatus === 'ACCEPTED' && status !== 'CANCELLED' && status !== 'FLIGHT_FAILED' ? 'COMPLETED' : status
+}
 
 // Literal strings from UploadMissionMediaItemResponse — not run through the SCREAMING_SNAKE_CASE enum converter.
 export const mediaUploadStatusLabels: Record<string, string> = { Completed: 'Thành công', Failed: 'Lỗi', NotAttempted: 'Chưa thử (đợt dừng do file trước lỗi)' }
