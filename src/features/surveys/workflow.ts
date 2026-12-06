@@ -39,7 +39,7 @@ export const priceLabel = (amount: number, currency: string) => `${new Intl.Numb
 export function isEligibleManager(manager: Manager) {
   return manager.status === 'ACTIVE' && manager.availability === 'AVAILABLE'
 }
-export function workflowError(error: unknown) {
+export function workflowError(error: unknown, apiFallback?: string) {
   if (error instanceof ApiError && !error.code && [502, 503, 504].includes(error.status) && ['Không thể xử lý yêu cầu.', 'Bad Gateway', 'Service Unavailable', 'Gateway Timeout'].includes(error.message)) return 'Chưa kết nối được máy chủ. Vui lòng thử lại sau.'
   if (error instanceof ApiError) {
     const messages: Record<string, string> = {
@@ -57,6 +57,7 @@ export function workflowError(error: unknown) {
       'Payment.ProviderUnavailable': 'Chưa kết nối được cổng thanh toán. Vui lòng thử lại sau.',
       'QualityRefund.PoleOutsideReleasedResult': 'Một hoặc nhiều trụ đã chọn không có trong kết quả của đơn này. Kiểm tra lại mã trụ và gửi lại.',
       'SurveyAppointment.ActivePaymentBlocksReschedule': 'Đơn đã có giao dịch đang hiệu lực nên chưa thể đổi lịch dịch vụ.',
+      'SurveyAppointment.PreflightPostponementRequiresLaterDate': 'Kiểm tra trước bay chưa đạt. Hãy chọn ngày bay mới sau ngày của lịch đã hoãn.',
       'SurveyRequest.FarmProfileIncomplete': 'Thông tin nông trại chưa đầy đủ hoặc chưa hợp lệ. Cần có tên, địa chỉ, diện tích lớn hơn 0 và tọa độ tâm hợp lệ. Nhờ Manager phụ trách cập nhật trước khi gửi yêu cầu khảo sát.',
       'SurveyRequest.FollowUpBaselineRequired': 'Nông trại chưa có bản đồ nền đã bàn giao để đăng ký khảo sát lại.',
       'SurveyRequest.PublicIntakeDisabled': 'Hệ thống đang tạm dừng nhận yêu cầu khảo sát. Tải lại trang để kiểm tra dịch vụ đang mở.',
@@ -72,6 +73,7 @@ export function workflowError(error: unknown) {
     if (error.status === 409 && (error.code?.endsWith('VersionConflict') || error.code?.includes('ConcurrentUpdate'))) return 'Dữ liệu đã được cập nhật. Tải lại và kiểm tra trước khi tiếp tục.'
   }
   if (error instanceof ApiError && error.status === 403) return 'Bạn không có quyền thực hiện thao tác này.'
+  if (error instanceof ApiError && apiFallback) return apiFallback
   if (error instanceof TypeError) return 'Không kết nối được máy chủ. Hãy kiểm tra kết nối và thử lại.'
   return error instanceof Error ? error.message : 'Không thể xử lý yêu cầu.'
 }

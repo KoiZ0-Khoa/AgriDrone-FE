@@ -89,6 +89,11 @@ test('workflowError translates V3 coordinator and module codes, and keeps raw te
   assert.match(surveyWorkflow.workflowError(error(409, 'DRONE_CAPABILITY_MISMATCH')), /không đủ khả năng/)
   assert.match(surveyWorkflow.workflowError(error(403, 'CaptureAttempts.ManagerForbidden')), /không còn là Manager được phân công/)
   assert.match(surveyWorkflow.workflowError(error(409, 'Cancellation.RetentionExceedsAllowedCap')), /vượt mức cho phép/)
+  assert.equal(surveyWorkflow.workflowError(error(400, 'SurveyAppointment.PreflightPostponementRequiresLaterDate'), 'Chưa gửi được đề xuất lịch bay.'),
+    'Kiểm tra trước bay chưa đạt. Hãy chọn ngày bay mới sau ngày của lịch đã hoãn.')
+  assert.equal(surveyWorkflow.workflowError(error(500, 'BRAND_NEW_CODE', 'Detail from BE.'), 'Chưa gửi được đề xuất lịch bay.'),
+    'Chưa gửi được đề xuất lịch bay.')
+  assert.equal(surveyWorkflow.workflowError(new Error('Chọn ngày bay hợp lệ.'), 'Chưa gửi được đề xuất lịch bay.'), 'Chọn ngày bay hợp lệ.')
   assert.equal(surveyWorkflow.workflowError(error(409, 'BRAND_NEW_CODE', 'Detail from BE.')), 'Detail from BE.')
   for (const [code, message] of Object.entries(v3.v3ErrorMessages)) assert.ok(message.trim().length > 10, code)
 })

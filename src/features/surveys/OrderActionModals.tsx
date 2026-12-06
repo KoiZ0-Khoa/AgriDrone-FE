@@ -29,9 +29,11 @@ export function AppointmentModal({ token, order, scope, close, done }: { token: 
     <p><strong>{snapshot.order.farmName}</strong> · {snapshot.order.surveyServiceName}</p><p>Lịch chỉ chính thức khi Owner xác nhận. Sau khi xác nhận, Owner trả cọc (nếu chưa đủ) rồi đơn chuyển sang bước sẵn sàng bay.</p>
     <Form form={form} layout="vertical" disabled={mutation.isPending || locked} onFinish={values => { if (!mutation.isPending && !locked) mutation.mutate(values) }}>
       <FormSubmit disabled={mutation.isPending || locked} />
-      <Form.Item name="date" label="Ngày bay" rules={[{ required: true }]}><Input type="date" min={operationsDate()} /></Form.Item>
+      <Form.Item name="date" label="Ngày bay" rules={[{ required: true, message: 'Chọn ngày bay.' }]}><Input type="date" min={operationsDate()} /></Form.Item>
     </Form>
-    <MutationError error={mutation.error} />
+    {mutation.error ? <Alert showIcon type="error" title={workflowError(mutation.error, locked
+      ? 'Chưa thể đề xuất lịch bay. Hãy đóng biểu mẫu và tải lại đơn khảo sát.'
+      : 'Chưa gửi được đề xuất lịch bay. Hãy kiểm tra ngày đã chọn và thử lại.')} /> : null}
   </Modal>
 }
 
