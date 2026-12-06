@@ -17,7 +17,7 @@ import { DiseaseCaptureScheduleModal } from './DiseaseCaptureScheduleModal'
 import { ManagerQualityRefundPanel } from './ManagerQualityRefundPanel'
 import { getAssignedOrder, getAssignedOrders, getOrderScope } from './orderApi'
 import type { Appointment, AssignedOrder } from './orderTypes'
-import { appointmentStatusLabels, orderStageNotices, matchingOrderSnapshot, orderStatusLabels, canOpenHealthReview, canProposeCaptureAppointment, capturePreparationWindow } from './orderWorkflow'
+import { appointmentStatusLabels, orderStageNotices, matchingOrderSnapshot, orderStatusLabels, canOpenHealthReview, canPrepareCaptureAfterAttempts, canProposeCaptureAppointment, capturePreparationWindow } from './orderWorkflow'
 import { appointmentScheduleLabel, dateTime, workflowError } from './workflow'
 import { AppointmentModal, BoundaryVerificationModal, QualityReflightModal } from './OrderActionModals'
 import { PrepareCaptureAttemptModal } from './PrepareCaptureAttemptModal'
@@ -96,8 +96,8 @@ export function ManagerOrderDetailPage() {
   const canRescheduleDisease = consistent && comboOrder && diseaseAppointment && scope.orderStatus === 'READY_FOR_CAPTURE' &&
     order.currentAppointmentStatus === 'CONFIRMED' && attempts.isSuccess && !!plannedDisease
   const canReflight = consistent && v3Order && attempts.isSuccess && canCreateQualityReflight(scope.orderStatus, attempts.data)
-  const preparingFirstFlight = consistent && v3Order && scope.orderStatus === 'READY_FOR_CAPTURE' && attempts.isSuccess && attempts.data.length === 0
-  const captureWindow = preparingFirstFlight && attempts.data ? capturePreparationWindow(order, scope, attempts.data) : null
+  const preparingCapture = consistent && v3Order && scope.orderStatus === 'READY_FOR_CAPTURE' && attempts.isSuccess && canPrepareCaptureAfterAttempts(attempts.data)
+  const captureWindow = preparingCapture ? capturePreparationWindow(order, scope, attempts.data) : null
   const missionPurpose = consistent && !v3Order ? missionPurposeFor(order, scope.orderStatus) : null
   // Lịch đã đề xuất và đang chờ Owner: gộp với ghi chú bước "Chờ chốt lịch bay" thành một dòng trạng thái.
   const proposedPending = consistent && order.currentAppointmentStatus === 'PROPOSED'
@@ -124,7 +124,7 @@ export function ManagerOrderDetailPage() {
         {consistent && !scope.requiresBaselineMapping && scope.orderStatus === 'PENDING_BOUNDARY_VERIFICATION' ? <Button type="primary" disabled={busy} onClick={() => setAction('boundary')}>Xác minh ranh giới</Button> : null}
         {consistent && scope.requiresBaselineMapping && scope.orderStatus === 'AWAITING_BASELINE_REVIEW' ? <Button type="primary" disabled={busy} onClick={() => setAction('corners')}>Đánh dấu 4 góc trên ảnh trực giao</Button> : null}
         {missionPurpose ? <Button disabled={busy} onClick={() => setAction('prepare-mission')}>Chuẩn bị nhiệm vụ bay · {missionPurposeLabels[missionPurpose]}</Button> : null}</Space>
-      {preparingFirstFlight && order.currentAppointmentStatus === 'CONFIRMED' && !captureWindow ? <Alert className="workflow-notice" showIcon type="warning" title="Chưa thể chuẩn bị lần bay" description={order.currentAppointmentEndAt && Date.parse(order.currentAppointmentEndAt) <= Date.now() ? 'Lịch bay đã hết giờ. Cần chốt lại lịch với Owner.' : 'Thiếu thông tin khung giờ Capture đã xác nhận. Tải lại đơn để kiểm tra.'} /> : null}
+      {preparingCapture && order.currentAppointmentStatus === 'CONFIRMED' && !captureWindow ? <Alert className="workflow-notice" showIcon type="warning" title="Chưa thể chuẩn bị lần bay" description={order.currentAppointmentEndAt && Date.parse(order.currentAppointmentEndAt) <= Date.now() ? 'Lịch bay đã hết giờ. Cần chốt lại lịch với Owner.' : 'Thiếu thông tin khung giờ Capture đã xác nhận. Tải lại đơn để kiểm tra.'} /> : null}
       {prepared?.orderId === orderId ? <StatusNote tone="success" title={`Đã chuẩn bị lần bay ${prepared.attemptIndex}`} description={<Link className="workflow-detail-link" to={`/manager/farms/${encodeURIComponent(order.farmId)}/missions/${encodeURIComponent(prepared.missionId)}?orderId=${encodeURIComponent(orderId)}`}>Mở nhiệm vụ để làm checklist trước bay →</Link>} /> : null}
       {canLookUpMapping && mappingVersions.isError ? <Alert className="workflow-notice" type="warning" showIcon title="Không kiểm tra được bản đồ đã duyệt" description={workflowError(mappingVersions.error)} /> : null}
       {diseaseSchedule?.orderId === orderId ? <StatusNote tone="success"

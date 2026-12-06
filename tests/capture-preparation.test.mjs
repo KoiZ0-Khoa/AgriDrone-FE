@@ -22,15 +22,18 @@ const order = {
 }
 const scope = { surveyOrderId: 'order', farmId: 'farm', tenantId: 'tenant', orderVersion: 31, orderStatus: 'READY_FOR_CAPTURE', requiresBaselineMapping: true }
 
-test('initial V3 capture preparation requires a fresh confirmed capture window and no existing attempt', () => {
+test('V3 capture preparation uses a confirmed window and ignores cancelled or failed flights', () => {
   const now = Date.parse('2099-03-03T21:00:00Z')
   assert.deepEqual(workflow.capturePreparationWindow(order, scope, [], now), window)
+  assert.deepEqual(workflow.capturePreparationWindow(order, scope, [{ status: 'CANCELLED' }], now), window)
+  assert.deepEqual(workflow.capturePreparationWindow(order, scope, [{ status: 'FLIGHT_FAILED' }], now), window)
   for (const change of [{ surveyServiceCode: 'PLANT_HEALTH' }, { orderVersion: 32 }, { status: 'AWAITING_DEPOSIT' },
     { currentAppointmentStatus: 'PROPOSED' }, { currentAppointmentPurpose: 'PAID_SERVICE' }, { currentAppointmentVersion: 0 },
     { currentAppointmentStartAt: undefined }, { currentAppointmentEndAt: window.startAt }]) {
     assert.equal(workflow.capturePreparationWindow({ ...order, ...change }, scope, [], now), null)
   }
   assert.equal(workflow.capturePreparationWindow(order, scope, [{ status: 'PLANNED' }], now), null)
+  assert.equal(workflow.capturePreparationWindow(order, scope, [{ status: 'REFLIGHT_REQUIRED' }], now), null)
   assert.equal(workflow.capturePreparationWindow(order, scope, [], Date.parse(window.endAt)), null)
 })
 

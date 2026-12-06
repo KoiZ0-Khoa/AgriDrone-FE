@@ -32,9 +32,12 @@ export function canProposeCaptureAppointment(order: AssignedOrder, scope: OrderS
     : order.currentAppointmentVersion === null && order.currentAppointmentStatus === null
 }
 
+export const canPrepareCaptureAfterAttempts = (attempts: readonly V3CaptureAttempt[]) =>
+  attempts.every(attempt => attempt.status === 'CANCELLED' || attempt.status === 'FLIGHT_FAILED')
+
 export function capturePreparationWindow(order: AssignedOrder, scope: OrderScope, attempts: readonly V3CaptureAttempt[], now = Date.now()) {
   if (!matchingOrderSnapshot(order, scope) || scope.orderStatus !== 'READY_FOR_CAPTURE' ||
-      !v3ServiceKind(order.surveyServiceCode) || attempts.length !== 0 ||
+      !v3ServiceKind(order.surveyServiceCode) || !canPrepareCaptureAfterAttempts(attempts) ||
       order.currentAppointmentPurpose !== 'CAPTURE' || order.currentAppointmentStatus !== 'CONFIRMED' ||
       !order.currentAppointmentId || !validVersion(order.currentAppointmentVersion)) return null
 
