@@ -1,6 +1,6 @@
 import { readableCode } from '../../components/RecordReference'
 import { ArrowLeftOutlined, ArrowRightOutlined, CopyOutlined, EditOutlined, EnvironmentOutlined, ExportOutlined, ReloadOutlined } from '@ant-design/icons'
-import { useQuery, useQueryClient } from '@tanstack/react-query'
+import { useQueries, useQuery, useQueryClient } from '@tanstack/react-query'
 import { Alert, App, Button, Space, Table, Tag } from 'antd'
 import { lazy, Suspense, useState, type ReactNode } from 'react'
 import { Link, useParams } from 'react-router-dom'
@@ -18,7 +18,8 @@ import { SurveyMutationError } from './SurveyMutationError'
 import { dateTime, workflowError } from './workflow'
 import { getFarmMissions } from '../missions/missionApi'
 import type { MissionListItem } from '../missions/missionTypes'
-import { missionStatusLabel } from '../missions/missionWorkflow'
+import { effectiveMissionStatus, missionStatusLabel, surveyOrderIdFromMissionCode } from '../missions/missionWorkflow'
+import { getCaptureAttempts } from './v3Api'
 import { StatusNote } from '../../components/StatusNote'
 
 // Dùng chung bản đồ xem nhanh + CSS .farm-overview-* với trang chi tiết nông trại của Owner (features/farms/FarmDetailPage).
@@ -43,6 +44,22 @@ export function ManagerFarmDetailPage() {
   // Danh sách đầy đủ, không phụ thuộc việc suy ra Mission từ Order (missionCode prefix) — luôn là đường vào Mission dù Mission
   // có gắn đúng Order hay không (BE chưa có GET 1 Mission riêng, xem ghi chú trong mission-flight-plan-2026-10-30.md).
   const missionsQuery = useQuery({ queryKey: ['manager-farm-missions', farmId], queryFn: ({ signal }) => getFarmMissions(token, farmId, 1, 50, signal), enabled: Boolean(assignment) })
+  // Nhiệm vụ V3 lấy trạng thái cuối từ lần bay (xem effectiveMissionStatus). Cùng queryKey với trang nhiệm vụ/đơn nên cache dùng chung.
+  const v3OrderIds = [...new Set((missionsQuery.data?.items ?? [])
+    .filter(mission => /^V3(?:CAP|DIS|R\d+)-/i.test(mission.missionCode))
+    .map(mission => surveyOrderIdFromMissionCode(mission.missionCode))
+    .filter((id): id is string => !!id))]
+  const attemptStatusByMission = useQueries({
+    queries: v3OrderIds.map(orderId => ({
+      queryKey: ['capture-attempts', orderId],
+      queryFn: ({ signal }: { signal: AbortSignal }) => getCaptureAttempts(token, orderId, signal),
+      retry: false,
+    })),
+    combine: results => new Map(results.flatMap(result => (result.data ?? [])
+      .filter(attempt => attempt.missionId)
+      .map(attempt => [attempt.missionId!, attempt.status] as const))),
+  })
+  const missionStatus = (mission: MissionListItem) => effectiveMissionStatus(mission.status, attemptStatusByMission.get(mission.id))
   const publishedMapId = detail.data?.publishedBaseMap?.id
   // Bản đồ nền đã công bố: số trụ + vị trí trụ cho bản đồ xem nhanh. Lỗi thì chỉ hiện "—", không chặn trang.
   const mapsQuery = useQuery({ queryKey: ['manager-farm-overview-maps', farmId], queryFn: ({ signal }) => getMapVersions(token, farmId, false, signal), enabled: Boolean(publishedMapId), retry: false })
@@ -68,7 +85,7 @@ export function ManagerFarmDetailPage() {
   const publishedMap = mapsQuery.data?.find(map => map.versionId.toLowerCase() === publishedMapId?.toLowerCase())
   const plants = mapDetailQuery.data?.plants.filter(plant => plant.lifecycleStatus.toUpperCase() === 'ACTIVE' && Number.isFinite(plant.lat) && Number.isFinite(plant.lon)) ?? []
   const missions = missionsQuery.data?.items ?? []
-  const runningMissions = missions.filter(mission => !finishedMission(mission.status)).length
+  const runningMissions = missions.filter(mission => !finishedMission(missionStatus(mission))).length
   const mapLoading = mapDetailQuery.isLoading
   const showMap = !mapLoading && (plants.length > 0 || !!boundary?.geometry || !!center)
   const canEditBoundary = !!boundary && !busy && active && validVersion && !!boundary.geometry && Number.isSafeInteger(boundary.versionNumber) && boundary.versionNumber >= 1
@@ -151,7 +168,7 @@ export function ManagerFarmDetailPage() {
       {missionsQuery.isError ? <CommonState type="error" description={workflowError(missionsQuery.error)} retry={() => missionsQuery.refetch()} />
         : <Table<MissionListItem> rowKey="id" size="small" loading={missionsQuery.isPending} dataSource={missions} pagination={false} locale={{ emptyText: 'Chưa có nhiệm vụ bay nào.' }} columns={[
           { title: 'Mã nhiệm vụ', render: (_, mission) => readableCode(mission.missionCode) ?? mission.missionCode },
-          { title: 'Trạng thái', render: (_, mission) => missionStatusLabel(mission.status) },
+          { title: 'Trạng thái', render: (_, mission) => missionStatusLabel(missionStatus(mission)) },
           { title: 'Lịch bay', render: (_, mission) => mission.scheduledAt ? dateTime(mission.scheduledAt) : 'Chưa lên lịch' },
           { title: 'Tạo lúc', render: (_, mission) => dateTime(mission.createdAt) },
           { title: 'Thao tác', render: (_, mission) => <Link className="workflow-detail-link" to={`${farmPath}/missions/${encodeURIComponent(mission.id)}`}>Xem →</Link> },
