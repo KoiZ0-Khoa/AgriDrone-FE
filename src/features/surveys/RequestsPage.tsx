@@ -122,7 +122,7 @@ function ReviewModal({ token, type, request, close, done }: { token: string; typ
         {managers.isError ? <Alert type="error" title={workflowError(managers.error)} action={<Button onClick={() => { void managers.refetch() }}>Thử lại</Button>} /> : managers.isSuccess && !eligible.length ? <p className="form-hint">Trang này chưa có Manager đủ điều kiện. Kiểm tra hồ sơ và khả năng nhận việc hoặc chuyển trang.</p> : null}
       </> : type === 'approve' ? <p className="form-hint">Giữ Manager hiện đang phụ trách nông trại này.</p> : null}
       <Form.Item label={type === 'approve' ? 'Lý do phê duyệt' : 'Lý do từ chối'} name="reason" rules={[{ required: true, whitespace: true, message: 'Nhập lý do quyết định' }, { max: 4000 }]}><Input.TextArea rows={3} maxLength={4000} /></Form.Item>
-      <Form.Item label="Ghi chú kiểm tra" name="notes"><Input.TextArea rows={2} maxLength={4000} /></Form.Item>
+      {type === 'reject' ? <Form.Item label="Ghi chú kiểm tra" name="notes"><Input.TextArea rows={2} maxLength={4000} /></Form.Item> : null}
     </Form>
     {mutation.isError ? <Alert showIcon type="error" title={workflowError(mutation.error)} description={mutation.error instanceof ApiError ? <div className="workflow-prewrap">
       {workflowError(mutation.error) !== mutation.error.message ? <p>Lý do từ máy chủ: {mutation.error.message}</p> : null}
