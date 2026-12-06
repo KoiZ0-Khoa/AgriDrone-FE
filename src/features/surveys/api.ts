@@ -19,6 +19,26 @@ export const createManager = (token: string, userId: string) => apiRequest<Manag
 export const changeManagerState = (token: string, profileId: string, state: 'activate' | 'suspend', body: { reason: string; expectedVersion: number }) => apiRequest<Manager>(`/api/system/managers/${id(profileId)}/${state}`, { method: 'PUT', token, body })
 export const changeManagerAvailability = (token: string, profileId: string, body: { availability: Manager['availability']; reason: string; expectedVersion: number }) => apiRequest<Manager>(`/api/system/managers/${id(profileId)}/availability`, { method: 'PUT', token, body })
 export const getServices = (token: string, signal?: AbortSignal) => apiRequest<SurveyService[]>(adminServices, { token, signal })
+
+const intakeServiceCopy = {
+  MAP: {
+    name: 'Chỉ bay bản đồ',
+    description: 'Lập bản đồ trực giao độ phân giải cao và xác định vị trí các trụ thanh long.',
+    preliminaryLimitations: [
+      'Phạm vi khảo sát gồm ranh giới nông trại và vị trí các trụ.',
+      'Gói này không bao gồm sàng lọc bệnh.',
+    ],
+  },
+  COMBO: {
+    name: 'Gói bản đồ và khảo sát sức khỏe cây',
+    description: 'Lập bản đồ trực giao, xác định vị trí các trụ và sàng lọc dấu hiệu bệnh bằng ảnh đa phổ.',
+    preliminaryLimitations: [
+      'Chỉ sàng lọc các tình trạng đã được cấu hình cho dịch vụ.',
+      'Các dấu hiệu nghi ngờ cần được chuyên gia nông học kiểm tra trước khi xác nhận.',
+    ],
+  },
+}
+
 // Web chỉ nhận yêu cầu khảo sát V3 (MAP / COMBO). Danh mục chưa mở đăng ký (isBookable = false) thì trả danh sách rỗng
 // để trang hiện "Chưa có dịch vụ nhận yêu cầu", không còn quay về danh mục cũ.
 export async function getSurveyIntakeCatalogue(signal?: AbortSignal): Promise<SurveyIntakeCatalogue> {
@@ -26,9 +46,10 @@ export async function getSurveyIntakeCatalogue(signal?: AbortSignal): Promise<Su
   if (!v3?.isBookable) return { services: [] }
   return {
     sharedDeposit: v3.sharedDeposit,
-    services: v3.services
-      .filter(service => service.code === 'MAP' || service.code === 'COMBO')
-      .map(service => ({ ...service, name: service.code === 'MAP' ? 'Chỉ bay bản đồ' : 'Combo bản đồ + khảo sát sức khỏe cây' })),
+    services: v3.services.flatMap(service => {
+      if (service.code !== 'MAP' && service.code !== 'COMBO') return []
+      return [{ ...service, ...intakeServiceCopy[service.code] }]
+    }),
   }
 }
 export const getPriceHistory = (token: string, serviceId: string, signal?: AbortSignal) => apiRequest<PriceHistory[]>(`${adminServices}/${id(serviceId)}/prices`, { token, signal, cache: 'no-store' })

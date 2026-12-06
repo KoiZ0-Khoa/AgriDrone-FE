@@ -177,10 +177,12 @@ test('Intake offers MAP and COMBO only for a bookable V3 catalogue and never fal
   const calls = []
   const controller = new AbortController()
   const sharedDeposit = { amount: 100000, currency: 'VND' }
-  const service = { description: 'Mapping', pricePerPole: 1000, currency: 'VND', preliminaryLimitations: [] }
+  const service = { name: 'Mapping', description: 'High-resolution orthophoto and pole mapping for dragon fruit farms.', pricePerPole: 1000, currency: 'VND', preliminaryLimitations: ['Boundary and pole mapping baseline only.'] }
   const services = [
     { ...service, surveyServiceId: 'v3-map', code: 'MAP' },
-    { ...service, surveyServiceId: 'v3-combo', code: 'COMBO', pricePerPole: 5000, mappingPricePerPole: 3000, plantHealthPricePerPole: 2000 },
+    { ...service, surveyServiceId: 'v3-combo', code: 'COMBO', pricePerPole: 5000, mappingPricePerPole: 3000, plantHealthPricePerPole: 2000,
+      description: 'Integrated orthophoto pole mapping with multi-spectral disease screening.',
+      preliminaryLimitations: ['Screening suspected findings for configured conditions only (2-3 labels).', 'Findings require expert agronomist review before confirmation.'] },
     { ...service, surveyServiceId: 'other', code: 'OTHER' },
   ]
   let status = 200
@@ -196,6 +198,14 @@ test('Intake offers MAP and COMBO only for a bookable V3 catalogue and never fal
   assert.equal(v3.version, undefined)
   assert.deepEqual(v3.sharedDeposit, sharedDeposit)
   assert.deepEqual(v3.services.map(service => service.surveyServiceId), ['v3-map', 'v3-combo'])
+  const [mapping, combo] = v3.services
+  assert.equal(mapping.name, 'Chỉ bay bản đồ')
+  assert.match(mapping.description, /bản đồ trực giao/)
+  assert.match(mapping.preliminaryLimitations.join(' '), /không bao gồm sàng lọc bệnh/)
+  assert.equal(combo.name, 'Gói bản đồ và khảo sát sức khỏe cây')
+  assert.match(combo.description, /ảnh đa phổ/)
+  assert.match(combo.preliminaryLimitations.join(' '), /chuyên gia nông học kiểm tra/)
+  assert.doesNotMatch(JSON.stringify(v3), /orthophoto|findings|mapping for/i)
   // BE caf5003: đơn giá COMBO tách bản đồ + sàng lọc bệnh được giữ lại để trang đăng ký hiển thị.
   assert.deepEqual([v3.services[1].mappingPricePerPole, v3.services[1].plantHealthPricePerPole], [3000, 2000])
   assert.deepEqual(calls, ['/api/v3/catalog/survey-services'])
