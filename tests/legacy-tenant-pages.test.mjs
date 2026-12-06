@@ -34,7 +34,7 @@ test('tenant member/assignment pages and sidebar do not mount requests removed f
       assert.doesNotMatch(navigation, /href="\/team"|href="\/my-farms"/)
       if (role === 'OWNER') {
         assert.match(navigation, /href="\/survey-payments"/)
-        assert.doesNotMatch(navigation, /Phạm vi làm việc|Phạm vi hiện tại|ANPHU/)
+        assert.doesNotMatch(navigation, /Phạm vi làm việc|Phạm vi hiện tại|ANPHU|>Vận hành</)
       } else {
         assert.match(navigation, /Phạm vi làm việc/)
         assert.match(navigation, /Phạm vi hiện tại/)

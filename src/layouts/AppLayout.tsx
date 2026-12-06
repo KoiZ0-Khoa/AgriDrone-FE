@@ -77,7 +77,7 @@ export function AppLayout() {
         </div> : null}
 
         <nav className="sidebar-navigation" aria-label="Điều hướng chính">
-          <span className="sidebar-group-label">Vận hành</span>
+          {session.role !== 'OWNER' ? <span className="sidebar-group-label">Vận hành</span> : null}
           <NavLink to="/dashboard" aria-label="Tổng quan" title="Tổng quan" onClick={closeMenu}>
             <DashboardOutlined aria-hidden="true" />
             <span>Tổng quan</span>
