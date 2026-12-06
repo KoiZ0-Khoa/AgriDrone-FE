@@ -142,7 +142,7 @@ export const v3ErrorMessages: Record<string, string> = {
   FOLLOW_UP_BASELINE_NOT_PINNED: 'Đơn khảo sát tiếp nối chưa gắn với bản đồ nền đã phát hành. Liên hệ quản trị hệ thống.',
   CAPTURE_PREPARE_CONFLICT: 'Không thể chuẩn bị lần bay do dữ liệu vừa thay đổi. Tải lại và thử lại.',
   // Bay
-  CAPTURE_GATE_CLOSED: 'Ngoài khung giờ hẹn hoặc khoản cọc không còn hợp lệ. Kiểm tra lịch hẹn và thanh toán.',
+  CAPTURE_GATE_CLOSED: 'Ngoài khung giờ hẹn.',
   PREFLIGHT_OR_DRONE_NOT_READY: 'Cần hoàn tất checklist trước bay với kết quả phù hợp, và drone phải còn hoạt động.',
   CAPTURE_START_CONFLICT: 'Không thể bắt đầu bay do dữ liệu vừa thay đổi. Tải lại và thử lại.',
   CAPTURE_END_CONFLICT: 'Không thể kết thúc chuyến bay do dữ liệu vừa thay đổi. Tải lại và thử lại.',
