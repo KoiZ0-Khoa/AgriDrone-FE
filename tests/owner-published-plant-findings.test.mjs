@@ -120,12 +120,17 @@ test('Owner maps keep the plant inspection off the map and highlight only matchi
 
     client.setQueryData(resultKey, { ...result, guides: [] })
     assert.doesNotMatch(renderResult(), /Hướng dẫn tham khảo/)
+    assert.match(render(farmMap), /Kết quả khảo sát này chưa có hướng dẫn tham khảo/)
     const guide = { guidanceId: 'owner-guide', code: 'OWNER_GUIDE', versionNumber: 1, suspectedClassCode: 'ANTHRACNOSE',
       sourceTitle: 'Nguồn hướng dẫn đã phát hành', sourceReference: 'https://guide.example.test/released', guidanceText: 'Nội dung hướng dẫn của kết quả đã phát hành.' }
     client.setQueryData(resultKey, { ...result, guides: [guide, { ...guide, guidanceId: 'additional-guide', suspectedClassCode: 'DISEASE_ANTHRACNOSE',
       guidanceText: 'Hướng dẫn bổ sung cho cùng loại bệnh.', sourceReference: 'Trích dẫn mẫu, trang 2' }] })
     const resultWithGuides = renderResult()
     const guideSection = resultWithGuides.match(/<section[^>]+aria-label="Hướng dẫn tham khảo"[^>]*>(.*?)<\/section>/s)?.[1] ?? ''
+    const guideContentId = guideSection.match(/aria-expanded="false" aria-controls="([^"]+)"/)?.[1]
+    assert.ok(guideContentId)
+    assert.ok(guideSection.includes(`<div id="${guideContentId}" hidden="">`))
+    assert.match(guideSection, /Xem hướng dẫn/)
     assert.equal(guideSection.match(/Thán thư/g)?.length, 1)
     assert.match(guideSection, /không thay thế chẩn đoán/)
     assert.match(guideSection, /Nội dung hướng dẫn của kết quả đã phát hành/)
@@ -133,6 +138,12 @@ test('Owner maps keep the plant inspection off the map and highlight only matchi
     assert.match(guideSection, /Nguồn hướng dẫn đã phát hành/)
     assert.match(guideSection, /href="https:\/\/guide\.example\.test\/released"/)
     assert.match(guideSection, /Trích dẫn mẫu, trang 2/)
+    assert.doesNotMatch(resultWithGuides, /Ảnh khảo sát/)
+    assert.match(resultWithGuides, /Xem ảnh minh chứng/)
+    const farmWithGuides = render(farmMap)
+    assert.match(farmWithGuides, /aria-label="Hướng dẫn tham khảo".*Nội dung hướng dẫn của kết quả đã phát hành.*Trụ trên bản đồ/s)
+    assert.match(farmWithGuides, /Nguồn hướng dẫn đã phát hành/)
+    assert.doesNotMatch(farmWithGuides, /Kết quả khảo sát này chưa có hướng dẫn tham khảo/)
     client.setQueryData(resultKey, result)
     const farmHtml = render(farmMap)
     assert.doesNotMatch(farmHtml, /data-bounds="\[\[10,106\],\[11,107\]\]"/)
@@ -174,10 +185,10 @@ test('Owner maps keep the plant inspection off the map and highlight only matchi
 
     client.setQueryData(resultKey, { ...result, findings: [healthy] })
     const healthyMap = render(farmMap)
-    assert.doesNotMatch(healthyMap, /data-marker="#b42318"/)
+    assert.doesNotMatch(healthyMap, /data-marker="#b42318"|aria-label="Hướng dẫn tham khảo"/)
     assert.match(healthyMap, /<b>0<\/b> trụ có dấu hiệu/)
-    client.setQueryData(resultKey, { ...result, summary: { ...summary, mapVersionId: 'different-map' } })
-    assert.doesNotMatch(render(farmMap), /data-marker="#b42318"|Thống kê sàng lọc sức khỏe/)
+    client.setQueryData(resultKey, { ...result, guides: [guide], summary: { ...summary, mapVersionId: 'different-map' } })
+    assert.doesNotMatch(render(farmMap), /data-marker="#b42318"|Thống kê sàng lọc sức khỏe|aria-label="Hướng dẫn tham khảo"/)
     client.setQueryData(resultKey, result)
     client.setQueryData(historyKey, [{ ...summary, mapVersionId: 'different-map' }])
     assert.doesNotMatch(render(farmMap), /data-marker="#b42318"/)

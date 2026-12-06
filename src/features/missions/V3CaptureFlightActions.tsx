@@ -5,23 +5,26 @@ import { Link } from 'react-router-dom'
 import { getAssignedOrder } from '../surveys/orderApi'
 import { ownerGuid, validOwnerVersion } from '../surveys/ownerOrderWorkflow'
 import { SurveyMutationError } from '../surveys/SurveyMutationError'
-import { completeCaptureFlight, failCaptureFlight, getCaptureAttempts, startCaptureFlight } from '../surveys/v3Api'
+import { completeCaptureFlight, failCaptureFlight, getCaptureAttempts, postponeCaptureAfterPreflightFailure, startCaptureFlight } from '../surveys/v3Api'
 import { v3OperationFor, v3ServiceKind, type V3Operation } from '../surveys/v3Workflow'
 import { workflowError } from '../surveys/workflow'
 import { ApiError } from '../../api/client'
 import { StatusNote } from '../../components/StatusNote'
+import { ActionModal } from '../../management/ActionModal'
+import { text, type Action } from '../../management/actions'
 import { dateTime } from './missionWorkflow'
 
 type FlightAction = 'start' | 'complete' | 'fail'
 const titles: Record<FlightAction, string> = { start: 'Bắt đầu bay', complete: 'Kết thúc chuyến bay', fail: 'Báo lỗi chuyến bay' }
 
-export function V3CaptureFlightActions({ token, orderId, farmId, missionId, scheduled, preflightSuitable, refreshMission }: {
-  token: string; orderId: string; farmId: string; missionId: string; scheduled: boolean
+export function V3CaptureFlightActions({ token, orderId, farmId, missionId, missionVersion, scheduled, preflightSuitable, refreshMission }: {
+  token: string; orderId: string; farmId: string; missionId: string; missionVersion?: number; scheduled: boolean
   preflightSuitable: boolean | null | undefined; refreshMission: () => Promise<void>
 }) {
   const { message } = App.useApp()
   const client = useQueryClient()
   const [confirmation, setConfirmation] = useState<{ action: FlightAction; orderVersion: number; attemptVersion: number } | null>(null)
+  const [postponement, setPostponement] = useState<Action | null>(null)
   const [failureReason, setFailureReason] = useState('')
   const [evidence, setEvidence] = useState('')
   const operation = useRef<V3Operation | null>(null)
@@ -34,7 +37,13 @@ export function V3CaptureFlightActions({ token, orderId, farmId, missionId, sche
   const orderVersion = order.data?.orderVersion ?? 0
   const attemptVersion = attempt?.version ?? 0
   const linked = order.data?.surveyOrderId === orderId && order.data.farmId === farmId && !!v3ServiceKind(order.data.surveyServiceCode) && !!attempt && ownerGuid(attempt.captureAttemptId)
-  const canStart = scheduled && preflightSuitable === true && order.data?.status === 'READY_FOR_CAPTURE' && (attempt?.status === 'PLANNED' || attempt?.status === 'PREFLIGHT_READY')
+  const captureReady = scheduled && order.data?.status === 'READY_FOR_CAPTURE' && (attempt?.status === 'PLANNED' || attempt?.status === 'PREFLIGHT_READY')
+  const canStart = captureReady && preflightSuitable === true
+  const appointmentId = order.data?.currentAppointmentId ?? ''
+  const appointmentVersion = order.data?.currentAppointmentVersion ?? 0
+  const expectedMissionVersion = missionVersion ?? 0
+  const canPostpone = captureReady && preflightSuitable === false && order.data?.currentAppointmentStatus === 'CONFIRMED' &&
+    ownerGuid(appointmentId) && validOwnerVersion(appointmentVersion) && validOwnerVersion(expectedMissionVersion)
   const canEnd = !scheduled && order.data?.status === 'CAPTURING' && attempt?.status === 'IN_FLIGHT'
   const busy = order.isFetching || attempts.isFetching
   const stale = !!confirmation && (orderVersion !== confirmation.orderVersion || attemptVersion !== confirmation.attemptVersion)
@@ -84,6 +93,28 @@ export function V3CaptureFlightActions({ token, orderId, farmId, missionId, sche
     setEvidence('')
     setConfirmation({ action, orderVersion, attemptVersion })
   }
+  function openPostponement() {
+    if (!ready || !canPostpone || !attempt) return
+    const attemptId = attempt.captureAttemptId
+    let operation: V3Operation | null = null
+    setPostponement({
+      title: 'Hoãn lịch bay',
+      description: 'Lần bay hiện tại sẽ được hủy và đơn chuyển về chờ lịch hẹn mới. Khoản cọc được giữ nguyên.',
+      submitLabel: 'Xác nhận hoãn lịch',
+      fields: [{ key: 'reason', label: 'Lý do hoãn lịch', kind: 'multiline', max: 500 }],
+      run: async values => {
+        const body = {
+          appointmentId, expectedAppointmentVersion: appointmentVersion, expectedMissionVersion,
+          expectedOrderVersion: orderVersion, expectedAttemptVersion: attemptVersion, reason: text(values, 'reason'),
+        }
+        operation = await v3OperationFor(operation, body)
+        const result = await postponeCaptureAfterPreflightFailure(token, orderId, attemptId, { ...body, operationId: operation.operationId })
+        if (!result.success || result.orderId !== orderId || result.attemptId !== attemptId) throw new Error('Chưa xác nhận được việc hoãn lịch. Tải lại để kiểm tra trạng thái đơn.')
+      },
+      after: refresh,
+      success: 'Đã hoãn lịch bay. Đơn đang chờ lịch hẹn mới.',
+    })
+  }
   if (!enabled) return <StatusNote title="Chưa mở được thao tác bay" description="Mở nhiệm vụ từ đơn khảo sát để thực hiện chuyến bay." extra={<Link to="/manager/orders">Đơn khảo sát được giao</Link>} />
   if (order.isError || attempts.isError) return <Alert type="error" showIcon title="Không tải được đơn hoặc lần bay" description={workflowError(order.error ?? attempts.error)} action={<Button onClick={() => { void refresh() }}>Tải lại</Button>} />
   if (order.isPending || attempts.isPending) return <p className="form-hint">Đang tải lần bay…</p>
@@ -97,7 +128,9 @@ export function V3CaptureFlightActions({ token, orderId, farmId, missionId, sche
         <Button type="primary" disabled={!ready || !canEnd} onClick={() => open('complete')}>{titles.complete}</Button>
         <Button danger disabled={!ready || !canEnd} onClick={() => open('fail')}>{titles.fail}</Button>
       </>}
+      {canPostpone ? <Button disabled={!ready} onClick={openPostponement}>Hoãn lịch bay</Button> : null}
     </Space>
+    {postponement ? <ActionModal action={postponement} close={() => setPostponement(null)} /> : null}
     <Modal open={!!confirmation} title={selected ? titles[selected] : undefined} okText="Xác nhận" cancelText="Hủy"
       confirmLoading={mutation.isPending} closable={!mutation.isPending} mask={{ closable: !mutation.isPending }}
       cancelButtonProps={{ disabled: mutation.isPending }} okButtonProps={{ danger: selected === 'fail', disabled: !ready || stale || missingFailureDetails || (selected === 'start' ? !canStart : !canEnd) }}

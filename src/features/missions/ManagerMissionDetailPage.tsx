@@ -62,10 +62,17 @@ const recoveryDecisionOptions = [
 // Backend caps requests at 20 files (UploadMissionMediaRequest.Files has [MaxLength(20)]) and 5 GiB total — split by both.
 const maxUploadBatchBytes = 5 * 1024 * 1024 * 1024
 const maxUploadBatchFiles = 20
-function batchFilesBySize(files: File[], maxBytes: number, maxFiles: number): File[][] {
+function batchFilesBySize(files: File[], maxBytes: number, maxFiles: number, isolate: (file: File) => boolean): File[][] {
   const batches: File[][] = []
   let current: File[] = [], currentBytes = 0
   for (const file of files) {
+    if (isolate(file)) {
+      if (current.length) batches.push(current)
+      batches.push([file])
+      current = []
+      currentBytes = 0
+      continue
+    }
     if (current.length > 0 && (current.length >= maxFiles || currentBytes + file.size > maxBytes)) { batches.push(current); current = []; currentBytes = 0 }
     current.push(file)
     currentBytes += file.size
@@ -329,8 +336,11 @@ export function ManagerMissionDetailPage() {
       if (v3Capture && (!captureAwaitingUpload || freezing.current)) throw new Error('Lần bay đã chuyển bước. Tải lại trước khi tải ảnh.')
       const results: MediaUploadItemResult[] = []
       let offset = 0
-      for (const batch of batchFilesBySize(files, maxUploadBatchBytes, maxUploadBatchFiles)) {
-        const batchResults = await api.uploadMissionMedia(token, farmId, missionId, batch)
+      const resumable = (file: File) => v3Capture && api.canResumeMissionImage(file)
+      for (const batch of batchFilesBySize(files, maxUploadBatchBytes, maxUploadBatchFiles, resumable)) {
+        const batchResults = batch.length === 1 && resumable(batch[0])
+          ? await api.uploadResumableMissionImage(token, farmId, missionId, batch[0])
+          : await api.uploadMissionMedia(token, farmId, missionId, batch)
         results.push(...batchResults.map(item => ({ ...item, index: offset + item.index })))
         offset += batch.length
         if (batchResults.some(item => item.status !== 'Completed')) break
@@ -803,7 +813,7 @@ export function ManagerMissionDetailPage() {
     </StepSection> : null}
     {scheduled && !preflightDone ? <StatusNote tone="waiting" title="Chờ hoàn tất checklist trước khi bay" description="Bước &quot;Bắt đầu bay&quot; mở sau khi checklist hoàn tất." /> : null}
     {v3Capture && ((scheduled && preflightDone) || inFlight) ? <StepSection title={scheduled ? 'Bắt đầu bay' : 'Kết thúc chuyến bay'} status="active">
-      <V3CaptureFlightActions key={`${captureOrderId}:${missionId}`} token={token} orderId={captureOrderId} farmId={farmId} missionId={missionId} scheduled={scheduled} preflightSuitable={preflightSuitable}
+      <V3CaptureFlightActions key={`${captureOrderId}:${missionId}`} token={token} orderId={captureOrderId} farmId={farmId} missionId={missionId} missionVersion={version} scheduled={scheduled} preflightSuitable={preflightSuitable}
         refreshMission={async () => { await missionQuery.refetch(); setLatest(null) }} />
     </StepSection> : null}
     {!v3Capture && preflightDone ? <StepSection title="Bắt đầu bay" status={scheduled ? 'active' : 'done'} summary="Đã bắt đầu bay.">

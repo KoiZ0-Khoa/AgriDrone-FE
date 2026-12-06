@@ -6,6 +6,7 @@ import { Link } from 'react-router-dom'
 import { CommonState } from '../../components/CommonState'
 import { readableCode } from '../../components/RecordReference'
 import { useAuth } from '../auth/AuthContext'
+import { DiseaseGuideSection } from '../surveys/DiseaseGuideSection'
 import { getPublishedSurveyHistory, getPublishedSurveyResult } from '../surveys/ownerSurveyResultApi'
 import { OwnerPlantMapLayout, PublishedFindingEvidenceDialog, publishedFindingsByProfile, type PublishedPlantEvidence } from '../surveys/PublishedPlantFindings'
 import { comboFindingLabel } from '../surveys/resultReviewWorkflow'
@@ -108,6 +109,8 @@ function MapDetail({ token, scopeKey, map, farmName, manager, refresh, refreshin
         </OwnerPlantMapLayout>
           : <BaseMapViewer key={`${map.versionId}:${map.previewUrl}`} map={map} selectPlant={setPlant} />}
     </section>
+    {showHealthSummary ? <DiseaseGuideSection guides={result.guides}
+      emptyMessage={suspectedPlantCount > 0 ? 'Kết quả khảo sát này chưa có hướng dẫn tham khảo.' : undefined} /> : null}
     <section className="resource-panel workflow-section"><div className="resource-panel-heading"><strong>Trụ trên bản đồ</strong></div><Table<MapPlant> rowKey="plantId" dataSource={map.plants} pagination={{ pageSize: 20, showSizeChanger: false }} scroll={{ x: 700 }} locale={{ emptyText: 'Phiên bản này chưa có trụ.' }} columns={[
       { title: 'Trụ', render: (_, item) => readableCode(item.plantCode) ?? `Hàng ${item.row} · Cột ${item.col}` },
       { title: 'Hàng · Cột', render: (_, item) => `${item.row} · ${item.col}` },

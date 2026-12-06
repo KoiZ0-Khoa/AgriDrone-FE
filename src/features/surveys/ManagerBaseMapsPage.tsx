@@ -140,7 +140,7 @@ export function BaseMapDraftDetail({ token, farmId, draftId, farmName, initialDr
   function confirmAutoMatch() {
     if (!editable || busy || !pendingIds.length) return
     modal.confirm({ title: 'Tự động ghép cây cũ', okText: 'Ghép tự động', cancelText: 'Hủy',
-      content: `Máy chủ sẽ ghép ${pendingIds.length} điểm chưa duyệt với cây cũ trong ngưỡng ${thresholdM.toLocaleString('vi-VN')} m (ưu tiên cây đã gợi ý, trùng mã cây, rồi hàng/cột, rồi gần nhất). Các điểm đã có quyết định được giữ nguyên.`,
+      content: `Máy chủ sẽ xét ${pendingIds.length} điểm chưa duyệt và ghép mỗi điểm với cây cũ gần nhất trong ngưỡng ${thresholdM.toLocaleString('vi-VN')} m. Mỗi cây cũ chỉ được ghép một lần. Các điểm đã có quyết định được giữ nguyên.`,
       onOk: () => { autoMatch.mutate(draft) } })
   }
   return <>{back}

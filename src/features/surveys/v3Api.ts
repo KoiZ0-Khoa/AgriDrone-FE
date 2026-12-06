@@ -1,7 +1,7 @@
 import { ApiError, apiRequest } from '../../api/client'
 import type { Appointment, PaymentSession } from './orderTypes'
 import type { CaptureAppointmentBody, CaptureAppointmentOwnerBody, CaptureRescheduleBody, V3CaptureAttempt } from './v3Types'
-import type { FreezeCaptureInputBody, FrozenCaptureInput, V3CompleteFlightBody, V3FailFlightBody, V3FlightResult, V3StartFlightBody } from './v3Types'
+import type { FreezeCaptureInputBody, FrozenCaptureInput, V3CompleteFlightBody, V3FailFlightBody, V3FlightResult, V3PostponePreflightBody, V3StartFlightBody } from './v3Types'
 import type { ApproveCaptureInputBody, ApproveCaptureInputResult, RecoverCaptureMissionResult, ReopenCaptureInputBody, ReopenCaptureInputResult } from './v3Types'
 import type { MarkCaptureBoundaryBody, MarkCaptureBoundaryResult } from './v3Types'
 import type { AvailableDronesForOrder } from '../missions/missionTypes'
@@ -40,6 +40,8 @@ export const completeCaptureFlight = (token: string, orderId: string, attemptId:
   apiRequest<V3FlightResult & { endedAt: string }>(`${captureFlightPath(orderId, attemptId)}/complete-flight`, { method: 'POST', token, body })
 export const failCaptureFlight = (token: string, orderId: string, attemptId: string, body: V3FailFlightBody) =>
   apiRequest<V3FlightResult>(`${captureFlightPath(orderId, attemptId)}/fail-flight`, { method: 'POST', token, body })
+export const postponeCaptureAfterPreflightFailure = (token: string, orderId: string, attemptId: string, body: V3PostponePreflightBody) =>
+  apiRequest<{ success: boolean; orderId: string; attemptId: string }>(`${captureFlightPath(orderId, attemptId)}/preflight-failed`, { method: 'POST', token, body })
 export const freezeCaptureInput = (token: string, orderId: string, attemptId: string, body: FreezeCaptureInputBody) =>
   apiRequest<FrozenCaptureInput>(`${captureFlightPath(orderId, attemptId)}/input-manifest/freeze`, { method: 'POST', token, body })
 export const reopenCaptureInput = (token: string, orderId: string, attemptId: string, body: ReopenCaptureInputBody) =>

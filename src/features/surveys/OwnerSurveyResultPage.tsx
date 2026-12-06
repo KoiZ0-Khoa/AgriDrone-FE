@@ -1,7 +1,9 @@
 import 'leaflet/dist/leaflet.css'
+import './ownerSurveyPrint.css'
 import { useQuery } from '@tanstack/react-query'
 import { Alert, Button, Select, Space, Table, Tag } from 'antd'
 import { useMemo, useState } from 'react'
+import { createPortal } from 'react-dom'
 import { CircleMarker, ImageOverlay, MapContainer, Polygon, Popup } from 'react-leaflet'
 import { Link, useParams } from 'react-router-dom'
 import { CommonState } from '../../components/CommonState'
@@ -17,11 +19,11 @@ import { DiseaseGuideSection } from './DiseaseGuideSection'
 import { OwnerQualityRefundPanel } from './OwnerQualityRefundPanel'
 import { ownerGuid } from './ownerOrderWorkflow'
 import { OwnerPlantMapLayout, PublishedFindingEvidenceDialog, publishedFindingsByProfile, type PublishedPlantEvidence } from './PublishedPlantFindings'
-import { PublishedSurveyImagePicker } from './PublishedSurveyImagePicker'
 import { comboFindingLabel } from './resultReviewWorkflow'
 import { SurveyMutationError } from './SurveyMutationError'
 import { usePublishedMapPreview, type PublishedMapPreview } from './usePublishedMapPreview'
 import { StatusNote } from '../../components/StatusNote'
+import { ApiError } from '../../api/client'
 
 const dateInVietnam = (value: string) => new Date(value).toLocaleString('vi-VN', { timeZone: 'Asia/Ho_Chi_Minh' })
 const resultUrl = (orderId: string) => `/survey-payments/${encodeURIComponent(orderId)}/result`
@@ -39,6 +41,7 @@ export function OwnerSurveyResultPage() {
 
 function PublishedResult({ token, tenantId, scopeKey, orderId }: { token: string; tenantId: string; scopeKey: string; orderId: string }) {
   const [evidence, setEvidence] = useState<PublishedPlantEvidence>()
+  const [loadedPrintImage, setLoadedPrintImage] = useState<string>()
   const query = useQuery({ queryKey: ['owner-published-result', tenantId, orderId], queryFn: ({ signal }) => getPublishedSurveyResult(token, orderId, signal), retry: false })
   const order = useQuery({ queryKey: ['owner-survey-order', tenantId, orderId], queryFn: ({ signal }) => getOwnerOrder(token, orderId, signal), retry: false })
   const result = query.data
@@ -46,6 +49,10 @@ function PublishedResult({ token, tenantId, scopeKey, orderId }: { token: string
   const preview = usePublishedMapPreview(token, scopeKey, query.isError || mismatchedFarm ? undefined : result?.summary)
   const back = <Link className="back-link" to={`/survey-payments/${encodeURIComponent(orderId)}`}>← Đơn khảo sát</Link>
   if (query.isPending) return <>{back}<CommonState type="loading" title="Đang tải kết quả đã phát hành" /></>
+  if (query.error instanceof ApiError && query.error.status === 403 && query.error.code === 'SurveyResult.PaymentRequired') return <>{back}
+    <StatusNote tone="waiting" title="Kết quả khảo sát đang khóa" description="Thanh toán số tiền còn lại để xem kết quả khảo sát."
+      extra={<Link to={`/survey-payments/${encodeURIComponent(orderId)}`}>Đến trang thanh toán</Link>} />
+  </>
   if (query.isError) return <>{back}<CommonState type="error" description={query.error.message} retry={() => query.refetch()} /></>
   if (mismatchedFarm) return <>{back}<CommonState type="error" description="Kết quả không khớp nông trại của đơn." /></>
   const polesByProfile = new Map(result?.poles.map(pole => [pole.plantProfileId, pole.plantCode]))
@@ -54,11 +61,16 @@ function PublishedResult({ token, tenantId, scopeKey, orderId }: { token: string
     publishedResult={result} preview={preview} reloadPublication={() => { void query.refetch() }} />
   if (!result) return <>{back}<CommonState type="empty" title="Kết quả khảo sát chưa hiển thị"
     description="Kiểm tra trạng thái phát hành trên đơn khảo sát." actionLabel="Tải lại" action={() => { void query.refetch() }} />{claims}</>
+  const reportOrder = order.data?.status === 'COMPLETED' ? order.data : undefined
+  const printImageUrl = preview.image?.url
   return <>{back}
     <section className="resource-page-heading">
       <div><span className="page-kicker">{result.summary.serviceCode} · {order.data?.farmName ?? 'Nông trại'}</span>
         <h1>Kết quả khảo sát</h1><p>Phát hành lúc {dateInVietnam(result.summary.publishedAt)} (giờ Việt Nam)</p></div>
-      <Button loading={query.isFetching} onClick={() => { void query.refetch() }}>Tải lại</Button>
+      <Space wrap>
+        {reportOrder ? <Button disabled={preview.loading || !!printImageUrl && loadedPrintImage !== printImageUrl} onClick={() => window.print()}>In / Lưu PDF</Button> : null}
+        <Button loading={query.isFetching} onClick={() => { void query.refetch() }}>Tải lại</Button>
+      </Space>
     </section>
     <section className="resource-panel">
       <div className="resource-panel-heading"><div><strong>Bản đồ và vị trí trụ</strong><span>{result.verifiedPoleCount.toLocaleString('vi-VN')} trụ đã xác minh</span></div></div>
@@ -80,17 +92,58 @@ function PublishedResult({ token, tenantId, scopeKey, orderId }: { token: string
           } },
         ]} />
     </section> : null}
-    <DiseaseGuideSection guides={result.guides} />
-    {result.imageIds.length ? <section className="resource-panel workflow-section">
-      <div className="resource-panel-heading"><strong>Ảnh khảo sát</strong></div>
-      <PublishedSurveyImagePicker key={result.summary.publicationId} token={token} tenantId={tenantId} summary={result.summary}
-        imageIds={result.imageIds} label="Ảnh khảo sát" />
-    </section> : null}
+    <DiseaseGuideSection key={result.summary.publicationId} guides={result.guides} collapsible />
     {evidence ? <PublishedFindingEvidenceDialog token={token} tenantId={tenantId} summary={result.summary}
       evidence={evidence} close={() => setEvidence(undefined)} /> : null}
     <PublishedSurveyHistory key={result.summary.publicationId} token={token} tenantId={tenantId} current={result.summary} polesByProfile={polesByProfile} />
     {claims}
+    {reportOrder ? createPortal(
+      <SurveyPrintReport result={result} farmName={reportOrder.farmName} orderNumber={reportOrder.orderNumber}
+        serviceName={reportOrder.serviceName} imageUrl={printImageUrl} onImageLoad={setLoadedPrintImage}
+        onImageError={preview.onImageError} polesByProfile={polesByProfile} />,
+      document.body,
+    ) : null}
   </>
+}
+
+function SurveyPrintReport({ result, farmName, orderNumber, serviceName, imageUrl, onImageLoad, onImageError, polesByProfile }: {
+  result: PublishedSurveyResult; farmName: string; orderNumber: string; serviceName: string
+  onImageLoad: (url: string) => void; onImageError: (url: string) => void
+  imageUrl?: string; polesByProfile: ReadonlyMap<string, string>
+}) {
+  return <article className="published-survey-print" lang="vi">
+    <header>
+      <p>AgriDrone</p>
+      <h1>Báo cáo kết quả khảo sát</h1>
+      <dl>
+        <div><dt>Nông trại</dt><dd>{farmName}</dd></div>
+        <div><dt>Mã đơn</dt><dd>{orderNumber}</dd></div>
+        <div><dt>Dịch vụ</dt><dd>{serviceName}</dd></div>
+        <div><dt>Phát hành (giờ Việt Nam)</dt><dd>{dateInVietnam(result.summary.publishedAt)}</dd></div>
+        <div><dt>Trụ đã xác minh</dt><dd>{result.verifiedPoleCount.toLocaleString('vi-VN')}</dd></div>
+      </dl>
+    </header>
+    <section>
+      <h2>Ảnh trực giao</h2>
+      {imageUrl ? <img src={imageUrl} alt="Ảnh trực giao của đợt khảo sát"
+        onLoad={() => onImageLoad(imageUrl)} onError={() => onImageError(imageUrl)} /> : <p>Chưa có ảnh trực giao để in.</p>}
+    </section>
+    {result.summary.serviceCode === 'COMBO' ? <section>
+      <h2>Sàng lọc sức khỏe</h2>
+      <p>{result.zones.length} vùng · {result.findings.length} phát hiện</p>
+      {result.limitationNotice ? <p>{result.limitationNotice}</p> : null}
+      {result.findings.length ? <table>
+        <thead><tr><th scope="col">Trụ</th><th scope="col">Dấu hiệu nghi ngờ</th><th scope="col">Độ tin cậy</th><th scope="col">Giờ ghi nhận</th></tr></thead>
+        <tbody>{result.findings.map(finding => <tr key={finding.findingId}>
+          <td>{polesByProfile.get(finding.plantProfileId) ?? '—'}</td>
+          <td>{comboFindingLabel(finding.suspectedClassCode)}</td>
+          <td>{(finding.confidence * 100).toFixed(1)}%</td>
+          <td>{dateInVietnam(finding.observedAt)}</td>
+        </tr>)}</tbody>
+      </table> : null}
+      <DiseaseGuideSection guides={result.guides} embedded />
+    </section> : null}
+  </article>
 }
 
 function PublishedSurveyMap({ preview, result, onViewEvidence }: {

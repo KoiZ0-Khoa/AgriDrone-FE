@@ -2,7 +2,7 @@ import { ApiError, apiRequest, apiRequestFile } from '../../api/client'
 import type { AvailableDronesForOrder } from './missionTypes'
 import type { Drone } from '../drones/types'
 import type { Page } from '../surveys/types'
-import type { ActiveMissionChecklist, AvailableDrone, CompleteMissionPreflightResult, DeleteMissionMediaResult, DetectMissionTreesOptions, DetectMissionTreesResult, FinalizeUploadResult, GeoJsonPolygon, ImportTelemetryPointInput, ImportTelemetryResult, MappingProcessingMetadata, MediaDownloadUrl, MediaUploadItemResult, MissionDetail, MissionListItem, MissionMedia, MissionPlantGpsBoundaryPoint, MissionPurpose, MissionTilingJob, MissionYoloJob, NormalizedTelemetryLog, OrthophotoStatus, PlantGpsPublishPayload, PlantGpsPublishResult, PlantGpsResult, PlantGpsTree, PrepareMissionSetResult, ProcessMetashapeOptions, ProcessMetashapeResult, RecalculateTreeGridOptions, ReplacePlantGpsResult, ResetMissionUploadResult, UploadReadiness } from './missionTypes'
+import type { ActiveMissionChecklist, AvailableDrone, CompletedMediaUpload, CompleteMissionPreflightResult, DeleteMissionMediaResult, DetectMissionTreesOptions, DetectMissionTreesResult, FinalizeUploadResult, GeoJsonPolygon, ImportTelemetryPointInput, ImportTelemetryResult, MappingProcessingMetadata, MediaDownloadUrl, MediaUploadItemResult, MissionDetail, MissionListItem, MissionMedia, MissionPlantGpsBoundaryPoint, MissionPurpose, MissionTilingJob, MissionYoloJob, NormalizedTelemetryLog, OrthophotoStatus, PlantGpsPublishPayload, PlantGpsPublishResult, PlantGpsResult, PlantGpsTree, PrepareMissionSetResult, ProcessMetashapeOptions, ProcessMetashapeResult, RecalculateTreeGridOptions, ReplacePlantGpsResult, ResetMissionUploadResult, UploadReadiness } from './missionTypes'
 
 const farmPath = (farmId: string) => `/api/system-manager/farms/${encodeURIComponent(farmId)}`
 const missionPath = (farmId: string, missionId: string) => `${farmPath(farmId)}/missions/${encodeURIComponent(missionId)}`
@@ -82,6 +82,61 @@ export function uploadMissionMedia(token: string, farmId: string, missionId: str
   for (const file of files) form.append('files', file)
   return apiRequest<MediaUploadItemResult[]>(mediaPath(farmId, missionId), { method: 'POST', token, body: form })
 }
+
+const MiB = 1024 * 1024
+export function canResumeMissionImage(file: File) {
+  return Boolean(globalThis.crypto?.subtle) && ['image/jpeg', 'image/png'].includes(file.type)
+    && file.size > 8 * MiB && file.size <= 50 * MiB
+}
+
+type MultipartUpload = { uploadSessionId: string; partSizeBytes: number; partCount: number; uploadedParts: { number: number; sizeBytes: number }[] }
+type ImageUploadOperation = { path: string; key: string; sha256: string; readyToComplete?: string }
+// Retain the operation while the selected File stays on this screen so a retry can resume it.
+const imageUploadOperations = new WeakMap<File, ImageUploadOperation>()
+
+export async function uploadResumableMissionImage(token: string, farmId: string, missionId: string, file: File): Promise<MediaUploadItemResult[]> {
+  const path = mediaPath(farmId, missionId)
+  let operation = imageUploadOperations.get(file)
+  if (!operation || operation.path !== path) {
+    const hash = await crypto.subtle.digest('SHA-256', await file.arrayBuffer())
+    const sha256 = Array.from(new Uint8Array(hash), value => value.toString(16).padStart(2, '0')).join('')
+    operation = { path, sha256, key: crypto.randomUUID() }
+    imageUploadOperations.set(file, operation)
+  }
+  const sessionPath = (id: string) => `${path}/upload-sessions/${encodeURIComponent(id)}`
+  try {
+    if (!operation.readyToComplete) {
+      const { version } = await getMissionVersion(token, farmId, missionId)
+      const session = await apiRequest<MultipartUpload>(`${path}/multipart-upload-sessions`, {
+        method: 'POST', token, headers: { 'Idempotency-Key': operation.key },
+        body: { fileName: file.name, mimeType: file.type, mediaType: 'IMAGE', fileSizeBytes: file.size, sha256Checksum: operation.sha256, expectedMissionVersion: version },
+      })
+      const uploadedSizes = new Map(session.uploadedParts.map(part => [part.number, part.sizeBytes]))
+      for (let number = 1; number <= session.partCount; number++) {
+        const start = (number - 1) * session.partSizeBytes
+        const chunk = file.slice(start, start + session.partSizeBytes)
+        if (uploadedSizes.get(number) === chunk.size) continue
+        const { uploadUri } = await apiRequest<{ uploadUri: string }>(`${sessionPath(session.uploadSessionId)}/parts/${number}/url`, { token })
+        const response = await fetch(uploadUri, { method: 'PUT', body: chunk, credentials: 'omit', redirect: 'error' }).catch(() => {
+          throw new Error('Kết nối tải ảnh bị gián đoạn. Bấm Tải lên để tiếp tục.')
+        })
+        if (!response.ok) throw new Error(`Chưa tải được phần ${number} của ảnh. Bấm Tải lên để thử lại.`)
+      }
+      operation.readyToComplete = session.uploadSessionId
+    }
+    const media = await apiRequest<CompletedMediaUpload>(`${sessionPath(operation.readyToComplete)}/complete`, { method: 'POST', token })
+    return [{ index: 0, fileName: file.name, status: 'Completed', media, errorCode: null, errorMessage: null }]
+  } catch (error) {
+    if (error instanceof ApiError && error.code === 'MediaUpload.ChecksumAlreadyActive') {
+      return uploadMissionMedia(token, farmId, missionId, [file])
+    }
+    if (error instanceof ApiError && ['MediaUpload.NewOperationRequired', 'MediaUpload.SessionExpired', 'MediaUpload.SessionNotFound'].includes(error.code ?? '')) {
+      imageUploadOperations.delete(file)
+    }
+    throw error
+  }
+}
+
 export function getMissionMedia(token: string, farmId: string, missionId: string, pageNumber = 1, pageSize = 20, signal?: AbortSignal) {
   return apiRequest<Page<MissionMedia>>(`${mediaPath(farmId, missionId)}?${new URLSearchParams({ pageNumber: String(pageNumber), pageSize: String(pageSize) })}`, { token, signal })
 }
