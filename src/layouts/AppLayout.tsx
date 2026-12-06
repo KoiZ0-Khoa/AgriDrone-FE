@@ -51,6 +51,7 @@ export function AppLayout() {
 
   if (!session) return null
 
+  const showWorkspaceScope = session.role !== 'OWNER'
   const accountMenu: MenuProps['items'] = [
     { key: 'logout', icon: <LogoutOutlined />, label: 'Đăng xuất', onClick: logout },
   ]
@@ -69,11 +70,11 @@ export function AppLayout() {
           </button>
         </div>
 
-        <div className="workspace-context">
+        {showWorkspaceScope ? <div className="workspace-context">
           <span>Phạm vi làm việc</span>
           <strong>{session.tenant?.name ?? 'Toàn hệ thống'}</strong>
           <small>{session.tenant?.code ?? 'SYSTEM'}</small>
-        </div>
+        </div> : null}
 
         <nav className="sidebar-navigation" aria-label="Điều hướng chính">
           <span className="sidebar-group-label">Vận hành</span>
@@ -114,8 +115,10 @@ export function AppLayout() {
         <header className="app-topbar">
           <div className="app-topbar-heading"><SidebarToggle collapsed={collapsed} onToggle={toggleSidebar} controls="app-sidebar" /><strong>{getPageTitle(pathname)}</strong></div>
           <div className="topbar-scope">
-            <span>Phạm vi hiện tại</span>
-            <strong>{session.tenant?.name ?? 'Toàn hệ thống'}</strong>
+            {showWorkspaceScope ? <>
+              <span>Phạm vi hiện tại</span>
+              <strong>{session.tenant?.name ?? 'Toàn hệ thống'}</strong>
+            </> : null}
             <NotificationBell />
           </div>
         </header>

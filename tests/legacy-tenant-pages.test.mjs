@@ -32,7 +32,13 @@ test('tenant member/assignment pages and sidebar do not mount requests removed f
       render(MyFarmsPage, role, '/my-farms')
       const navigation = render(AppLayout, role, '/dashboard')
       assert.doesNotMatch(navigation, /href="\/team"|href="\/my-farms"/)
-      if (role === 'OWNER') assert.match(navigation, /href="\/survey-payments"/)
+      if (role === 'OWNER') {
+        assert.match(navigation, /href="\/survey-payments"/)
+        assert.doesNotMatch(navigation, /Phạm vi làm việc|Phạm vi hiện tại|ANPHU/)
+      } else {
+        assert.match(navigation, /Phạm vi làm việc/)
+        assert.match(navigation, /Phạm vi hiện tại/)
+      }
     }
     assert.match(render(TeamPage, 'MEMBER', '/team'), /Bạn không có quyền truy cập/)
     for (const [Component, path] of [[MyFarmsPage, '/my-farms'], [FarmsPage, '/farms'], [ZonesPage, '/zones']]) {
