@@ -1,19 +1,43 @@
 import * as api from './api'
 export type Values = Record<string, string>
-export type Field = { key: string; label: string; value?: string; optional?: boolean; max?: number; kind?: 'password' | 'email' | 'number' | 'multiline' | 'select' | 'datetime-local'; options?: { label: string; value: string }[] }
+export type Field = { key: string; label: string; value?: string; optional?: boolean; max?: number; placeholder?: string; kind?: 'password' | 'email' | 'tel' | 'number' | 'multiline' | 'select' | 'datetime-local'; options?: { label: string; value: string }[] }
 export type Action = { title: string; description?: string; fields: Field[]; danger?: boolean; submitLabel?: string; success?: string; run: (values: Values) => Promise<unknown>; after?: () => void | Promise<void> }
 export const text = (v: Values, key: string) => (v[key] ?? '').trim()
+export const VN_PHONE_MAX_RAW_LENGTH = 15
+export const VN_PHONE_ERROR = 'Số điện thoại phải là số Việt Nam hợp lệ (10–11 chữ số, bắt đầu bằng 0, +84 hoặc 84, tối đa 15 ký tự).'
+export function isValidVietnamesePhone(raw: string | null | undefined): boolean {
+  if (!raw) return false
+  const trimmed = raw.trim()
+  if (!trimmed || trimmed.length > VN_PHONE_MAX_RAW_LENGTH) return false
+  let digits = ''
+  let hasLeadingPlus = false
+  for (let i = 0; i < trimmed.length; i++) {
+    const ch = trimmed[i]
+    if (ch >= '0' && ch <= '9') { digits += ch; continue }
+    if (ch === '+' && i === 0) { hasLeadingPlus = true; continue }
+    if (' -().'.includes(ch)) continue
+    return false
+  }
+  if (!digits) return false
+  if ((digits.length === 11 || digits.length === 12) && digits.startsWith('84')) {
+    digits = `0${digits.slice(2)}`
+  } else if (hasLeadingPlus) {
+    return false
+  }
+  return (digits.length === 10 || digits.length === 11) && digits[0] === '0' && digits[1] !== '0'
+}
 export function validate(fields: Field[], v: Values) {
   for (const f of fields) {
     const value = f.kind === 'password' ? v[f.key] ?? '' : text(v, f.key)
     if (!f.optional && !value.trim()) throw new Error('Vui lòng nhập ' + f.label.toLowerCase() + '.')
     if (f.max && value.length > f.max) throw new Error(f.label + ' tối đa ' + f.max + ' ký tự.')
     if (f.kind === 'email' && value && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(value)) throw new Error('Email chưa đúng định dạng.')
+    if (f.kind === 'tel' && value && !isValidVietnamesePhone(value)) throw new Error(VN_PHONE_ERROR)
   }
 }
 export const emailField: Field = { key: 'email', label: 'Email', kind: 'email', max: 254 }
 export function profileAction(token: string, current: api.Profile, save: (profile: api.Profile) => void | Promise<void>): Action {
-  return { title: 'Chỉnh sửa hồ sơ', fields: [{ key: 'name', label: 'Họ và tên', value: current.fullName, max: 150 }, { key: 'phone', label: 'Số điện thoại', value: current.phone ?? '', max: 30 }], run: async v => save(await api.updateProfile(token, { name: text(v, 'name'), phone: text(v, 'phone') })) }
+  return { title: 'Chỉnh sửa hồ sơ', fields: [{ key: 'name', label: 'Họ và tên', value: current.fullName, max: 150 }, { key: 'phone', label: 'Số điện thoại', value: current.phone ?? '', max: VN_PHONE_MAX_RAW_LENGTH, kind: 'tel', placeholder: '0901 234 567 hoặc +84901234567' }], run: async v => save(await api.updateProfile(token, { name: text(v, 'name'), phone: text(v, 'phone') })) }
 }
 export function passwordAction(token: string, logout: () => void | Promise<void>): Action {
   return { title: 'Đổi mật khẩu', description: 'Sau khi đổi mật khẩu, hãy đăng nhập lại bằng mật khẩu mới.', fields: [{ key: 'oldPassword', label: 'Mật khẩu hiện tại', kind: 'password' }, { key: 'newPassword', label: 'Mật khẩu mới', kind: 'password' }, { key: 'confirm', label: 'Nhập lại mật khẩu mới', kind: 'password' }], run: v => {
@@ -50,24 +74,53 @@ export function revokeFarmAction(token: string, member: api.FarmMember, actorRol
 }
 export function acceptAction(token: string, preview: api.InvitationPreview | api.SystemManagerInvitationPreview, onAccepted?: () => void, kind: api.InvitationKind = 'tenant'): Action {
   const createAccount = preview.requiresAccountCreation
+  const presetFullName = 'presetFullName' in preview ? preview.presetFullName?.trim() || null : null
+  const presetPhone = 'presetPhone' in preview ? preview.presetPhone?.trim() || null : null
+  const requiresFullName = 'requiresFullName' in preview && typeof preview.requiresFullName === 'boolean'
+    ? preview.requiresFullName
+    : createAccount && !presetFullName
+  const requiresPhone = typeof preview.requiresPhone === 'boolean'
+    ? preview.requiresPhone
+    : createAccount && !presetPhone
   const context = kind === 'system-manager' ? 'Vai trò System Manager' : 'tenantName' in preview ? preview.tenantName : ''
   const invitationPurpose = kind === 'system-manager' ? 'nhận vai trò System Manager' : 'tham gia đơn vị'
-  const fields: Field[] = createAccount ? [
-    { key: 'fullName', label: 'Họ và tên', max: 150 },
-    { key: 'phone', label: 'Số điện thoại', optional: true, max: 30 },
-    { key: 'password', label: 'Mật khẩu mới', kind: 'password' },
-    { key: 'confirm', label: 'Nhập lại mật khẩu mới', kind: 'password' },
-  ] : []
+  const fields: Field[] = []
+  if (createAccount) {
+    fields.push({ key: 'fullName', label: 'Họ và tên', value: presetFullName ?? '', optional: !requiresFullName, max: 150 })
+    fields.push({ key: 'phone', label: 'Số điện thoại', value: presetPhone ?? '', optional: !requiresPhone, max: VN_PHONE_MAX_RAW_LENGTH, kind: 'tel', placeholder: '0901 234 567' })
+    fields.push({ key: 'password', label: 'Mật khẩu mới', kind: 'password' })
+    fields.push({ key: 'confirm', label: 'Nhập lại mật khẩu mới', kind: 'password' })
+  } else if (requiresPhone) {
+    fields.push({ key: 'phone', label: 'Số điện thoại', value: presetPhone ?? '', optional: false, max: VN_PHONE_MAX_RAW_LENGTH, kind: 'tel', placeholder: '0901 234 567' })
+  }
+  const accountHint = createAccount
+    ? (!requiresFullName && !requiresPhone
+      ? 'Thông tin họ tên và số điện thoại đã được điền sẵn từ yêu cầu khảo sát. Bạn chỉ cần đặt mật khẩu để kích hoạt tài khoản.'
+      : `Email này chưa có tài khoản. Điền thông tin để tạo tài khoản và ${invitationPurpose}.`)
+    : requiresPhone
+      ? `Email này đã có tài khoản nhưng chưa có số điện thoại. Bổ sung số điện thoại Việt Nam hợp lệ để ${invitationPurpose}.`
+      : `Email này đã có tài khoản. Bạn chỉ cần xác nhận ${invitationPurpose}, không cần đăng ký hoặc đặt lại mật khẩu.`
   return {
     title: createAccount ? 'Tạo tài khoản và nhận lời mời' : 'Chấp nhận lời mời',
-    description: context + ' · ' + preview.maskedEmail + '. ' + (createAccount ? `Email này chưa có tài khoản. Điền thông tin để tạo tài khoản và ${invitationPurpose}.` : `Email này đã có tài khoản. Bạn chỉ cần xác nhận ${invitationPurpose}, không cần đăng ký hoặc đặt lại mật khẩu.`),
+    description: context + ' · ' + preview.maskedEmail + '. ' + accountHint,
     fields,
     run: async v => {
       validate(fields, v)
       if (createAccount && v.password.length < 8) throw new Error('Mật khẩu cần ít nhất 8 ký tự.')
       if (createAccount && v.password !== v.confirm) throw new Error('Xác nhận mật khẩu chưa khớp.')
+      const enteredFullName = createAccount ? text(v, 'fullName') : ''
+      const enteredPhone = createAccount || requiresPhone ? text(v, 'phone') : ''
+      const sendFullName = createAccount ? (enteredFullName && enteredFullName !== presetFullName ? enteredFullName : (!presetFullName ? enteredFullName || null : null)) : null
+      const sendPhone = createAccount || requiresPhone
+        ? (enteredPhone && enteredPhone !== presetPhone ? enteredPhone : (!presetPhone ? enteredPhone || null : null))
+        : null
       const accept = kind === 'system-manager' ? api.acceptSystemManagerInvitation : api.acceptInvitation
-      await accept({ token: token.trim(), fullName: createAccount ? text(v, 'fullName') : null, phone: createAccount ? text(v, 'phone') || null : null, password: createAccount ? v.password : null })
+      await accept({
+        token: token.trim(),
+        fullName: sendFullName,
+        phone: sendPhone,
+        password: createAccount ? v.password : null,
+      })
       onAccepted?.()
     },
     success: kind === 'system-manager' ? 'Đã chấp nhận lời mời System Manager.' : 'Đã chấp nhận lời mời. Đăng nhập bằng tài khoản của email được mời để chọn đơn vị.',

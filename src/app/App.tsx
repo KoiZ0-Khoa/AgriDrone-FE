@@ -8,7 +8,7 @@ import { AuthProvider } from '../features/auth/AuthContext'
 import { ProtectedRoute } from '../features/auth/ProtectedRoute'
 import { SystemAdminRoute, SystemManagerRoute, TenantRoute } from '../features/auth/RoleRoutes'
 import { SectionTabs } from '../layouts/navigation'
-import { plantAiBase, plantAiTabs, surveyOrderTabs } from '../layouts/systemAdminNav'
+import { managerOpsTabs, plantAiBase, plantAiTabs, surveyOrderTabs } from '../layouts/systemAdminNav'
 
 const HomePage = lazy(() =>
   import('../features/home/HomePage').then((module) => ({ default: module.HomePage })),
@@ -56,6 +56,9 @@ const OwnerPaymentsPage = lazy(() => import('../features/surveys/OwnerPaymentsPa
 const ManagerBaseMapsPage = lazy(() => import('../features/surveys/ManagerBaseMapsPage').then(m => ({ default: m.ManagerBaseMapsPage })))
 const FarmBaseMapsPage = lazy(() => import('../features/baseMaps/FarmBaseMapsPage').then(m => ({ default: m.FarmBaseMapsPage })))
 const ManagersPage = lazy(() => import('../features/surveys/ManagersPage').then(m => ({ default: m.ManagersPage })))
+const AdminManagerSchedulePage = lazy(() => import('../features/surveys/AdminManagerSchedulePage').then(m => ({ default: m.AdminManagerSchedulePage })))
+const ManagerDeadlinePolicyPage = lazy(() => import('../features/surveys/ManagerDeadlinePolicyPage').then(m => ({ default: m.ManagerDeadlinePolicyPage })))
+const ManagerSchedulePage = lazy(() => import('../features/surveys/ManagerSchedulePage').then(m => ({ default: m.ManagerSchedulePage })))
 const ServicesPage = lazy(() => import('../features/surveys/ServicesPage').then(m => ({ default: m.ServicesPage })))
 const RequestsPage = lazy(() => import('../features/surveys/RequestsPage').then(m => ({ default: m.RequestsPage })))
 const RequestDetailPage = lazy(() => import('../features/surveys/RequestsPage').then(m => ({ default: m.RequestDetailPage })))
@@ -163,7 +166,11 @@ export function App() {
                         <Route path="/system/plant-health" element={<Navigate to={plantAiTabs[1].to} replace />} />
                         <Route path="/system/combo-inference-policy" element={<Navigate to={plantAiTabs[2].to} replace />} />
                         <Route path="/system/account" element={<AccountPage />} />
-                        <Route path="/system/managers" element={<ManagersPage />} />
+                        <Route element={<SectionTabs tabs={managerOpsTabs} ariaLabel="Quản lý System Manager" />}>
+                          <Route path="/system/managers" element={<ManagersPage />} />
+                          <Route path="/system/managers/schedule" element={<AdminManagerSchedulePage />} />
+                          <Route path="/system/managers/deadline-policies" element={<ManagerDeadlinePolicyPage />} />
+                        </Route>
                         <Route path="/system/drones" element={<DronesPage />} />
                         <Route path="/system/preflight-checklist" element={<PreflightChecklistPage />} />
                         <Route path="/system/survey-services" element={<ServicesPage />} />
@@ -190,6 +197,7 @@ export function App() {
                         <Route path="/manager/farms/:farmId/plant-health" element={<ManagerPlantHealthMapPage />} />
                         <Route path="/manager/orders" element={<ManagerOrdersPage />} />
                         <Route path="/manager/orders/:orderId" element={<ManagerOrderDetailPage />} />
+                        <Route path="/manager/schedule" element={<ManagerSchedulePage />} />
                         <Route path="/manager/orders/:orderId/health-review" element={<ManagerHealthReviewPage />} />
                         <Route path="/manager/orders/:orderId/result-review" element={<ManagerResultReviewPage />} />
                         <Route path="/manager/farms/:farmId/missions/:missionId" element={<ManagerMissionDetailPage />} />

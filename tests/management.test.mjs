@@ -308,16 +308,17 @@ test('new invitee requires registration details and confirmation, preserving pas
   globalThis.fetch = async (url, options) => {
     calls++
     assert.equal(url, 'http://test.local/invitations/accept')
-    assert.deepEqual(JSON.parse(options.body), { token: 'abc', fullName: 'New User', phone: null, password: ' password123 ' })
+    assert.deepEqual(JSON.parse(options.body), { token: 'abc', fullName: 'New User', phone: '0901234567', password: ' password123 ' })
     return Response.json({ accountCreated: true })
   }
   const action = actions.acceptAction('abc', { requiresAccountCreation: true, tenantName: 'An Phú', maskedEmail: 'a***@example.test' }, () => { accepted = true })
   await assert.rejects(() => action.run({}), /họ và tên/)
-  await assert.rejects(() => action.run({ fullName: 'New User', password: 'short', confirm: 'short' }), /8 ký tự/)
-  await assert.rejects(() => action.run({ fullName: 'New User', password: 'password123', confirm: 'different' }), /chưa khớp/)
+  await assert.rejects(() => action.run({ fullName: 'New User', password: 'password123', confirm: 'password123' }), /số điện thoại/)
+  await assert.rejects(() => action.run({ fullName: 'New User', phone: '0901234567', password: 'short', confirm: 'short' }), /8 ký tự/)
+  await assert.rejects(() => action.run({ fullName: 'New User', phone: '0901234567', password: 'password123', confirm: 'different' }), /chưa khớp/)
   assert.equal(calls, 0)
   assert.equal(accepted, false)
-  await action.run({ fullName: ' New User ', phone: '', password: ' password123 ', confirm: ' password123 ' })
+  await action.run({ fullName: ' New User ', phone: ' 0901234567 ', password: ' password123 ', confirm: ' password123 ' })
   assert.equal(accepted, true)
 })
 

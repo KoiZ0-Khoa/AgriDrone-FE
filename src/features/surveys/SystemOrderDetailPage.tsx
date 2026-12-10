@@ -21,6 +21,7 @@ import { SurveyMutationError } from './SurveyMutationError'
 import { canCancelSystemOrder, systemOrderCancellationAction } from './systemOrderActions'
 import { getSystemOrder, getSystemOrderInvoice, getSystemOrderPayments } from './systemOrderApi'
 import type { SystemOrderDetail } from './systemOrderTypes'
+import { AdminOrderManagerAndDeadlinePanel } from './AdminOrderManagerAndDeadlinePanel'
 import { appointmentScheduleLabel, dateTime } from './workflow'
 
 const listLink = (key: string, value: string) => `/system/survey-orders?${new URLSearchParams({ [key]: value })}`
@@ -75,6 +76,8 @@ function OrderDetail({ token, orderId, back }: { token: string; orderId: string;
         <div><dt>Cập nhật</dt><dd>{dateTime(order.updatedAt)}</dd></div>
       </dl>
     </section>
+
+    <AdminOrderManagerAndDeadlinePanel token={token} order={order} onChanged={refresh} />
 
     <PricingSection order={order} />
 

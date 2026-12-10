@@ -268,11 +268,13 @@ test('preferredWindowForDate turns the single preferred day into a whole Asia/Ho
   for (const invalid of ['invalid', '2026-13-40']) assert.throws(() => workflow.preferredWindowForDate(invalid))
 })
 
-test('public intake requires both tenant fields and preserves an actionable duplicate-code error', async () => {
-  assert.doesNotThrow(() => workflow.validatePublicTenant({ tenantCode: 'ANPHU', tenantName: 'An Phu' }))
-  for (const body of [{ tenantCode: ' ', tenantName: 'Name' }, { tenantCode: 'CODE', tenantName: '' }, { tenantCode: 'A'.repeat(51), tenantName: 'Name' }, { tenantCode: 'CODE', tenantName: 'A'.repeat(151) }]) assert.throws(() => workflow.validatePublicTenant(body))
-  globalThis.fetch = async () => Response.json({ errorCode: 'SurveyRequest.TenantCodeUnavailable' }, { status: 409 })
-  await assert.rejects(api.submitPublicRequestV3({}, 'key'), error => /Mã đơn vị/.test(workflow.workflowError(error)))
+test('public intake validates tenant name & VN phone without tenantCode and preserves actionable 409 errors', async () => {
+  assert.doesNotThrow(() => workflow.validatePublicTenant({ tenantName: 'An Phu', applicantPhone: '0901234567' }))
+  for (const body of [{ tenantName: '' }, { tenantName: ' ' }, { tenantName: 'A'.repeat(151) }, { tenantName: 'An Phu', applicantPhone: '+14155552671' }]) assert.throws(() => workflow.validatePublicTenant(body))
+  globalThis.fetch = async () => Response.json({ errorCode: 'SurveyRequest.EmailAlreadyBelongsToActiveTenantOwner' }, { status: 409 })
+  await assert.rejects(api.submitPublicRequestV3({}, 'key'), error => /đăng nhập/.test(workflow.workflowError(error)))
+  globalThis.fetch = async () => Response.json({ errorCode: 'SurveyRequest.OpenNewCustomerRequestAlreadyExists' }, { status: 409 })
+  await assert.rejects(api.submitPublicRequestV3({}, 'key'), error => /chờ xét duyệt/.test(workflow.workflowError(error)))
 })
 
 test('conflict responses propagate without retry or false approval success', async () => {

@@ -34,6 +34,11 @@ export type SystemOrder = {
   paidAmount: number
   dueAmount: number | null // null khi chưa chốt hóa đơn
   createdAt: string; updatedAt: string
+  currentManagerAssignmentId?: string | null
+  assignmentStatus?: string | null
+  flightDeadlineDays?: number | null
+  currentFlightDeadlineAt?: string | null
+  isDeadlineOverdue?: boolean
 }
 export type SystemOrderFilters = { status?: string; tenantId?: string; farmId?: string; orderId?: string; orderNumber?: string; serviceCode?: string }
 
@@ -44,4 +49,10 @@ export type SystemOrderDetail = SystemOrder & {
   flights: OwnerSurveyFlight[]
   assignedManagerProfileId: string | null
   assignedManagerName: string | null
+  assignedAt?: string | null
+  acceptedAt?: string | null
+  checkedOutAt?: string | null
+  initialFlightDeadlineAt?: string | null
+  deadlineLocalDate?: string | null
+  deadlineTimeZoneId?: string | null
 }

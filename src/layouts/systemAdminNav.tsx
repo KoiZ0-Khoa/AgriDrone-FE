@@ -13,6 +13,12 @@ import {
 } from '@ant-design/icons'
 import type { ExtraTitle, NavGroup, NavTab } from './navigation'
 
+export const managerOpsTabs: NavTab[] = [
+  { to: '/system/managers', label: 'Hồ sơ Manager', title: 'System Manager' },
+  { to: '/system/managers/schedule', label: 'Điều phối lịch', title: 'Bảng điều phối lịch System Manager' },
+  { to: '/system/managers/deadline-policies', label: 'Chính sách hạn bay', title: 'Chính sách hạn hoàn thành lịch bay' },
+]
+
 export const surveyOrderTabs: NavTab[] = [
   { to: '/system/survey-orders', label: 'Danh sách đơn', title: 'Đơn khảo sát' },
   { to: '/system/survey-orders/quality-refunds', label: 'Báo sai & hoàn tiền', title: 'Hoàn tiền khảo sát' },
@@ -36,7 +42,7 @@ export const systemAdminNavigation: NavGroup[] = [
     { to: '/system/survey-services', label: 'Dịch vụ & đơn giá', icon: <TagsOutlined aria-hidden="true" /> },
   ] },
   { label: 'Vận hành', items: [
-    { to: '/system/managers', label: 'System Manager', icon: <SolutionOutlined aria-hidden="true" /> },
+    { to: '/system/managers', label: 'System Manager', icon: <SolutionOutlined aria-hidden="true" />, tabs: managerOpsTabs },
     { to: '/system/drones', label: 'Drone', title: 'Drone hệ thống', icon: <RocketOutlined aria-hidden="true" /> },
     { to: '/system/preflight-checklist', label: 'Checklist Preflight', icon: <CheckSquareOutlined aria-hidden="true" /> },
   ] },

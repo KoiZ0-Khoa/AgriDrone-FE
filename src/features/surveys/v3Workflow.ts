@@ -238,6 +238,25 @@ export const v3ErrorMessages: Record<string, string> = {
   'FreezeResult.ComboTokensRequired': 'Thiếu thông tin lần duyệt COMBO. Tải lại dữ liệu duyệt.',
   'FreezeResult.ComboTokensInvalidForMap': 'Đơn MAP không có phần duyệt COMBO.',
   'FreezeResult.NegativeConfirmationRequired': 'Cần xác nhận kết luận không ghi nhận nghi bệnh trước khi chốt.',
-  ACTIVE_CAPTURE_IN_FLIGHT:'Không thể kết thúc phân công khi nông trại đang có lần bay chưa hạ cánh.',
+  ACTIVE_CAPTURE_IN_FLIGHT: 'Không thể kết thúc phân công khi nông trại đang có lần bay chưa hạ cánh.',
+  // Wave 4 — Manager nhận/từ chối đơn, BUSY/AVAILABLE & Checkout
+  MANAGER_ACCEPTANCE_REQUIRED: 'Bạn cần bấm "Nhận đơn" trước khi đề xuất lịch bay hoặc thao tác tiếp trên đơn này.',
+  MANAGER_NOT_AVAILABLE_FOR_ASSIGNMENT: 'Manager đã chọn hiện không sẵn sàng nhận đơn mới (đang bận, chưa sẵn sàng hoặc bị đình chỉ).',
+  MANAGER_ASSIGNMENT_ALREADY_ACCEPTED: 'Đơn này đã được nhận trước đó. Tải lại để xem trạng thái mới nhất.',
+  MANAGER_CANNOT_DECLINE_AFTER_ACCEPT: 'Không thể từ chối đơn sau khi đã xác nhận nhận đơn.',
+  MANAGER_DECLINE_BLOCKED_BY_FLIGHT_WORKFLOW: 'Đơn đã phát sinh lịch bay hoặc lần bay nên không thể từ chối.',
+  MANAGER_CHECKOUT_NOT_ELIGIBLE: 'Đơn chưa hoàn tất bay và chốt bộ dữ liệu đầu vào (hoặc còn chuyến bay đang mở) nên chưa thể checkout.',
+  MANAGER_HAS_ACTIVE_UNCHECKED_OUT_ORDER: 'Manager đang giữ đơn chưa checkout nên không thể chuyển thủ công sang Sẵn sàng.',
+  ORDER_VERSION_CONFLICT: 'Dữ liệu đơn vừa được cập nhật. Tải lại trang trước khi thao tác tiếp.',
+  // Wave 5 — Chính sách hạn bay, quá hạn & minh chứng MinIO
+  MANAGER_FLIGHT_DEADLINE_POLICY_NOT_CONFIGURED: 'Hệ thống chưa cấu hình chính sách hạn hoàn thành lịch bay cho Manager. System Admin cần ban hành chính sách trước khi duyệt hoặc giao đơn.',
+  MANAGER_FLIGHT_DEADLINE_OVERRIDE_NOT_ALLOWED: 'Chính sách hạn bay hiện hành không cho phép ghi đè số ngày theo từng đơn.',
+  MANAGER_FLIGHT_DEADLINE_DAYS_OUT_OF_RANGE: 'Số ngày hạn bay nằm ngoài khoảng cho phép của chính sách hiện hành.',
+  MANAGER_FLIGHT_DEADLINE_CHANGE_REQUIRES_EXTENSION: 'Không thể đổi trực tiếp hạn bay khi giữ nguyên Manager hiện tại. Hãy dùng luồng duyệt yêu cầu gia hạn.',
+  MANAGER_FLIGHT_DEADLINE_EXCEEDED: 'Lịch bay vượt quá hạn hoàn thành hiện tại của đơn. Cần gửi yêu cầu gia hạn kèm minh chứng và được System Admin phê duyệt trước.',
+  MANAGER_DEADLINE_OVERRUN_EVIDENCE_REQUIRED: 'Đơn đã quá hạn bay. Cần tải minh chứng và gửi giải trình quá hạn trước khi bấm Checkout.',
+  MANAGER_ORDER_NOT_OVERDUE: 'Đơn chưa quá hạn hoàn thành lịch bay nên chưa thể gửi giải trình quá hạn.',
+  MANAGER_DEADLINE_EVIDENCE_INVALID: 'Tệp minh chứng không hợp lệ (chỉ nhận PNG, JPEG, PDF tối đa 5 MB thuộc đúng đơn này).',
+  DEADLINE_OVERRUN_ALREADY_DECIDED: 'Hồ sơ gia hạn / quá hạn này đã được System Admin quyết định trước đó.',
 }
 export const v3ErrorMessage = (code: string | undefined) => code ? v3ErrorMessages[code] : undefined

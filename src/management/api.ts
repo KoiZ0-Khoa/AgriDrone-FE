@@ -46,15 +46,31 @@ export function getMyFarmAssignments(token: string, page: number, role = '', sig
   return request<Page<MyFarmAssignment>>(`/api/users/me/farm-assignments?${params}`, { token, signal })
 }
 export const revokeFarmAssignment = (token: string, farmId: string, userId: string, body: { expectedVersion: number; reason: string | null }) => request<void>(`/api/farms/${id(farmId)}/members/${id(userId)}/assignment`, { method: 'DELETE', token, body })
-export type InvitationPreview = { maskedEmail: string; tenantName: string; role: MemberRole; expiresAt: string; requiresAccountCreation: boolean }
+export type InvitationPreview = {
+  maskedEmail: string
+  tenantName: string
+  role: MemberRole
+  expiresAt: string
+  requiresAccountCreation: boolean
+  presetFullName?: string | null
+  presetPhone?: string | null
+  requiresFullName?: boolean
+  requiresPhone?: boolean
+}
 export type InvitationKind = 'tenant' | 'system-manager'
-export type SystemManagerInvitationPreview = Omit<InvitationPreview, 'tenantName' | 'role'> & { role: 'SYSTEM_MANAGER' }
+export type SystemManagerInvitationPreview = {
+  maskedEmail: string
+  role: 'SYSTEM_MANAGER'
+  expiresAt: string
+  requiresAccountCreation: boolean
+  requiresPhone?: boolean
+}
 export type AcceptInvitationRequest = { token: string; password: string | null; fullName: string | null; phone: string | null }
 export const previewInvitation = (token: string, signal?: AbortSignal) => request<InvitationPreview>('/api/auth/invitations/preview', { method: 'POST', body: { token }, signal })
 export const acceptInvitation = (body: AcceptInvitationRequest) => request('/invitations/accept', { method: 'POST', body })
 export const previewSystemManagerInvitation = (token: string, signal?: AbortSignal) => request<SystemManagerInvitationPreview>('/api/auth/system-manager-invitations/preview', { method: 'POST', body: { token }, signal })
 export const acceptSystemManagerInvitation = (body: AcceptInvitationRequest) => request<{ userId: string; profileId: string; accountCreated: boolean }>('/api/auth/system-manager-invitations/accept', { method: 'POST', body })
-export const createTenant = (token: string, body: { tenantCode: string; tenantName: string }) => request('/api/system/tenants', { method: 'POST', token, body })
+export const createTenant = (token: string, body: { tenantCode: string | null; tenantName: string }) => request<{ tenantId: string; code: string; name: string; status: Status; createdAt?: string }>('/api/system/tenants', { method: 'POST', token, body })
 export const setTenantActive = (token: string, tenantId: string, active: boolean) => request<void>(`/api/system/tenants/${id(tenantId)}/${active ? 'activate' : 'deactivate'}`, { method: 'PUT', token })
 export const provisionOwner = (token: string, tenantId: string, email: string) => request(`/api/system/tenants/${id(tenantId)}/owner-provisionings`, { method: 'POST', token, body: { email } })
 export const setMembershipActive = (token: string, membershipId: string, active: boolean) => request<void>(`/api/system/tenant-memberships/${id(membershipId)}/${active ? 'activate' : 'deactivate'}`, { method: 'PUT', token })

@@ -1,4 +1,4 @@
-import { CloseOutlined, DownOutlined, EnvironmentOutlined, LogoutOutlined, MenuOutlined, ScheduleOutlined, UserOutlined } from '@ant-design/icons'
+import { CalendarOutlined, CloseOutlined, DownOutlined, EnvironmentOutlined, LogoutOutlined, MenuOutlined, ScheduleOutlined, UserOutlined } from '@ant-design/icons'
 import { Avatar, Dropdown, type MenuProps } from 'antd'
 import { Link, NavLink, Outlet, useLocation } from 'react-router-dom'
 import { BrandMark } from '../components/BrandMark'
@@ -12,6 +12,7 @@ const managerNavigation: NavGroup[] = [
   { label: 'Vận hành', items: [
     { to: '/manager', end: true, alsoActive: ['/manager/farms'], label: 'Nông trại phụ trách', icon: <EnvironmentOutlined aria-hidden="true" /> },
     { to: '/manager/orders', label: 'Đơn khảo sát được giao', icon: <ScheduleOutlined aria-hidden="true" /> },
+    { to: '/manager/schedule', label: 'Lịch của tôi', icon: <CalendarOutlined aria-hidden="true" /> },
   ] },
 ]
 const managerExtraTitles: ExtraTitle[] = [{ to: '/manager/account', title: 'Tài khoản' }]

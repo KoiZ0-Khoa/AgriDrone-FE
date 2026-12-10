@@ -15,6 +15,8 @@ import { getMapVersions } from '../baseMaps/api'
 import { mapState } from '../baseMaps/workflow'
 import { DiseaseCaptureScheduleModal } from './DiseaseCaptureScheduleModal'
 import { ManagerQualityRefundPanel } from './ManagerQualityRefundPanel'
+import { ManagerOrderAssignmentPanel } from './ManagerOrderAssignmentPanel'
+import { assignmentColor, assignmentStatusLabel } from './managerDeadlineWorkflow'
 import { getAssignedOrder, getAssignedOrders, getOrderScope } from './orderApi'
 import type { Appointment, AssignedOrder } from './orderTypes'
 import { appointmentStatusLabels, orderStageNotices, matchingOrderSnapshot, orderStatusLabels, canOpenHealthReview, canPrepareCaptureAfterAttempts, canProposeCaptureAppointment, capturePreparationWindow } from './orderWorkflow'
@@ -40,10 +42,15 @@ export function ManagerOrdersPage() {
     <section className="resource-page-heading"><div><span className="page-kicker">Công việc khảo sát</span><h1>Đơn khảo sát được giao</h1><p>Theo dõi công việc tại các nông trại bạn đang phụ trách.</p></div><Button icon={<ReloadOutlined />} onClick={() => { void query.refetch() }}>Tải lại</Button></section>
     <section className="resource-panel"><div className="workflow-toolbar"><Select aria-label="Trạng thái đơn khảo sát" value={status} onChange={value => { setPage(1); setStatus(value) }} options={[{ value: '', label: 'Tất cả trạng thái' }, ...Object.entries(orderStatusLabels).map(([value, label]) => ({ value, label }))]} /></div>
       {query.isError ? <CommonState type="error" description={workflowError(query.error)} retry={() => query.refetch()} /> : <>
-        <Table<AssignedOrder> rowKey="surveyOrderId" loading={query.isPending} dataSource={query.data?.items ?? []} pagination={false} scroll={{ x: 850 }} locale={{ emptyText: 'Chưa có đơn khảo sát phù hợp.' }} columns={[
+        <Table<AssignedOrder> rowKey="surveyOrderId" loading={query.isPending} dataSource={query.data?.items ?? []} pagination={false} scroll={{ x: 1050 }} locale={{ emptyText: 'Chưa có đơn khảo sát phù hợp.' }} columns={[
           { title: 'Nông trại', render: (_, order) => <><strong>{order.farmName}</strong><div className="form-hint">{readableCode(order.farmCode)}</div>{readableCode(order.orderNumber) ? <div className="form-hint">{readableCode(order.orderNumber)}</div> : null}</> },
           { title: 'Dịch vụ', dataIndex: 'surveyServiceName' },
-          { title: 'Trạng thái', render: (_, order) => <Space orientation="vertical"><Tag>{orderStatusLabels[order.status] ?? order.status}</Tag>{order.currentAppointmentStatus === 'RESCHEDULE_REQUESTED' ? <Tag color="orange">Cần đề xuất lịch mới</Tag> : null}</Space> },
+          { title: 'Trạng thái', render: (_, order) => <Space orientation="vertical"><Tag>{orderStatusLabels[order.status] ?? order.status}</Tag>{order.assignmentStatus ? <Tag color={assignmentColor(order.assignmentStatus)}>{assignmentStatusLabel(order.assignmentStatus)}</Tag> : null}{order.currentAppointmentStatus === 'RESCHEDULE_REQUESTED' ? <Tag color="orange">Cần đề xuất lịch mới</Tag> : null}</Space> },
+          { title: 'Hạn bay', render: (_, order) => <>
+            <div>{order.currentFlightDeadlineAt ? dateTime(order.currentFlightDeadlineAt) : '—'}</div>
+            {order.isDeadlineOverdue && order.assignmentStatus !== 'CHECKED_OUT' ? <Tag color="red">Quá hạn</Tag> : null}
+            {order.canCheckout ? <Tag color="green">Đủ điều kiện Checkout</Tag> : null}
+          </> },
           { title: 'Ngày tạo', render: (_, order) => dateTime(order.createdAt) },
           { title: 'Thao tác', render: (_, order) => <Link className="workflow-detail-link" to={`/manager/orders/${encodeURIComponent(order.surveyOrderId)}`}>Xem công việc →</Link> },
         ]} />
@@ -140,6 +147,7 @@ export function ManagerOrderDetailPage() {
       {!v3Order && canOpenHealthReview(order.surveyServiceCode, scope) ?<p><Link className="workflow-detail-link" to={`/manager/orders/${encodeURIComponent(orderId)}/health-review`}>{scope.orderStatus === 'PENDING_REVIEW' ? 'Kiểm duyệt kết quả sức khỏe cây →' : 'Xem kết quả kiểm duyệt sức khỏe cây →'}</Link></p> : null}
       {scope.requiresBaselineMapping ? <>{stage || scope.orderStatus === 'AWAITING_BASELINE_APPOINTMENT' ? <p className="form-hint">Chốt lịch khảo sát bản đồ trước. Owner xác nhận lịch và thanh toán cọc trước khi thực hiện. Sau khi có ảnh trực giao, đối chiếu bốn góc ranh giới trước khi duyệt bản đồ nền.</p> : null}<Link className="workflow-detail-link" to={`/manager/farms/${encodeURIComponent(order.farmId)}/base-map-drafts?surveyOrderId=${encodeURIComponent(order.surveyOrderId)}`}>Duyệt bản đồ nền →</Link></> : null}
     </section>
+    {v3Order ? <ManagerOrderAssignmentPanel token={token} order={order} consistent={consistent} busy={busy} onChanged={refresh} /> : null}
     {stage?.type === 'warning' ? <Alert className="workflow-notice" type="warning" showIcon title={stage.title} description={stage.description} /> : null}
     {v3Order ? <CaptureAttemptHistory attempts={attempts.data} error={attempts.isError ? attempts.error : null} loading={attempts.isPending} farmId={order.farmId} orderId={orderId} /> : null}
     {consistent && order.boundaryCaptureSessionId ? <BoundaryCapturePanel key={orderId} token={token} orderId={orderId} farmId={order.farmId} sessionId={order.boundaryCaptureSessionId} /> : null}

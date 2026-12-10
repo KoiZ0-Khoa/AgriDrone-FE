@@ -9,6 +9,13 @@ export type AssignedOrder = {
   currentAppointmentPurpose: string | null
   currentAppointmentStartAt?: string | null; currentAppointmentEndAt?: string | null
   createdAt: string; updatedAt: string
+  assignmentStatus?: 'ASSIGNED' | 'ACCEPTED' | 'REJECTED' | 'CHECKED_OUT' | 'REASSIGNED' | 'CANCELLED' | null
+  acceptedAt?: string | null
+  checkedOutAt?: string | null
+  flightDeadlineDays?: number | null
+  currentFlightDeadlineAt?: string | null
+  isDeadlineOverdue?: boolean
+  canCheckout?: boolean
 }
 export type OrderScope = {
   serviceReviewedAt: string | null

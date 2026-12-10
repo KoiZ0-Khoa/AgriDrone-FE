@@ -40,14 +40,15 @@ export function ManagersPage() {
     <section className="resource-panel">
       <div className="workflow-toolbar">
         <Select aria-label="Trạng thái hồ sơ" value={filters.status} onChange={value => filter('status', value)} options={[{ value: '', label: 'Tất cả trạng thái' }, ...options(['ACTIVE', 'SUSPENDED'])]} />
-        <Select aria-label="Khả năng nhận việc" value={filters.availability} onChange={value => filter('availability', value)} options={[{ value: '', label: 'Tất cả khả năng nhận việc' }, ...options(['AVAILABLE', 'UNAVAILABLE'])]} />
+        <Select aria-label="Khả năng nhận việc" value={filters.availability} onChange={value => filter('availability', value)} options={[{ value: '', label: 'Tất cả khả năng nhận việc' }, ...options(['AVAILABLE', 'BUSY', 'UNAVAILABLE'])]} />
         <Button icon={<ReloadOutlined />} onClick={() => { void query.refetch() }}>Tải lại</Button>
       </div>
       {query.isError ? <CommonState type="error" description={workflowError(query.error)} retry={() => query.refetch()} /> : <>
-        <Table<Manager> rowKey="id" loading={query.isPending} dataSource={query.data?.items ?? []} pagination={false} scroll={{ x: 820 }} locale={{ emptyText: 'Chưa có Manager phù hợp với bộ lọc.' }} columns={[
+        <Table<Manager> rowKey="id" loading={query.isPending} dataSource={query.data?.items ?? []} pagination={false} scroll={{ x: 900 }} locale={{ emptyText: 'Chưa có Manager phù hợp với bộ lọc.' }} columns={[
           { title: 'Manager', render: (_, item) => <div><strong>{item.fullName}</strong><div className="form-hint">{item.email}</div></div> },
+          { title: 'Số điện thoại', render: (_, item) => item.phone || 'Chưa cập nhật' },
           { title: 'Hồ sơ', render: (_, item) => <Tag color={item.status === 'ACTIVE' ? 'success' : 'default'}>{managerLabels[item.status]}</Tag> },
-          { title: 'Nhận việc', render: (_, item) => managerLabels[item.availability] },
+          { title: 'Nhận việc', render: (_, item) => <Tag color={item.availability === 'AVAILABLE' ? 'green' : item.availability === 'BUSY' ? 'gold' : 'default'}>{managerLabels[item.availability] ?? item.availability}</Tag> },
           { title: 'Thao tác', render: (_, item) => <Button onClick={() => setSelectedId(item.id)}>Xem hồ sơ</Button> },
         ]} />
         <Pagination current={page} pageSize={20} total={query.data?.totalCount ?? 0} showSizeChanger={false} onChange={setPage} />
@@ -56,10 +57,10 @@ export function ManagersPage() {
     <Drawer open={Boolean(selectedId)} title="Hồ sơ System Manager" onClose={() => setSelectedId('')} size={560}>
       {detail.isPending ? <CommonState type="loading" /> : detail.isError ? <CommonState type="error" description={workflowError(detail.error)} retry={() => detail.refetch()} /> : manager ? <>
         <h2>{manager.fullName}</h2><p>{manager.email}</p>
-        <Alert showIcon type={isEligibleManager(manager) ? 'success' : 'info'} title={isEligibleManager(manager) ? 'Đủ điều kiện nhận phân công' : 'Chưa đủ điều kiện nhận phân công'} description="Cần hồ sơ hoạt động và sẵn sàng nhận việc." />
-        <dl className="detail-list"><div><dt>Hồ sơ</dt><dd>{managerLabels[manager.status]}</dd></div><div><dt>Nhận việc</dt><dd>{managerLabels[manager.availability]}</dd></div></dl>
+        <Alert showIcon type={isEligibleManager(manager) ? 'success' : manager.availability === 'BUSY' ? 'warning' : 'info'} title={isEligibleManager(manager) ? 'Đủ điều kiện nhận phân công' : manager.availability === 'BUSY' ? 'Đang bận với đơn chưa checkout' : 'Chưa đủ điều kiện nhận phân công'} description={manager.availability === 'BUSY' ? 'Trạng thái Đang bận (BUSY) được hệ thống tự quản lý. Manager sẽ trở về Sẵn sàng sau khi checkout đơn hiện tại.' : 'Cần hồ sơ hoạt động và sẵn sàng nhận việc.'} />
+        <dl className="detail-list"><div><dt>Số điện thoại</dt><dd>{manager.phone || 'Chưa cập nhật'}</dd></div><div><dt>Hồ sơ</dt><dd>{managerLabels[manager.status]}</dd></div><div><dt>Nhận việc</dt><dd><Tag color={manager.availability === 'AVAILABLE' ? 'green' : manager.availability === 'BUSY' ? 'gold' : 'default'}>{managerLabels[manager.availability] ?? manager.availability}</Tag></dd></div></dl>
         <Space wrap><Button danger={manager.status === 'ACTIVE'} onClick={() => setAction(stateAction(manager))}>{manager.status === 'ACTIVE' ? 'Đình chỉ hồ sơ' : 'Kích hoạt hồ sơ'}</Button>
-          <Button onClick={() => setAction({ title: `Khả năng nhận việc · ${manager.fullName}`, fields: [{ key: 'availability', label: 'Nhận việc', kind: 'select', value: manager.availability, options: options(['AVAILABLE', 'UNAVAILABLE']) }, reason], run: values => api.changeManagerAvailability(token, manager.id, { availability: values.availability as Manager['availability'], reason: text(values, 'reason'), expectedVersion: manager.version }) })}>Cập nhật nhận việc</Button></Space>
+          <Button onClick={() => setAction({ title: `Khả năng nhận việc · ${manager.fullName}`, description: manager.availability === 'BUSY' ? 'Manager đang giữ đơn chưa checkout nên không thể chuyển thủ công sang Sẵn sàng. Chỉ có thể chuyển sang Chưa sẵn sàng khi cần tạm ngừng nhận việc sau checkout.' : undefined, fields: [{ key: 'availability', label: 'Nhận việc', kind: 'select', value: manager.availability === 'BUSY' ? 'UNAVAILABLE' : manager.availability, options: options(['AVAILABLE', 'UNAVAILABLE']) }, reason], run: values => api.changeManagerAvailability(token, manager.id, { availability: values.availability as Manager['availability'], reason: text(values, 'reason'), expectedVersion: manager.version }) })}>Cập nhật nhận việc</Button></Space>
       </> : null}
     </Drawer>
     {createOpen ? <CreateManager token={token} close={() => setCreateOpen(false)} /> : null}

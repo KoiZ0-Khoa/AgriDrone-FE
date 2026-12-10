@@ -26,6 +26,7 @@ const validVersion = (value: number | null | undefined): value is number => Numb
 // Lịch đang PROPOSED (chờ Owner) hay CONFIRMED thì BE từ chối (ActiveAppointmentExists).
 export function canProposeCaptureAppointment(order: AssignedOrder, scope: OrderScope) {
   if (!matchingOrderSnapshot(order, scope) || scope.orderStatus !== 'AWAITING_APPOINTMENT') return false
+  if (order.assignmentStatus === 'ASSIGNED') return false
   const current = currentAppointment(order)
   return current
     ? current.status === 'RESCHEDULE_REQUESTED' && validVersion(current.version)

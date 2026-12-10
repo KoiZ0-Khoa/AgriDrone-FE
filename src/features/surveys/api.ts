@@ -70,7 +70,7 @@ export function getRequests(token: string, page = 1, filters: { status?: string;
 export const getRequest = (token: string, requestId: string, signal?: AbortSignal) => apiRequest<RequestDetail>(`${adminRequests}/${id(requestId)}`, { token, signal })
 export const startReview = (token: string, requestId: string, expectedVersion: number) => apiRequest(`${adminRequests}/${id(requestId)}/start-review`, { method: 'POST', token, body: { expectedVersion } })
 export const rejectRequest = (token: string, requestId: string, body: ReviewDecision) => apiRequest(`${adminRequests}/${id(requestId)}/reject`, { method: 'POST', token, body })
-export const approveRequest = (token: string, requestId: string, body: ReviewDecision & { selectedSystemManagerProfileId: string | null }, key: string) => apiRequest<Approval>(`${adminRequestsV3}/${id(requestId)}/approve`, { method: 'POST', token, headers: { 'Idempotency-Key': key }, body })
+export const approveRequest = (token: string, requestId: string, body: ReviewDecision & { selectedSystemManagerProfileId: string | null; flightDeadlineDays?: number | null }, key: string) => apiRequest<Approval>(`${adminRequestsV3}/${id(requestId)}/approve`, { method: 'POST', token, headers: { 'Idempotency-Key': key }, body })
 export const submitPublicRequestV3 = (body: PublicIntake, key: string) =>
   apiRequest<SurveyIntakeReceipt>('/api/v3/public/survey-requests', { method: 'POST', credentials: 'include', headers: { 'Idempotency-Key': key }, body })
 export const submitOwnerRequestV3 = (token: string, body: (ExistingFarmIntake & { farmId: string }) | (NewFarmIntake & { farmId: null }), key: string) =>

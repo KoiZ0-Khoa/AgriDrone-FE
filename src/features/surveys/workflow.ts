@@ -4,7 +4,7 @@ import { v3ErrorMessage } from './v3Workflow'
 
 export const requestStatusLabels: Record<string, string> = { SUBMITTED: 'Chờ xét duyệt', UNDER_REVIEW: 'Đang xét duyệt', APPROVED: 'Đã duyệt', REJECTED: 'Đã từ chối', WITHDRAWN: 'Đã rút' }
 export const requestKindLabels: Record<string, string> = { NEW_CUSTOMER: 'Khách hàng mới', EXISTING_TENANT_NEW_FARM: 'Nông trại mới', EXISTING_FARM_SURVEY: 'Khảo sát nông trại hiện có' }
-export const managerLabels: Record<string, string> = { ACTIVE: 'Hoạt động', SUSPENDED: 'Đình chỉ', AVAILABLE: 'Sẵn sàng', UNAVAILABLE: 'Chưa sẵn sàng' }
+export const managerLabels: Record<string, string> = { ACTIVE: 'Hoạt động', SUSPENDED: 'Đình chỉ', AVAILABLE: 'Sẵn sàng', BUSY: 'Đang bận', UNAVAILABLE: 'Chưa sẵn sàng' }
 export const serviceLabels: Record<string, string> = { ACTIVE: 'Đang cung cấp', EXPERIMENTAL: 'Thử nghiệm', RETIRED: 'Ngừng cung cấp' }
 export const dateTime = (value: string | null) => value ? new Date(value).toLocaleString('vi-VN') : 'Chưa có'
 // Ngày và giờ tách riêng (không giây), dùng để hiển thị gọn hơn dateTime() trong thẻ/bảng.
@@ -66,6 +66,11 @@ export function workflowError(error: unknown, apiFallback?: string) {
       'SurveyRequest.Duplicate': 'Một lượt gửi cùng yêu cầu đang được xử lý. Chờ một lúc rồi thử lại.',
       'SurveyRequest.RequestNumberConflict': 'Chưa cấp được mã yêu cầu khảo sát. Vui lòng thử lại.',
       'SurveyRequest.TenantCodeUnavailable': 'Mã đơn vị đã được sử dụng hoặc giữ chỗ bởi yêu cầu khác. Chọn mã khác trước khi gửi lại.',
+      'SurveyRequest.EmailAlreadyBelongsToActiveTenantOwner': 'Email này đã thuộc một doanh nghiệp trên hệ thống hoặc đang chờ kích hoạt tài khoản. Vui lòng kiểm tra email kích hoạt hoặc đăng nhập để gửi yêu cầu cho nông trại mới.',
+      'SurveyRequest.OpenNewCustomerRequestAlreadyExists': 'Email này hiện đang có một yêu cầu khảo sát đang chờ xét duyệt. Bạn có thể tra cứu tiến độ bằng mã theo dõi đã được cấp.',
+      'SurveyApproval.ApplicantEmailAlreadyOwnsTenant': 'Email người nộp đơn đã thuộc một Chủ doanh nghiệp đang hoạt động hoặc đang có lời mời Owner chờ kích hoạt.',
+      'SurveyApproval.ManagerNotAssignable': 'Manager đã chọn hiện không sẵn sàng nhận đơn mới (đang bận, chưa sẵn sàng hoặc bị đình chỉ).',
+      'SystemManager.ManualBusyNotAllowed': 'Không thể đặt thủ công trạng thái Đang bận (BUSY). Hệ thống tự quản lý trạng thái này khi giao và checkout đơn.',
     }
     if (error.code && messages[error.code]) return messages[error.code]
     const v3Message = v3ErrorMessage(error.code)
@@ -95,8 +100,32 @@ export function validateIntake(body: NewFarmIntake) {
   if (!(body.approximateAreaHa > 0 && body.approximateAreaHa < 100_000_000)) throw new Error('Diện tích nông trại phải lớn hơn 0.')
   validateRequestWindow(body)
 }
-export function validatePublicTenant(body: Pick<PublicIntake, 'tenantCode' | 'tenantName'>) {
-  if (!body.tenantCode.trim() || body.tenantCode.trim().length > 50 || !body.tenantName.trim() || body.tenantName.trim().length > 150) throw new Error('Nhập mã đơn vị tối đa 50 ký tự và tên đơn vị tối đa 150 ký tự.')
+export const VN_PHONE_MAX_RAW_LENGTH = 15
+export const VN_PHONE_ERROR = 'Số điện thoại phải là số Việt Nam hợp lệ (10–11 chữ số, bắt đầu bằng 0, +84 hoặc 84, tối đa 15 ký tự).'
+export function isValidVietnamesePhone(raw: string | null | undefined): boolean {
+  if (!raw) return false
+  const trimmed = raw.trim()
+  if (!trimmed || trimmed.length > VN_PHONE_MAX_RAW_LENGTH) return false
+  let digits = ''
+  let hasLeadingPlus = false
+  for (let i = 0; i < trimmed.length; i++) {
+    const ch = trimmed[i]
+    if (ch >= '0' && ch <= '9') { digits += ch; continue }
+    if (ch === '+' && i === 0) { hasLeadingPlus = true; continue }
+    if (' -().'.includes(ch)) continue
+    return false
+  }
+  if (!digits) return false
+  if ((digits.length === 11 || digits.length === 12) && digits.startsWith('84')) {
+    digits = `0${digits.slice(2)}`
+  } else if (hasLeadingPlus) {
+    return false
+  }
+  return (digits.length === 10 || digits.length === 11) && digits[0] === '0' && digits[1] !== '0'
+}
+export function validatePublicTenant(body: Pick<PublicIntake, 'tenantName'> & { applicantPhone?: string }) {
+  if (!body.tenantName.trim() || body.tenantName.trim().length > 150) throw new Error('Nhập tên đơn vị tối đa 150 ký tự.')
+  if (body.applicantPhone !== undefined && !isValidVietnamesePhone(body.applicantPhone)) throw new Error(VN_PHONE_ERROR)
 }
 export function validateRequestWindow(body: ExistingFarmIntake) {
   if (body.estimatedPoleCount !== null && (!Number.isInteger(body.estimatedPoleCount) || body.estimatedPoleCount < 1 || body.estimatedPoleCount > 2147483647)) throw new Error('Số trụ ước tính phải là số nguyên dương hợp lệ.')

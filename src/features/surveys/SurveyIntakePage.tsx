@@ -8,9 +8,10 @@ import { BrandMark } from '../../components/BrandMark'
 import { CommonState } from '../../components/CommonState'
 import { useAuth } from '../auth/AuthContext'
 import { getFarms } from '../farms/farmsApi'
+import { ApiError } from '../../api/client'
 import * as api from './api'
 import type { PublicIntake, SurveyIntakeReceipt } from './types'
-import { operationFor, preferredWindowForDate, priceLabel, validateIntake, validatePublicTenant, validateRequestWindow, workflowError } from './workflow'
+import { isValidVietnamesePhone, operationFor, preferredWindowForDate, priceLabel, validateIntake, validatePublicTenant, validateRequestWindow, VN_PHONE_ERROR, VN_PHONE_MAX_RAW_LENGTH, workflowError } from './workflow'
 import { intakeArea, intakeCoordinate } from './intakeNumbers'
 import { FarmLocationPicker } from './FarmLocationPicker'
 import { StatusNote } from '../../components/StatusNote'
@@ -45,13 +46,14 @@ export function SurveyIntakePage({ owner = false }: { owner?: boolean }) {
     }
     const newFarm = { ...common, farmName: values.farmName.trim(), farmAddress: values.farmAddress.trim(), approximateAreaHa: intakeArea(values.approximateAreaHa), longitude: intakeCoordinate(values.longitude, 'longitude'), latitude: intakeCoordinate(values.latitude, 'latitude') }
     validateIntake(newFarm)
-    const body = owner ? newFarm : { ...newFarm, tenantCode: values.tenantCode.trim(), tenantName: values.tenantName.trim(), applicantName: values.applicantName.trim(), applicantEmail: values.applicantEmail.trim(), applicantPhone: values.applicantPhone.trim() }
+    const body = owner ? newFarm : { ...newFarm, tenantName: values.tenantName.trim(), applicantName: values.applicantName.trim(), applicantEmail: values.applicantEmail.trim(), applicantPhone: values.applicantPhone.trim() }
     if (!owner) validatePublicTenant(body as PublicIntake)
     operation.current = operationFor(operation.current, body)
     return owner
       ? api.submitOwnerRequestV3(session!.accessToken, { ...newFarm, farmId: null }, operation.current.key)
       : api.submitPublicRequestV3(body as PublicIntake, operation.current.key)
   } })
+  const conflictCode = mutation.error instanceof ApiError ? mutation.error.code : undefined
   if (owner && session?.role !== 'OWNER') return <CommonState type="forbidden" description="Chủ đơn vị gửi yêu cầu khảo sát cho nông trại." />
   const newFarm = !owner || mode === 'new'
   const content = <>
@@ -72,7 +74,7 @@ export function SurveyIntakePage({ owner = false }: { owner?: boolean }) {
       {catalogue.isPending ? <CommonState type="loading" title="Đang tải dịch vụ" /> : catalogue.isError ? <CommonState type="error" description={workflowError(catalogue.error)} retry={() => catalogue.refetch()} /> : catalogue.data.services.length === 0 ? <CommonState type="empty" title="Chưa có dịch vụ nhận yêu cầu" description="Vui lòng quay lại khi dịch vụ được mở đăng ký." /> : <>
         {owner ? <Radio.Group className="workflow-mode" value={mode} disabled={mutation.isPending} onChange={event => { setMode(event.target.value); mutation.reset() }} options={[{ value: 'new', label: 'Nông trại mới' }, { value: 'existing', label: 'Nông trại hiện có' }]} /> : null}
         <Form form={form} layout="vertical" initialValues={{ farmId: params.get('farmId') ?? undefined }} disabled={mutation.isPending} onFinish={values => { if (!mutation.isPending) mutation.mutate(values) }}>
-          {!owner ? <><h2 className="workflow-form-heading">Đơn vị đăng ký</h2><div className="form-two-columns"><Form.Item name="tenantName" label="Tên đơn vị" rules={[{ required: true, whitespace: true }, { max: 150 }]}><Input maxLength={150} autoComplete="organization" /></Form.Item><Form.Item name="tenantCode" label="Mã đơn vị" extra="Mã đề xuất cho đơn vị, ví dụ ANPHU. Đơn vị chỉ được tạo khi yêu cầu được duyệt." rules={[{ required: true, whitespace: true }, { max: 50 }]}><Input maxLength={50} placeholder="ANPHU" /></Form.Item></div></> : null}
+          {!owner ? <><h2 className="workflow-form-heading">Đơn vị đăng ký</h2><Form.Item name="tenantName" label="Tên đơn vị / Doanh nghiệp" extra="Mã đơn vị (TEN-...) sẽ được hệ thống tự động sinh sau khi yêu cầu được phê duyệt." rules={[{ required: true, whitespace: true, message: 'Vui lòng nhập tên đơn vị.' }, { max: 150, message: 'Tên đơn vị tối đa 150 ký tự.' }]}><Input maxLength={150} autoComplete="organization" placeholder="Ví dụ: HTX Thanh Long Hàm Thuận Nam" /></Form.Item></> : null}
           <Form.Item name="surveyServiceId" label="Dịch vụ khảo sát" rules={[{ required: true, message: 'Chọn dịch vụ khảo sát' }]}><Select placeholder="Chọn dịch vụ" options={catalogue.data.services.map(service => ({ value: service.surveyServiceId, label: `${service.name}${service.isExperimental ? ' · Thử nghiệm' : ''}` }))} /></Form.Item>
           {selectedService ? <div className="workflow-service-summary">
             <strong>{priceLabel(selectedService.pricePerPole, selectedService.currency)}</strong>{selectedService.isExperimental ? <Tag>Thử nghiệm</Tag> : null}
@@ -83,7 +85,7 @@ export function SurveyIntakePage({ owner = false }: { owner?: boolean }) {
             {selectedService.preliminaryLimitations?.length ? <ul>{selectedService.preliminaryLimitations.map(limitation => <li key={limitation}>{limitation}</li>)}</ul> : null}
             <small>Giá tham khảo theo trụ. Tổng giá được xác nhận sau khi xác minh số trụ chính thức.</small>
           </div> : null}
-          {!owner ? <><h2 className="workflow-form-heading">Thông tin liên hệ</h2><div className="form-two-columns"><Form.Item name="applicantName" label="Họ và tên" rules={[{ required: true, whitespace: true }, { max: 150 }]}><Input autoComplete="name" maxLength={150} /></Form.Item><Form.Item name="applicantPhone" label="Số điện thoại" rules={[{ required: true }, { validator: (_, value: string) => !value || (/^\+?[\d ().-]+$/.test(value) && value.replace(/\D/g, '').length >= 7 && value.replace(/\D/g, '').length <= 15) ? Promise.resolve() : Promise.reject(new Error('Nhập số điện thoại từ 7 đến 15 chữ số.')) }]}><Input type="tel" autoComplete="tel" maxLength={30} /></Form.Item></div><Form.Item name="applicantEmail" label="Email nhận thông báo" rules={[{ required: true }, { type: 'email' }, { max: 320 }]}><Input type="email" autoComplete="email" /></Form.Item></> : null}
+          {!owner ? <><h2 className="workflow-form-heading">Thông tin liên hệ</h2><div className="form-two-columns"><Form.Item name="applicantName" label="Họ và tên" rules={[{ required: true, whitespace: true }, { max: 150 }]}><Input autoComplete="name" maxLength={150} /></Form.Item><Form.Item name="applicantPhone" label="Số điện thoại" extra="Số Việt Nam 10–11 chữ số (0..., +84... hoặc 84..., tối đa 15 ký tự)." rules={[{ required: true, message: 'Vui lòng nhập số điện thoại.' }, { min: 10, max: VN_PHONE_MAX_RAW_LENGTH, message: 'Nhập từ 10 đến 15 ký tự.' }, { validator: (_, value: string) => !value || isValidVietnamesePhone(value) ? Promise.resolve() : Promise.reject(new Error(VN_PHONE_ERROR)) }]}><Input type="tel" autoComplete="tel" maxLength={VN_PHONE_MAX_RAW_LENGTH} placeholder="0901 234 567 hoặc +84901234567" /></Form.Item></div><Form.Item name="applicantEmail" label="Email nhận thông báo" rules={[{ required: true }, { type: 'email' }, { max: 320 }]}><Input type="email" autoComplete="email" /></Form.Item></> : null}
           <h2 className="workflow-form-heading">Thông tin nông trại</h2>
           {newFarm ? <>
             <Form.Item name="farmName" label="Tên nông trại" rules={[{ required: true, whitespace: true }, { max: 200 }]}><Input maxLength={200} /></Form.Item>
@@ -115,7 +117,12 @@ export function SurveyIntakePage({ owner = false }: { owner?: boolean }) {
           <p className="form-hint">Có thể để trống. Lịch khảo sát chính thức sẽ được xác nhận sau.</p>
           <Form.Item name="preferredDate" label="Ngày mong muốn (không bắt buộc)"><Input type="date" /></Form.Item>
           <Form.Item name="notes" label="Ghi chú" rules={[{ max: maxNotes }]}><Input.TextArea rows={3} maxLength={maxNotes} showCount /></Form.Item>
-          {mutation.isError ? <Alert className="workflow-notice" showIcon type="error" title={workflowError(mutation.error)} /> : null}
+          {mutation.isError ? <Alert className="workflow-notice" showIcon type="error" title={workflowError(mutation.error)}
+            action={conflictCode === 'SurveyRequest.EmailAlreadyBelongsToActiveTenantOwner'
+              ? <Link className="workflow-detail-link" to="/login">Đăng nhập ngay →</Link>
+              : conflictCode === 'SurveyRequest.OpenNewCustomerRequestAlreadyExists'
+                ? <Link className="workflow-detail-link" to="/invitation">Kiểm tra lời mời / Đăng nhập →</Link>
+                : undefined} /> : null}
           <Button type="primary" htmlType="submit" loading={mutation.isPending} disabled={owner && mode === 'existing' && !farms.isSuccess}>Gửi yêu cầu khảo sát</Button>
         </Form>
       </>}

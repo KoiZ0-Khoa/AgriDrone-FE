@@ -16,6 +16,7 @@ import { requestKindLabels } from './flightLabels'
 import * as api from './systemOrderApi'
 import { canCancelSystemOrder, systemOrderCancellationAction } from './systemOrderActions'
 import type { SystemOrder } from './systemOrderTypes'
+import { assignmentColor, assignmentStatusLabel } from './managerDeadlineWorkflow'
 import { dateTime, workflowError } from './workflow'
 
 const filterKeys = ['status', 'tenantId', 'farmId', 'orderId', 'serviceCode'] as const
@@ -58,7 +59,12 @@ export function SystemOrdersPage() {
           } },
           { title: 'Số lần bay', width: 110, render: (_, order) => <>{order.flightCount} lượt{order.flightCount ? <div className="form-hint">{order.completedFlightCount} đạt</div> : null}</> },
           { title: 'Đã thanh toán / Còn lại', width: 190, render: (_, order) => <OrderPaymentSummary order={order} /> },
-          { title: 'Trạng thái', width: 170, render: (_, order) => <Tag>{orderStatusLabels[order.status] ?? order.status}</Tag> },
+          { title: 'Trạng thái', width: 200, render: (_, order) => <Space orientation="vertical" size={4}>
+            <Tag>{orderStatusLabels[order.status] ?? order.status}</Tag>
+            {order.assignmentStatus ? <Tag color={assignmentColor(order.assignmentStatus)}>{assignmentStatusLabel(order.assignmentStatus)}</Tag> : null}
+            {order.currentFlightDeadlineAt ? <div className="form-hint">Hạn: {dateTime(order.currentFlightDeadlineAt)}</div> : null}
+            {order.isDeadlineOverdue && order.assignmentStatus !== 'CHECKED_OUT' ? <Tag color="red">Quá hạn bay</Tag> : null}
+          </Space> },
           { title: 'Cập nhật', width: 150, render: (_, order) => dateTime(order.updatedAt) },
           { title: 'Thao tác', render: (_, order) => <Space wrap>
             <Link className="workflow-detail-link" to={'/system/survey-orders/' + encodeURIComponent(order.surveyOrderId)}>Chi tiết →</Link>
