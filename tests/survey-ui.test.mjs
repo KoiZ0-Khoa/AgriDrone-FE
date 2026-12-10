@@ -137,9 +137,12 @@ test('survey screens render real BE response shapes for public, Admin, Owner and
     const generatedFarmCode = 'FARM-01A17D91FC96732ABAFF93FB21B78D89'
     assert.doesNotMatch(renderDetail({ ...detail, code: generatedFarmCode }).replace(/<[^>]*>/g, ''), new RegExp(generatedFarmCode))
     assert.doesNotMatch(farmDetail, /Chưa thể sửa thông tin chung/)
-    for (const error of [new ApiError(403, 'Forbidden', undefined, 'read-trace'), new ApiError(401, 'Tenant context required', 'Tenant.ContextRequired', 'read-trace')]) {
+    for (const [error, expected] of [
+      [new ApiError(403, 'Forbidden', undefined, 'read-trace'), /Bạn không có quyền thực hiện thao tác này/],
+      [new ApiError(401, 'Tenant context required', 'Tenant.ContextRequired', 'read-trace'), /read-trace/],
+    ]) {
       const blocked = renderDetail(error)
-      assert.match(blocked, /read-trace/)
+      assert.match(blocked, expected)
       assert.doesNotMatch(blocked, /Chỉnh sửa nông trại/)
     }
     for (const changes of [{ version: undefined }, { centerPoint: undefined }, { tenantId: 'other' }]) {
