@@ -29,9 +29,9 @@ export function RequestsPage() {
         <Select aria-label="Loại yêu cầu" value={filters.kind} onChange={kind => { setPage(1); setFilters(previous => ({ ...previous, kind })) }} options={[{ value: '', label: 'Tất cả loại yêu cầu' }, ...Object.entries(requestKindLabels).map(([value, label]) => ({ value, label }))]} />
       </div>
       {query.isError ? <CommonState type="error" description={workflowError(query.error)} retry={() => query.refetch()} /> : <>
-        <Table<SurveyRequest> rowKey="id" loading={query.isPending} dataSource={query.data?.items ?? []} pagination={false} scroll={{ x: 850 }} locale={{ emptyText: 'Chưa có yêu cầu phù hợp với bộ lọc.' }} columns={[
+        <Table<SurveyRequest> className="survey-requests-table" rowKey="id" loading={query.isPending} dataSource={query.data?.items ?? []} pagination={false} scroll={{ x: 850 }} locale={{ emptyText: 'Chưa có yêu cầu phù hợp với bộ lọc.' }} columns={[
           { title: 'Yêu cầu', render: (_, item) => <><strong>{item.farmName}</strong>{readableCode(item.requestNumber) ? <div className="form-hint">{readableCode(item.requestNumber)}</div> : null}<div className="form-hint">{requestKindLabels[item.kind]}</div></> },
-          { title: 'Đơn vị', render: (_, item) => <><div>{item.tenantName ?? 'Khách hàng mới'}</div><div className="form-hint">{readableCode(item.tenantCode) ? readableCode(item.tenantCode) : item.kind === 'NEW_CUSTOMER' ? 'Tự sinh khi duyệt' : '—'}</div>{item.hasPotentialDuplicateCompany ? <Tag color="warning">Có thể trùng công ty</Tag> : null}</> },
+          { title: 'Đơn vị', render: (_, item) => <><div>{item.tenantName ?? (item.kind === 'NEW_CUSTOMER' ? 'Chưa có tên đơn vị' : 'Đơn vị hiện có')}</div>{readableCode(item.tenantCode) ? <div className="form-hint">{readableCode(item.tenantCode)}</div> : null}{item.hasPotentialDuplicateCompany ? <Tag color="warning">Có thể trùng công ty</Tag> : null}</> },
           { title: 'Dịch vụ', dataIndex: 'surveyServiceCode' },
           { title: 'Trạng thái', render: (_, item) => <Tag color={item.status === 'APPROVED' ? 'success' : 'default'}>{requestStatusLabels[item.status]}</Tag> },
           { title: 'Ngày gửi', render: (_, item) => dateTime(item.createdAt) },
@@ -67,7 +67,7 @@ export function RequestDetailPage() {
     <section className="resource-panel">
       <div className="resource-panel-heading"><div><strong>Thông tin tiếp nhận</strong><span>Gửi lúc {dateTime(request.createdAt)}</span></div><Button icon={<ReloadOutlined />} onClick={() => { start.reset(); void query.refetch() }}>Tải lại</Button></div>
       <dl className="detail-list">
-        <div><dt>Đơn vị</dt><dd>{request.tenantName ?? 'Chưa có'}{readableCode(request.tenantCode) ? ` · ${readableCode(request.tenantCode)}` : request.kind === 'NEW_CUSTOMER' ? ' · Tự sinh mã TEN-... khi duyệt' : ''}</dd></div>
+        <div><dt>Đơn vị</dt><dd>{request.tenantName ?? (request.kind === 'NEW_CUSTOMER' ? 'Chưa có' : 'Đơn vị hiện có')}{readableCode(request.tenantCode) ? ` · ${readableCode(request.tenantCode)}` : ''}</dd></div>
         <div><dt>Người liên hệ</dt><dd>{request.applicantName}</dd></div><div><dt>Email</dt><dd>{request.applicantEmail}</dd></div><div><dt>Điện thoại</dt><dd>{request.applicantPhone}</dd></div>
         <div><dt>Nông trại</dt><dd>{request.farmName}</dd></div><div><dt>Địa chỉ</dt><dd>{request.farmAddress}</dd></div><div><dt>Diện tích ước tính</dt><dd>{request.approximateAreaHa.toLocaleString('vi-VN')} ha</dd></div>
         <div><dt>Số trụ ước tính</dt><dd>{request.estimatedPoleCount?.toLocaleString('vi-VN') ?? 'Chưa có'}</dd></div>
