@@ -98,6 +98,30 @@ test('Wave 2: Public intake omits tenantCode, createTenant accepts null tenantCo
 test('Wave 3 & 4: Notification null target is safe, BUSY managers are not eligible, and ASSIGNED orders block proposing appointment', () => {
   assert.equal(notifNav.notificationDestination('SYSTEM_ADMIN', null), null)
   assert.equal(notifNav.notificationDestination('SYSTEM_MANAGER', { type: 'SURVEY_ORDER', orderId: 'ord-1' }), '/manager/orders/ord-1')
+  assert.deepEqual(
+    notifNav.adminNotificationHint('SYSTEM_ADMIN', {
+      title: 'Manager xin gia hạn hạn bay',
+      message: 'Đơn SO-01a2608e8eac785b94b84fe96f8b7697: WEATHER_ADVERSE - bão tới',
+      target: null,
+    }),
+    { orderNumber: 'SO-01a2608e8eac785b94b84fe96f8b7697', fallbackPath: '/system/survey-orders', anchor: '#deadline-overruns' },
+  )
+  assert.deepEqual(
+    notifNav.adminNotificationHint('SYSTEM_ADMIN', {
+      title: 'Manager từ chối nhận đơn khảo sát',
+      message: 'Đơn SO-20261210-001 bị từ chối vì kẹt lịch',
+      target: null,
+    }),
+    { orderNumber: 'SO-20261210-001', fallbackPath: '/system/survey-orders', anchor: null },
+  )
+  assert.deepEqual(
+    notifNav.adminNotificationHint('SYSTEM_ADMIN', {
+      title: 'Manager đã checkout và sẵn sàng nhận đơn mới',
+      message: 'Manager Nguyễn Văn An đã hoàn tất checkout.',
+      target: null,
+    }),
+    { orderNumber: null, fallbackPath: '/system/managers/schedule', anchor: null },
+  )
   assert.equal(surveyWorkflow.isEligibleManager({ status: 'ACTIVE', availability: 'BUSY' }), false)
 
   const baseOrder = {

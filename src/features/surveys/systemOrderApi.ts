@@ -12,6 +12,12 @@ export function getSystemOrders(token: string, page: number, filters: SystemOrde
   return apiRequest<Page<SystemOrder>>(`${orders}?${params}`, { token, signal })
 }
 
+export async function findSystemOrderByNumber(token: string, orderNumber: string, signal?: AbortSignal) {
+  const params = new URLSearchParams({ pageNumber: '1', pageSize: '1', orderNumber })
+  const page = await apiRequest<Page<SystemOrder>>(`${orders}?${params}`, { token, signal, cache: 'no-store' })
+  return page.items.find(item => item.orderNumber.toLowerCase() === orderNumber.toLowerCase()) ?? page.items[0] ?? null
+}
+
 const sameId = (a: string, b: string) => a.toLowerCase() === b.toLowerCase()
 const orderPath = (orderId: string) => `${orders}/${encodeURIComponent(orderId)}`
 

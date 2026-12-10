@@ -8,7 +8,8 @@ import { useAuth } from '../auth/AuthContext'
 import type { AuthSession } from '../auth/types'
 import { matchesSurveyQuery, surveyQueryPrefixes, type SurveyChange } from '../surveys/surveyRealtime'
 import { getNotifications, getUnreadNotificationCount, markAllNotificationsRead, markNotificationRead, type WebNotification } from './notificationApi'
-import { notificationDestination } from './notificationNavigation'
+import { adminNotificationHint, notificationDestination } from './notificationNavigation'
+import { findSystemOrderByNumber } from '../surveys/systemOrderApi'
 import { watchWebChanges } from './notificationRealtime'
 import './notifications.css'
 
@@ -36,6 +37,7 @@ type ReadAction = { all: true } | { notificationId: string; destination: string 
 function NotificationCenter({ session, scope }: { session: AuthSession; scope: readonly [AuthSession['role'], string, string | null] }) {
   const [open, setOpen] = useState(false)
   const [unreadOnly, setUnreadOnly] = useState(false)
+  const [resolvingId, setResolvingId] = useState<string | null>(null)
   const client = useQueryClient()
   const navigate = useNavigate()
   const token = session.accessToken
@@ -83,13 +85,38 @@ function NotificationCenter({ session, scope }: { session: AuthSession; scope: r
       }
     },
   })
-  function openItem(item: WebNotification) {
-    const destination = notificationDestination(session.role, item.target)
-    if (!item.isRead) {
-      read.mutate({ notificationId: item.id, destination })
-    } else if (destination) {
-      setOpen(false)
-      void navigate(destination)
+  function hasDestination(item: WebNotification) {
+    if (notificationDestination(session.role, item.target)) return true
+    return Boolean(adminNotificationHint(session.role, item).fallbackPath)
+  }
+
+  async function resolveDestination(item: WebNotification) {
+    const direct = notificationDestination(session.role, item.target)
+    if (direct) return direct
+    const hint = adminNotificationHint(session.role, item)
+    if (!hint.orderNumber) return hint.fallbackPath
+    try {
+      const order = await findSystemOrderByNumber(token, hint.orderNumber)
+      if (order) return `/system/survey-orders/${encodeURIComponent(order.surveyOrderId)}${hint.anchor ?? ''}`
+    } catch {
+      // Fallback to orders list if lookup fails.
+    }
+    return hint.fallbackPath
+  }
+
+  async function openItem(item: WebNotification) {
+    if (resolvingId) return
+    setResolvingId(item.id)
+    try {
+      const destination = await resolveDestination(item)
+      if (!item.isRead) {
+        read.mutate({ notificationId: item.id, destination })
+      } else if (destination) {
+        setOpen(false)
+        void navigate(destination)
+      }
+    } finally {
+      setResolvingId(null)
     }
   }
 
@@ -115,8 +142,8 @@ function NotificationCenter({ session, scope }: { session: AuthSession; scope: r
         : items.length === 0 ? <Empty image={Empty.PRESENTED_IMAGE_SIMPLE} description={unreadOnly ? 'Không có thông báo chưa đọc.' : 'Chưa có thông báo.'} />
         : <ul className="notification-list">
           {items.map(item => <li key={item.id}>
-            <button type="button" className={`notification-item${item.isRead ? '' : ' is-unread'}`} disabled={read.isPending || (item.isRead && !notificationDestination(session.role, item.target))}
-              onClick={() => openItem(item)}>
+            <button type="button" className={`notification-item${item.isRead ? '' : ' is-unread'}`} disabled={read.isPending || resolvingId !== null || (item.isRead && !hasDestination(item))}
+              onClick={() => { void openItem(item) }}>
               <span className="notification-item__title">{item.title}{!item.isRead ? <span className="notification-item__unread">Chưa đọc</span> : null}</span>
               <span>{item.message}</span>
               <span className="notification-item__meta">{item.farmName ? `${item.farmName} · ` : ''}{Number.isFinite(Date.parse(item.createdAt)) ? <time dateTime={item.createdAt}>{formatTime.format(new Date(item.createdAt))}</time> : null}</span>

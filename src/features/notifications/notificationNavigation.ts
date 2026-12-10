@@ -29,3 +29,29 @@ export function notificationDestination(role: AppRole, target: NotificationTarge
   if (role === 'SYSTEM_ADMIN') return `/system/survey-orders/quality-refunds/${orderId}${hash}`
   return null
 }
+
+export function extractOrderNumber(text: string | null | undefined): string | null {
+  if (!text) return null
+  const match = text.match(/\b(SO-[A-Za-z0-9-]+)\b/)
+  return match ? match[1] : null
+}
+
+export function adminNotificationHint(
+  role: AppRole,
+  item: { title: string; message: string; target: NotificationTarget | null },
+): { orderNumber: string | null; fallbackPath: string | null; anchor: string | null } {
+  if (role !== 'SYSTEM_ADMIN' || item.target) return { orderNumber: null, fallbackPath: null, anchor: null }
+  const orderNumber = extractOrderNumber(item.message) ?? extractOrderNumber(item.title)
+  const combined = `${item.title} ${item.message}`.toLowerCase()
+  const isDeadline = combined.includes('gia hạn') || combined.includes('quá hạn')
+  const isManagerSchedule = combined.includes('checkout') || combined.includes('sẵn sàng nhận đơn')
+  if (orderNumber) {
+    return {
+      orderNumber,
+      fallbackPath: '/system/survey-orders',
+      anchor: isDeadline ? '#deadline-overruns' : null,
+    }
+  }
+  if (isManagerSchedule) return { orderNumber: null, fallbackPath: '/system/managers/schedule', anchor: null }
+  return { orderNumber: null, fallbackPath: null, anchor: null }
+}

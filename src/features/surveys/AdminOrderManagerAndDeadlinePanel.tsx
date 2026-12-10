@@ -1,8 +1,8 @@
 import { CheckOutlined, CloseOutlined, FileSearchOutlined, SwapOutlined } from '@ant-design/icons'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { Alert, App, Button, Form, Input, InputNumber, Modal, Pagination, Select, Space, Table, Tag } from 'antd'
-import { useRef, useState } from 'react'
-import { Link } from 'react-router-dom'
+import { useEffect, useRef, useState } from 'react'
+import { Link, useLocation } from 'react-router-dom'
 import { ApiError } from '../../api/client'
 import {
   assignSystemOrderManager,
@@ -34,9 +34,17 @@ type Props = {
 
 export function AdminOrderManagerAndDeadlinePanel({ token, order, onChanged }: Props) {
   const { message } = App.useApp()
+  const location = useLocation()
+  const overrunsSectionRef = useRef<HTMLDivElement | null>(null)
   const client = useQueryClient()
   const [reassignOpen, setReassignOpen] = useState(false)
   const [deciding, setDeciding] = useState<{ item: ManagerDeadlineOverrunView; approved: boolean } | null>(null)
+
+  useEffect(() => {
+    if (location.hash === '#deadline-overruns') {
+      overrunsSectionRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' })
+    }
+  }, [location.hash, order.surveyOrderId])
 
   const overruns = useQuery({
     queryKey: ['admin-order-deadline-overruns', order.surveyOrderId],
@@ -90,7 +98,7 @@ export function AdminOrderManagerAndDeadlinePanel({ token, order, onChanged }: P
 
       {overruns.isError ? <Alert className="workflow-notice" type="warning" showIcon title="Không tải được danh sách giải trình / gia hạn" description={workflowError(overruns.error)} /> : null}
 
-      <div className="workflow-section">
+      <div id="deadline-overruns" ref={overrunsSectionRef} className="workflow-section">
         <strong>Hồ sơ gia hạn & hậu kiểm quá hạn ({overruns.data?.length ?? 0})</strong>
         <Table<ManagerDeadlineOverrunView> rowKey="id" size="small" loading={overruns.isPending}
           dataSource={overruns.data ?? []} pagination={false} scroll={{ x: 960 }}
