@@ -8,6 +8,8 @@ export type AssignedOrder = {
   currentAppointmentId: string | null; currentAppointmentVersion: number | null; currentAppointmentStatus: string | null
   currentAppointmentPurpose: string | null
   currentAppointmentStartAt?: string | null; currentAppointmentEndAt?: string | null
+  preferredStartAt?: string | null; preferredEndAt?: string | null
+  currentAppointmentRescheduleReason?: string | null
   createdAt: string; updatedAt: string
   assignmentStatus?: 'ASSIGNED' | 'ACCEPTED' | 'REJECTED' | 'CHECKED_OUT' | 'REASSIGNED' | 'CANCELLED' | null
   acceptedAt?: string | null

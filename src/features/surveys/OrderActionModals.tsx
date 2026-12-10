@@ -11,7 +11,7 @@ import { captureAppointmentBody, captureScheduleWindowForDate, operationsDate, p
 import { createQualityReflight, getV3CaptureDrones, proposeCaptureAppointment } from './v3Api'
 import type { QualityReflightResult, V3CaptureAttempt } from './v3Types'
 import { captureAttemptStatusLabels, droneSupportsService, reflightParentAttempt, v3OperationFor, v3ServiceKind, type V3Operation } from './v3Workflow'
-import { workflowError } from './workflow'
+import { appointmentWindowLabel, workflowError } from './workflow'
 import { intakeCoordinate } from './intakeNumbers'
 
 function MutationError({ error }: { error: Error | null }) {
@@ -26,7 +26,9 @@ export function AppointmentModal({ token, order, scope, close, done }: { token: 
   const locked = cannotRetry(mutation.error)
   const rescheduling = snapshot.order.currentAppointmentStatus === 'RESCHEDULE_REQUESTED'
   return <Modal open title={rescheduling ? 'Đề xuất lịch bay mới' : 'Đề xuất lịch bay'} okText="Gửi đề xuất lịch" cancelText={locked ? 'Đóng và tải lại' : 'Hủy'} confirmLoading={mutation.isPending} okButtonProps={{ disabled: locked }} onOk={() => form.submit()} onCancel={() => { if (!mutation.isPending) close() }} closable={!mutation.isPending} mask={{ closable: !mutation.isPending }}>
-    <p><strong>{snapshot.order.farmName}</strong> · {snapshot.order.surveyServiceName}</p><p>Lịch chỉ chính thức khi Owner xác nhận. Sau khi xác nhận, Owner trả cọc (nếu chưa đủ) rồi đơn chuyển sang bước sẵn sàng bay.</p>
+    <p><strong>{snapshot.order.farmName}</strong> · {snapshot.order.surveyServiceName}</p>
+    {snapshot.order.preferredStartAt && snapshot.order.preferredEndAt ? <p className="form-hint">Lịch mong muốn của khách: <strong>{appointmentWindowLabel(snapshot.order.preferredStartAt, snapshot.order.preferredEndAt)}</strong></p> : null}
+    <p>Lịch chỉ chính thức khi Owner xác nhận. Sau khi xác nhận, Owner trả cọc (nếu chưa đủ) rồi đơn chuyển sang bước sẵn sàng bay.</p>
     <Form form={form} layout="vertical" disabled={mutation.isPending || locked} onFinish={values => { if (!mutation.isPending && !locked) mutation.mutate(values) }}>
       <FormSubmit disabled={mutation.isPending || locked} />
       <Form.Item name="date" label="Ngày bay" rules={[{ required: true, message: 'Chọn ngày bay.' }]}><Input type="date" min={operationsDate()} /></Form.Item>

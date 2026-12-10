@@ -86,8 +86,12 @@ export function acceptAction(token: string, preview: api.InvitationPreview | api
   const invitationPurpose = kind === 'system-manager' ? 'nhận vai trò System Manager' : 'tham gia đơn vị'
   const fields: Field[] = []
   if (createAccount) {
-    fields.push({ key: 'fullName', label: 'Họ và tên', value: presetFullName ?? '', optional: !requiresFullName, max: 150 })
-    fields.push({ key: 'phone', label: 'Số điện thoại', value: presetPhone ?? '', optional: !requiresPhone, max: VN_PHONE_MAX_RAW_LENGTH, kind: 'tel', placeholder: '0901 234 567' })
+    if (requiresFullName) {
+      fields.push({ key: 'fullName', label: 'Họ và tên', value: presetFullName ?? '', optional: false, max: 150 })
+    }
+    if (requiresPhone) {
+      fields.push({ key: 'phone', label: 'Số điện thoại', value: presetPhone ?? '', optional: false, max: VN_PHONE_MAX_RAW_LENGTH, kind: 'tel', placeholder: '0901 234 567' })
+    }
     fields.push({ key: 'password', label: 'Mật khẩu mới', kind: 'password' })
     fields.push({ key: 'confirm', label: 'Nhập lại mật khẩu mới', kind: 'password' })
   } else if (requiresPhone) {
@@ -108,12 +112,8 @@ export function acceptAction(token: string, preview: api.InvitationPreview | api
       validate(fields, v)
       if (createAccount && v.password.length < 8) throw new Error('Mật khẩu cần ít nhất 8 ký tự.')
       if (createAccount && v.password !== v.confirm) throw new Error('Xác nhận mật khẩu chưa khớp.')
-      const enteredFullName = createAccount ? text(v, 'fullName') : ''
-      const enteredPhone = createAccount || requiresPhone ? text(v, 'phone') : ''
-      const sendFullName = createAccount ? (enteredFullName && enteredFullName !== presetFullName ? enteredFullName : (!presetFullName ? enteredFullName || null : null)) : null
-      const sendPhone = createAccount || requiresPhone
-        ? (enteredPhone && enteredPhone !== presetPhone ? enteredPhone : (!presetPhone ? enteredPhone || null : null))
-        : null
+      const sendFullName = createAccount && requiresFullName ? (text(v, 'fullName') || null) : null
+      const sendPhone = requiresPhone ? (text(v, 'phone') || null) : null
       const accept = kind === 'system-manager' ? api.acceptSystemManagerInvitation : api.acceptInvitation
       await accept({
         token: token.trim(),

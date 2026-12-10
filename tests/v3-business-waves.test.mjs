@@ -50,7 +50,8 @@ test('Wave 1: Owner invitation with NewCustomer presets allows password-only act
     requiresFullName: false,
     requiresPhone: false,
   })
-  await presetAction.run({ fullName: 'Nguyễn Văn An', phone: '0901234567', password: 'Password@123', confirm: 'Password@123' })
+  assert.deepEqual(presetAction.fields.map(field => field.key), ['password', 'confirm'])
+  await presetAction.run({ password: 'Password@123', confirm: 'Password@123' })
   assert.deepEqual(sentBody, { token: 'tok-1', fullName: null, phone: null, password: 'Password@123' })
 
   const manualManagerAction = mgmtActions.acceptAction('tok-2', {
