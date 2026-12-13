@@ -43,7 +43,8 @@ export function surveyQueryPrefixes(role: AppRole, email: string, tenantId: stri
 
   if (role === 'SYSTEM_ADMIN') {
     if (appliesTo('SURVEY_REQUEST')) keys.push(['survey-requests'], forId(['survey-request'], requestId))
-    if (appliesTo('SURVEY_ORDER', 'SURVEY_PAYMENT', 'SURVEY_RESULT')) keys.push(['system-survey-orders'])
+    if (appliesTo('SURVEY_ORDER', 'SURVEY_PAYMENT', 'SURVEY_RESULT')) keys.push(['system-survey-orders'], forId(['system-survey-order'], orderId))
+    if (appliesTo('SURVEY_ORDER')) keys.push(forId(['admin-field-evidences'], orderId))
     if (appliesTo('QUALITY_REFUND')) keys.push(['quality-refunds', 'admin', email, 'queue'], forId(['quality-refunds', 'admin', email], orderId))
   }
 
@@ -51,7 +52,7 @@ export function surveyQueryPrefixes(role: AppRole, email: string, tenantId: stri
     if (appliesTo('SURVEY_ORDER', 'SURVEY_PAYMENT', 'SURVEY_RESULT')) keys.push(
       ['manager-orders'], forId(['manager-order-context'], orderId), forId(['manager-order-scope'], orderId),
     )
-    if (appliesTo('SURVEY_ORDER')) keys.push(forId(['capture-attempts'], orderId))
+    if (appliesTo('SURVEY_ORDER')) keys.push(forId(['capture-attempts'], orderId), forId(['manager-field-evidences'], orderId))
     if (appliesTo('QUALITY_REFUND')) keys.push(forId(['quality-refunds', 'manager', email], orderId))
   }
 

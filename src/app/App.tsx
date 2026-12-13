@@ -58,6 +58,7 @@ const FarmBaseMapsPage = lazy(() => import('../features/baseMaps/FarmBaseMapsPag
 const ManagersPage = lazy(() => import('../features/surveys/ManagersPage').then(m => ({ default: m.ManagersPage })))
 const AdminManagerSchedulePage = lazy(() => import('../features/surveys/AdminManagerSchedulePage').then(m => ({ default: m.AdminManagerSchedulePage })))
 const ManagerDeadlinePolicyPage = lazy(() => import('../features/surveys/ManagerDeadlinePolicyPage').then(m => ({ default: m.ManagerDeadlinePolicyPage })))
+const FieldCheckinPolicyPage = lazy(() => import('../features/surveys/FieldCheckinPolicyPage').then(m => ({ default: m.FieldCheckinPolicyPage })))
 const ManagerSchedulePage = lazy(() => import('../features/surveys/ManagerSchedulePage').then(m => ({ default: m.ManagerSchedulePage })))
 const ServicesPage = lazy(() => import('../features/surveys/ServicesPage').then(m => ({ default: m.ServicesPage })))
 const RequestsPage = lazy(() => import('../features/surveys/RequestsPage').then(m => ({ default: m.RequestsPage })))
@@ -170,6 +171,7 @@ export function App() {
                           <Route path="/system/managers" element={<ManagersPage />} />
                           <Route path="/system/managers/schedule" element={<AdminManagerSchedulePage />} />
                           <Route path="/system/managers/deadline-policies" element={<ManagerDeadlinePolicyPage />} />
+                          <Route path="/system/managers/field-checkin-policies" element={<FieldCheckinPolicyPage />} />
                         </Route>
                         <Route path="/system/drones" element={<DronesPage />} />
                         <Route path="/system/preflight-checklist" element={<PreflightChecklistPage />} />

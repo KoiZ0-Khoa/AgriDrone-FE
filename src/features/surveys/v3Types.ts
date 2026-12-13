@@ -51,6 +51,9 @@ export type V3CaptureAttempt = {
   manifestFingerprint?: string | null
   processingJobId?: string | null
   orderVersion?: number | null
+  hasValidFieldCheckin?: boolean
+  latestFieldCheckinAt?: string | null
+  latestFieldCheckinStatus?: 'VERIFIED' | 'FLAGGED_OUT_OF_RANGE' | 'REJECTED' | null
 }
 
 type V3AttemptOperation = {

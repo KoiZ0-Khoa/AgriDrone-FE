@@ -22,6 +22,7 @@ import { canCancelSystemOrder, systemOrderCancellationAction } from './systemOrd
 import { getSystemOrder, getSystemOrderInvoice, getSystemOrderPayments } from './systemOrderApi'
 import type { SystemOrderDetail } from './systemOrderTypes'
 import { AdminOrderManagerAndDeadlinePanel } from './AdminOrderManagerAndDeadlinePanel'
+import { AdminOrderFieldCheckinPanel } from './FieldCheckinEvidencePanel'
 import { appointmentScheduleLabel, dateTime } from './workflow'
 
 const listLink = (key: string, value: string) => `/system/survey-orders?${new URLSearchParams({ [key]: value })}`
@@ -90,6 +91,8 @@ function OrderDetail({ token, orderId, back }: { token: string; orderId: string;
     </section>
 
     <OrderFlightsPanel flights={order.flights} flightCount={order.flightCount} completedFlightCount={order.completedFlightCount} />
+
+    <AdminOrderFieldCheckinPanel token={token} order={order} />
 
     <section className="resource-panel workflow-section">
       <div className="resource-panel-heading"><div><strong>Hóa đơn khảo sát</strong></div></div>

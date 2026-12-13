@@ -44,12 +44,13 @@ export function adminNotificationHint(
   const orderNumber = extractOrderNumber(item.message) ?? extractOrderNumber(item.title)
   const combined = `${item.title} ${item.message}`.toLowerCase()
   const isDeadline = combined.includes('gia hạn') || combined.includes('quá hạn')
+  const isFieldCheckin = combined.includes('check-in') || combined.includes('ngoài phạm vi')
   const isManagerSchedule = combined.includes('checkout') || combined.includes('sẵn sàng nhận đơn')
   if (orderNumber) {
     return {
       orderNumber,
       fallbackPath: '/system/survey-orders',
-      anchor: isDeadline ? '#deadline-overruns' : null,
+      anchor: isDeadline ? '#deadline-overruns' : isFieldCheckin ? '#field-evidences' : null,
     }
   }
   if (isManagerSchedule) return { orderNumber: null, fallbackPath: '/system/managers/schedule', anchor: null }
