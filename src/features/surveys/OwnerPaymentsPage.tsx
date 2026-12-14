@@ -1,4 +1,5 @@
 import { CopyReference, readableCode } from '../../components/RecordReference'
+import { cancellationPreview, cancellationPreviewText, cancellationResultText } from './pricingWorkflow'
 ﻿import { ArrowLeftOutlined, CreditCardOutlined, ReloadOutlined } from '@ant-design/icons'
 import { useIsMutating, useQuery, useQueryClient } from '@tanstack/react-query'
 import { Alert, Button, Pagination, Select, Space, Table, Tag } from 'antd'
@@ -116,9 +117,13 @@ function OwnerOrderDetail({ token, tenantId, orderId }: { token: string; tenantI
   const canCancel = appointment?.purpose !== 'DISEASE_CAPTURE' && validOwnerVersion(order.orderVersion) && ['AWAITING_APPOINTMENT', 'AWAITING_DEPOSIT', 'READY_FOR_CAPTURE'].includes(order.status)
   function askToCancel() {
     let operation: V3Operation | null = null
+    let successText = 'Đã hủy đơn khảo sát'
+    // Khách hủy trước hạn: giữ 30% phí sàn, hoàn phí di chuyển T(d). Đơn cũ không có phần sàn thì giữ toàn bộ cọc.
+    const preview = cancellationPreview('CUSTOMER_BEFORE_CAPTURE', order)
     setCancelAction({
       title: 'Hủy đơn khảo sát',
-      description: 'Đơn sẽ chuyển sang Đã hủy. Tiền cọc đã thanh toán (nếu có) sẽ không được hoàn lại.',
+      description: 'Đơn sẽ chuyển sang Đã hủy. ' + cancellationPreviewText(preview, order.currency ?? 'VND')
+        + (preview.refund > 0 ? ' Khoản hoàn được chuyển khoản sau khi System Admin xử lý.' : ''),
       danger: true,
       fields: [{ key: 'reason', label: 'Lý do hủy', kind: 'multiline', max: 500 }],
       run: async values => {
@@ -128,9 +133,11 @@ function OwnerOrderDetail({ token, tenantId, orderId }: { token: string; tenantI
         const result = await cancelOwnerOrder(token, orderId, { ...body, operationId, payloadFingerprint })
         if (result.requestId && !result.success) throw new Error('Đơn vừa chuyển sang bước bay nên không hủy trực tiếp được. Hệ thống đã ghi nhận yêu cầu hủy để System Admin xem xét.')
         if (!result.success || result.orderId.toLowerCase() !== orderId) throw new Error('Chưa xác nhận được kết quả hủy. Hãy tải lại đơn khảo sát.')
+        successText = cancellationResultText(result, order.currency ?? 'VND')
+        setNotice(successText)
       },
       after: refresh,
-      success: 'Đã hủy đơn khảo sát',
+      get success() { return successText },
     })
   }
   return <>{back}

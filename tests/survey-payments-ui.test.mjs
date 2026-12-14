@@ -69,6 +69,17 @@ test('Owner screens render paginated orders, appointment actions, payment eligib
     assert.match(render('OWNER', []), /Chưa có giao dịch/)
     const finalInvoice = render('OWNER', [], { order: settlementOrder, invoice: ownerInvoice })
     for (const value of ['Số trụ tính phí', '1.500.000', '940.000']) assert.match(finalInvoice, new RegExp(value))
+    assert.doesNotMatch(finalInvoice, /Phí dịch vụ<|Phí di chuyển|Áp dụng phí sàn/, 'invoice without floor/travel keeps pole lines only')
+    // T9: phí dịch vụ = max(phí sàn, tiền theo trụ) + phí di chuyển T(d).
+    const floorInvoice = render('OWNER', [], { order: settlementOrder, invoice: { ...ownerInvoice, verifiedBillablePoleCount: 100, pricePerPole: 8500,
+      minimumTripFee: 2_260_000, travelFee: 2_200_000, distanceKm: 200, distanceSource: 'GEOAPIFY', totalAmount: 4_460_000, dueAmount: 2_000_000 } })
+    for (const value of ['Tiền theo số trụ', '850\\.000', 'Phí dịch vụ', '2\\.260\\.000', 'Áp dụng phí sàn', 'Phí di chuyển \\(200 km\\)', '2\\.200\\.000', 'Tổng tiền \\(gồm phí di chuyển\\)', '4\\.460\\.000'])
+      assert.match(floorInvoice, new RegExp(value), value)
+    const zeroInvoice = render('OWNER', [], { order: settlementOrder, invoice: { ...ownerInvoice, verifiedBillablePoleCount: 0, pricePerPole: 8500,
+      minimumTripFee: 2_260_000, travelFee: 2_200_000, totalAmount: 2_200_000, dueAmount: 0 } })
+    assert.match(zeroInvoice, /Không có trụ tính phí nên không tính phí dịch vụ/)
+    // Tổng BE không khớp công thức → chỉ hiện số của BE, không diễn giải.
+    assert.doesNotMatch(render('OWNER', [], { order: settlementOrder, invoice: { ...ownerInvoice, minimumTripFee: 2_260_000, travelFee: 100_000, totalAmount: 1_500_000 } }), /Phí dịch vụ</)
     const comboInvoice = render('OWNER', [], { order: { ...settlementOrder, serviceCode: 'COMBO' }, invoice: {
       ...ownerInvoice,
       verifiedBillablePoleCount: 55, pricePerPole: 1100, totalAmount: 56000, dueAmount: 51000,
@@ -88,6 +99,12 @@ test('Owner screens render paginated orders, appointment actions, payment eligib
     assert.match(v3Confirmed, /Đã xác nhận/)
     assert.ok(button(v3Confirmed, 'Yêu cầu đổi lịch'))
     assert.equal(button(v3Confirmed, 'Xác nhận lịch'), undefined)
+    // T8: cọc tách phần phí sàn + phí di chuyển T(d), theo bảng giá đã chốt; đơn cũ không có snapshot thì không hiện khối này.
+    assert.doesNotMatch(v3Confirmed, /Tiền cọc gồm/)
+    const dynamicDeposit = render('OWNER', [], { order: { ...v3Proposed, status: 'AWAITING_DEPOSIT', depositAmount: 3_556_000, currency: 'VND',
+      pricingConfigVersion: 4, distanceKm: 200, distanceSource: 'GEOAPIFY', minimumTripFee: 4_520_000, travelFee: 2_200_000, depositServicePart: 1_356_000,
+      currentAppointment: { ...v3Proposed.currentAppointment, status: 'CONFIRMED' } } })
+    for (const text of ['Tiền cọc gồm', 'Bảng giá v4', '200 km', 'Phí sàn của gói', '4\\.520\\.000 đ', 'Cọc: phần phí sàn', '1\\.356\\.000 đ', 'Cọc: phí di chuyển', '2\\.200\\.000 đ', '3\\.556\\.000 đ']) assert.match(dynamicDeposit, new RegExp(text), text)
     // V3: đã yêu cầu đổi lịch → chờ Manager đề xuất lại, không còn nút.
     const v3Reschedule = render('OWNER', [], { order: { ...v3Proposed, currentAppointment: { ...v3Proposed.currentAppointment, status: 'RESCHEDULE_REQUESTED' } } })
     assert.match(v3Reschedule, /Chờ Manager đề xuất thời gian mới/)

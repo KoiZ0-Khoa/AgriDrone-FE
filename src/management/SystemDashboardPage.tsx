@@ -1,17 +1,15 @@
 import { readableCode } from '../components/RecordReference'
-import { ArrowRightOutlined, BankOutlined, FileSearchOutlined, FileTextOutlined, MedicineBoxOutlined, TeamOutlined } from '@ant-design/icons'
+import { ArrowRightOutlined, BankOutlined, CalculatorOutlined, FileSearchOutlined, FileTextOutlined, TeamOutlined } from '@ant-design/icons'
 import { useQuery } from '@tanstack/react-query'
 import { Link } from 'react-router-dom'
 import { checkApiHealth } from '../api/client'
 import { DashboardHeading, DashboardMetric, DashboardSectionHeading, DashboardState, dashboardNumber } from '../components/dashboard/DashboardUI'
 import { useAuth } from '../features/auth/AuthContext'
 import * as surveyApi from '../features/surveys/api'
-import { isEffective } from '../features/surveys/commercialPolicyActions'
-import { getCommercialServicePricing } from '../features/surveys/commercialPoliciesApi'
-import { v3ServiceKind } from '../features/surveys/v3Workflow'
+import { getPricingSection, pricingConfigKey } from '../features/surveys/pricingApi'
 import { getSystemOrders } from '../features/surveys/systemOrderApi'
 import { orderStatusLabels } from '../features/surveys/orderWorkflow'
-import { dateTime, priceLabel, requestKindLabels, workflowError } from '../features/surveys/workflow'
+import { dateTime, requestKindLabels, workflowError } from '../features/surveys/workflow'
 import * as api from './api'
 
 export function SystemDashboardPage() {
@@ -23,19 +21,13 @@ export function SystemDashboardPage() {
   const requests = useQuery({ queryKey: ['survey-requests', 1, { status: 'SUBMITTED' }], queryFn: ({ signal }) => surveyApi.getRequests(token, 1, { status: 'SUBMITTED' }, signal) })
   const reviewing = useQuery({ queryKey: ['survey-requests', 1, { status: 'UNDER_REVIEW' }], queryFn: ({ signal }) => surveyApi.getRequests(token, 1, { status: 'UNDER_REVIEW' }, signal) })
   const orders = useQuery({ queryKey: ['system-survey-orders', 1, { status: '', tenantId: '', farmId: '' }], queryFn: ({ signal }) => getSystemOrders(token, 1, {}, signal) })
-  const services = useQuery({ queryKey: ['v3-commercial-service-pricing'], queryFn: ({ signal }) => getCommercialServicePricing(token, signal) })
-  const queries = [health, tenants, managers, requests, reviewing, orders, services]
+  // Cùng key với trang Bảng giá & phí di chuyển: lưu giá ở đó thì lối tắt ở đây cũng cập nhật.
+  const pricing = useQuery({ queryKey: [...pricingConfigKey, 'service-pricing'], queryFn: ({ signal }) => getPricingSection(token, 'service-pricing', signal) })
+  const queries = [health, tenants, managers, requests, reviewing, orders, pricing]
   const refreshing = queries.some(query => query.isFetching)
   const refresh = () => { void Promise.all(queries.map(query => query.refetch())) }
   const hasDataError = queries.slice(1).some(query => query.isError)
-  const now = Date.now()
-  const [catalogue, prices] = services.data ?? [undefined, []]
-  // Gói MAP / COMBO đang hoạt động kèm đơn giá/trụ đang áp dụng (COMBO tách bản đồ + sàng lọc bệnh).
-  const activePrices = catalogue?.flatMap(service => {
-    const code = v3ServiceKind(service.code)
-    const price = prices.filter(item => item.surveyServiceId === service.id && isEffective(item, now)).sort((a, b) => Date.parse(b.effectiveFrom) - Date.parse(a.effectiveFrom))[0]
-    return code && service.status === 'ACTIVE' && price ? [{ code, price }] : []
-  }).sort((a, b) => Number(b.code === 'MAP') - Number(a.code === 'MAP'))
+  const price = pricing.data
   const requestsToReview = requests.data && reviewing.data ? requests.data.totalCount + reviewing.data.totalCount : undefined
   const pending = requests.data?.items ?? []
   const recentOrders = orders.data?.items ?? []
@@ -78,8 +70,14 @@ export function SystemDashboardPage() {
 
     <section className="dw-admin-tools" aria-label="Công cụ quản trị">
       <Link className="dw-shortcut" to="/system/managers"><span className="dw-shortcut-icon"><TeamOutlined aria-hidden="true" /></span><span><strong>Đội ngũ vận hành</strong><small>{managers.data ? dashboardNumber(managers.data.totalCount) + ' hồ sơ System Manager' : 'Quản lý hồ sơ và nhận việc'}</small></span><ArrowRightOutlined aria-hidden="true" /></Link>
-      <Link className="dw-shortcut" to="/system/survey-services"><span className="dw-shortcut-icon"><MedicineBoxOutlined aria-hidden="true" /></span><span><strong>Dịch vụ & đơn giá</strong>{activePrices === undefined ? <small>Kiểm tra dịch vụ và đơn giá</small> : !activePrices.length ? <small>Chưa có gói nào đang áp dụng giá</small> : activePrices.map(({ code, price }) => <small key={code}>{code} · {priceLabel(price.pricePerPole, price.currency)}{code === 'COMBO' && price.mappingPricePerPole != null && price.plantHealthPricePerPole != null ? ` (bản đồ ${priceLabel(price.mappingPricePerPole, price.currency)} + bệnh ${priceLabel(price.plantHealthPricePerPole, price.currency)})` : ''}</small>)}</span><ArrowRightOutlined aria-hidden="true" /></Link>
+      <Link className="dw-shortcut" to="/system/pricing-config"><span className="dw-shortcut-icon"><CalculatorOutlined aria-hidden="true" /></span><span><strong>Bảng giá & phí di chuyển</strong>{!price ? <small>Giá dịch vụ, phí di chuyển và tiền cọc</small> : <>
+        <small>Đơn giá {vnd(price.pricePerPole)}/trụ · COMBO ×2</small>
+        <small>Phí sàn MAP {vnd(price.minTripFeeMap)} · COMBO {vnd(price.minTripFeeCombo)}</small>
+        <small>{price.source === 'DEFAULT_CONFIG' ? 'Đang dùng giá mặc định' : `Bảng giá v${price.versionNumber}`}</small>
+      </>}</span><ArrowRightOutlined aria-hidden="true" /></Link>
       <Link className="dw-shortcut" to="/system/tenants"><span className="dw-shortcut-icon"><BankOutlined aria-hidden="true" /></span><span><strong>Quản lý đơn vị</strong><small>Thông tin, trạng thái và Owner</small></span><ArrowRightOutlined aria-hidden="true" /></Link>
     </section>
   </div>
 }
+
+const vnd = (value: number) => `${value.toLocaleString('vi-VN')} đ`

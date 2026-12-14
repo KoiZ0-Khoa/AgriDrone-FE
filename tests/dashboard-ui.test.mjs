@@ -81,10 +81,10 @@ test('Dashboards render real query shapes, scoped role actions, empty/error/part
 
     const request = { id: 'request-a', requestNumber: 'SR-2026-0012', kind: 'NEW_CUSTOMER', status: 'SUBMITTED', tenantName: 'Canh tác An Phú', farmName: 'Vườn thanh long Hàm Liêm', surveyServiceCode: 'PLANT_HEALTH', createdAt: '2026-10-26T08:00:00Z' }
     const order = { surveyOrderId: 'order-a', farmId: 'farm-a', orderNumber: 'SO-2026-0038', farmName: 'Nông trại An Phú', serviceName: 'Khảo sát sức khỏe cây', status: 'AWAITING_BASELINE_APPOINTMENT', createdAt: '2026-10-25T08:00:00Z' }
-    const adminData = [[['api-health'], true], [['system-tenants', 1], { totalCount: 18, items: [] }], [['system-managers', 1, {}], { totalCount: 6, items: [] }], [['survey-requests', 1, { status: 'SUBMITTED' }], { totalCount: 12, items: [request, { ...request, id: 'request-b', requestNumber: 'SR-2026-0011', farmName: 'Nông trại Tân An', tenantName: 'Canh tác Tân An' }, { ...request, id: 'request-c', requestNumber: 'SR-2026-0010', farmName: 'Vườn thanh long ruột đỏ', kind: 'EXISTING_TENANT_NEW_FARM' }] }], [['survey-requests', 1, { status: 'UNDER_REVIEW' }], { totalCount: 5, items: [] }], [['system-survey-orders', 1, { status: '', tenantId: '', farmId: '' }], { totalCount: 38, items: [order, { ...order, surveyOrderId: 'order-b', orderNumber: 'SO-2026-0037', farmName: 'Nông trại Hàm Thuận', status: 'AWAITING_BASELINE_DEPOSIT' }, { ...order, surveyOrderId: 'order-c', orderNumber: 'SO-2026-0036', farmName: 'Nông trại Tân An', status: 'COMPLETED' }] }], [['v3-commercial-service-pricing'], [
-      [{ id: 'map', code: 'MAP', status: 'ACTIVE' }, { id: 'combo', code: 'COMBO', status: 'ACTIVE' }],
-      [{ surveyServiceId: 'map', effectiveFrom: '2020-01-01T00:00:00Z', effectiveTo: null, pricePerPole: 3000, currency: 'VND', mappingPricePerPole: null, plantHealthPricePerPole: null }, { surveyServiceId: 'combo', effectiveFrom: '2019-01-01T00:00:00Z', effectiveTo: '2020-01-01T00:00:00Z', pricePerPole: 4000, currency: 'VND', mappingPricePerPole: 2500, plantHealthPricePerPole: 1500 }],
-    ]]]
+    const adminData = [[['api-health'], true], [['system-tenants', 1], { totalCount: 18, items: [] }], [['system-managers', 1, {}], { totalCount: 6, items: [] }], [['survey-requests', 1, { status: 'SUBMITTED' }], { totalCount: 12, items: [request, { ...request, id: 'request-b', requestNumber: 'SR-2026-0011', farmName: 'Nông trại Tân An', tenantName: 'Canh tác Tân An' }, { ...request, id: 'request-c', requestNumber: 'SR-2026-0010', farmName: 'Vườn thanh long ruột đỏ', kind: 'EXISTING_TENANT_NEW_FARM' }] }], [['survey-requests', 1, { status: 'UNDER_REVIEW' }], { totalCount: 5, items: [] }], [['system-survey-orders', 1, { status: '', tenantId: '', farmId: '' }], { totalCount: 38, items: [order, { ...order, surveyOrderId: 'order-b', orderNumber: 'SO-2026-0037', farmName: 'Nông trại Hàm Thuận', status: 'AWAITING_BASELINE_DEPOSIT' }, { ...order, surveyOrderId: 'order-c', orderNumber: 'SO-2026-0036', farmName: 'Nông trại Tân An', status: 'COMPLETED' }] }], [['v3-pricing-config', 'service-pricing'], {
+      configId: 'c3', versionNumber: 3, source: 'DATABASE', pricePerPole: 8500, minTripFeeMap: 2_260_000, minTripFeeCombo: 4_520_000, depositRateOnFloor: 0.3,
+      currency: 'VND', effectiveFrom: '2026-12-13T00:00:00Z', reasonCode: 'INIT', evidenceReference: null,
+    }]]
     const admin = render(SystemDashboardPage, 'SYSTEM_ADMIN', adminData, true)
     assert.match(admin, /Tổng quan vận hành/)
     assert.match(admin, /SR-2026-0012/)
@@ -102,12 +102,14 @@ test('Dashboards render real query shapes, scoped role actions, empty/error/part
     assert.match(withReviewInProgress, /Chưa có yêu cầu mới/)
     assert.match(withReviewInProgress, /<strong>Chờ xét duyệt<\/strong><\/div><b[^>]*>0<\/b>/)
     assert.match(withReviewInProgress, /<strong>Đang xét duyệt<\/strong><\/div><b[^>]*>1<\/b>/)
-    // Dashboard hiện đơn giá đang áp dụng thay cho dòng đếm dịch vụ; COMBO hết hiệu lực giá thì không hiện.
-    assert.match(admin, /<small>MAP · 3\.000\s₫\/trụ<\/small>/)
-    assert.doesNotMatch(admin, /COMBO · |dịch vụ hoạt động/)
-    const comboPriced = adminData.map(([key, value]) => [key, key[0] === 'v3-commercial-service-pricing'
-      ? [value[0], [value[1][0], { ...value[1][1], effectiveFrom: '2020-06-01T00:00:00Z', effectiveTo: null }]] : value])
-    assert.match(render(SystemDashboardPage, 'SYSTEM_ADMIN', comboPriced, true), /COMBO · 4\.000\s₫\/trụ \(bản đồ 2\.500\s₫\/trụ \+ bệnh 1\.500\s₫\/trụ\)/)
+    // Lối tắt lấy giá từ Bảng giá V3 (pricing-config), không còn từ đơn giá khởi tạo bundle.
+    assert.match(admin, /href="\/system\/pricing-config"/)
+    assert.doesNotMatch(admin, /<strong>Dịch vụ &amp; đơn giá<\/strong>/)
+    assert.match(admin, /<small>Đơn giá 8\.500 đ\/trụ · COMBO ×2<\/small>/)
+    assert.match(admin, /<small>Phí sàn MAP 2\.260\.000 đ · COMBO 4\.520\.000 đ<\/small>/)
+    assert.match(admin, /<small>Bảng giá v3<\/small>/)
+    const defaults = adminData.map(([key, value]) => [key, key[0] === 'v3-pricing-config' ? { ...value, source: 'DEFAULT_CONFIG', versionNumber: 0 } : value])
+    assert.match(render(SystemDashboardPage, 'SYSTEM_ADMIN', defaults, true), /Đang dùng giá mặc định/)
     const failure = new ApiError(503, 'Dịch vụ đang tạm gián đoạn.', 'Service.Unavailable')
     const partialData = adminData.map(([key, value]) => [key, key[0] === 'survey-requests' && key[2]?.status === 'SUBMITTED' ? failure : value])
     const partial = render(SystemDashboardPage, 'SYSTEM_ADMIN', partialData, true)

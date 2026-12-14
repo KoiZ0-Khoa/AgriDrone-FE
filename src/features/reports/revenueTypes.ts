@@ -5,8 +5,8 @@ export type RevenueRequestKind = 'FIRST' | 'FOLLOW_UP'
 
 export type RevenueFilters = { year: number; month: number; service: RevenueServiceFilter | null }
 
-// Nghiệp vụ V3: chỉ hoàn tiền khiếu nại kết quả cuối cùng. overpayment/cancellation/serviceFailure/unclassifiedRefunds
-// và refundableExcess luôn = 0 (BE giữ field để không gãy contract); FE không hiển thị.
+// completedRefunds = overpayment + cancellation + serviceFailure + complaint + unclassified, đều trừ khỏi doanh thu thuần.
+// Từ bảng giá động: cancellationRefunds (khách hủy trước hạn, hoàn T(d)) và serviceFailureRefunds (lỗi AgriDrone, hoàn 100%) có thể khác 0.
 interface RefundBreakdown {
   completedRefunds?: number
   overpaymentRefunds?: number

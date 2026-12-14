@@ -135,3 +135,17 @@ test('Order column hides generated hex ids, trend periods cross years and deltas
   assert.equal(workflow.lineMatchesQuery({ orderNumber }, 'e40c54'), true)
   assert.equal(workflow.lineMatchesQuery({ orderNumber, farmName: 'Vườn A' }, 'vườn b'), false)
 })
+
+test('Refund rows show every BE refund group that is deducted from net revenue', () => {
+  // Đơn A: khiếu nại 300.000; đơn B: khách hủy trước hạn hoàn T(d) 2.200.000; đơn C: lỗi AgriDrone hoàn 3.556.000.
+  const report = { complaintRefunds: 300_000, cancellationRefunds: 2_200_000, serviceFailureRefunds: 3_556_000, overpaymentRefunds: 0, unclassifiedRefunds: 0,
+    completedRefunds: 6_056_000, serviceRefunds: 300_000 }
+  const rows = workflow.refundRows(report)
+  assert.deepEqual(rows.map(row => [row.key, row.value]), [['complaint', 300_000], ['cancellation', 2_200_000], ['serviceFailure', 3_556_000]])
+  assert.equal(rows.reduce((sum, row) => sum + row.value, 0), report.completedRefunds, 'rows add up to the BE total deducted from net revenue')
+  assert.equal(workflow.totalRefunds(report), 6_056_000)
+  // Chỉ có khiếu nại: vẫn hiện dòng khiếu nại (kể cả 0), ẩn các nhóm bằng 0.
+  assert.deepEqual(workflow.refundRows({ complaintRefunds: 0, cancellationRefunds: 0, serviceFailureRefunds: 0, serviceRefunds: 0 }).map(row => row.key), ['complaint'])
+  // BE cũ chỉ có serviceRefunds.
+  assert.equal(workflow.totalRefunds({ serviceRefunds: 120_000 }), 120_000)
+})

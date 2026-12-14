@@ -70,7 +70,7 @@ export function ManagerInvoicePanel({ token, review, refreshing, reload }: {
       <dl className="detail-list">
         <div><dt>Phiên bản hóa đơn</dt><dd>{invoice.invoiceRevisionNumber}</dd></div>
         <SurveyInvoiceChargeLines invoice={invoice} />
-        <div><dt>Tổng tiền</dt><dd>{money(invoice.totalAmount, invoice.currency)}</dd></div>
+        <div><dt>{(invoice.travelFee ?? 0) > 0 ? 'Tổng tiền (gồm phí di chuyển)' : 'Tổng tiền'}</dt><dd>{money(invoice.totalAmount, invoice.currency)}</dd></div>
         <div><dt>Cọc đã phân bổ</dt><dd>{money(invoice.validAllocatedDepositNet, invoice.currency)}</dd></div>
         <div><dt>Đã nhận</dt><dd>{money(invoice.confirmedNetReceipts, invoice.currency)}</dd></div>
         <div><dt>Còn phải trả</dt><dd>{money(invoice.dueAmount, invoice.currency)}</dd></div>

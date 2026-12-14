@@ -1,0 +1,63 @@
+.pricing-section-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 24px; align-items: start; }
+.pricing-section-card .resource-panel-heading strong .ant-tag { margin-inline-start: 8px; font-weight: 500; }
+.pricing-values > div { padding: 12px 0; }
+.pricing-muted { color: var(--muted); font-weight: 400; }
+.pricing-audit { margin: 16px 0 0; color: var(--muted); font-size: 12px; line-height: 1.5; }
+.pricing-audit strong { color: var(--ink); font-weight: 500; }
+.pricing-field-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0 16px; }
+.pricing-editor-actions { display: flex; justify-content: flex-end; padding-top: 16px; border-top: 1px solid var(--mist); }
+.pricing-version-meta { display: inline-flex; align-items: center; gap: 8px; color: var(--muted); font-size: 12px; }
+.pricing-change-table { width: 100%; margin-bottom: 16px; border-collapse: collapse; font-size: 13px; }
+.pricing-change-table th { padding: 8px; color: var(--muted); font-size: 12px; font-weight: 500; text-align: left; border-bottom: 1px solid var(--mist); }
+.pricing-change-table td { padding: 8px; border-bottom: 1px solid var(--mist); }
+.pricing-audit-form { margin-top: 16px; }
+@media (max-width: 1100px) { .pricing-section-grid { grid-template-columns: 1fr; } }
+@media (max-width: 640px) { .pricing-field-grid { grid-template-columns: 1fr; } }
+
+/* Tab Mô phỏng: thông số bên trái, kết quả bên phải (dính khi cuộn). */
+.pricing-simulation { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 24px; align-items: start; }
+.pricing-simulation-result { position: sticky; top: 24px; display: grid; gap: 16px; }
+.pricing-fieldset { margin: 0 0 16px; padding: 0; border: 0; }
+.pricing-fieldset legend { margin-bottom: 8px; color: var(--ink); font-size: 13px; font-weight: 600; }
+.pricing-result-empty p { margin: 8px 0 0; color: var(--muted); font-size: 13px; }
+.pricing-result.is-stale { opacity: .6; }
+.pricing-headline { display: flex; align-items: baseline; justify-content: space-between; gap: 16px; margin: 8px 0; padding: 16px; background: #fafafa; border-radius: 8px; }
+.pricing-headline span { color: var(--muted); font-size: 13px; }
+.pricing-headline strong { color: var(--ink); font-size: 24px; font-weight: 600; font-variant-numeric: tabular-nums; }
+.pricing-lines { margin: 0 0 8px; }
+.pricing-lines > div { display: flex; justify-content: space-between; gap: 16px; padding: 10px 0; border-bottom: 1px solid var(--mist); }
+.pricing-lines > div.is-total { border-bottom: 0; border-top: 1px solid var(--ink); }
+.pricing-lines dt { color: var(--muted); font-size: 13px; }
+.pricing-lines dd { display: grid; justify-items: end; gap: 2px; margin: 0; text-align: right; }
+.pricing-lines dd strong { color: var(--ink); font-size: 14px; font-weight: 500; font-variant-numeric: tabular-nums; }
+.pricing-lines dd small { color: var(--muted); font-size: 12px; }
+.pricing-lines dd small .ant-tag { margin-inline-end: 6px; }
+@media (max-width: 1100px) { .pricing-simulation { grid-template-columns: 1fr; } .pricing-simulation-result { position: static; } }
+
+/* Tab Lịch sử */
+.pricing-history-detail { display: grid; gap: 8px; }
+.pricing-history-detail .pricing-audit { margin: 0; }
+.pricing-snapshot { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 8px 24px; margin: 0; }
+.pricing-snapshot > div { display: flex; justify-content: space-between; gap: 12px; padding: 6px 0; border-bottom: 1px solid var(--mist); font-size: 12px; }
+.pricing-snapshot dt { color: var(--muted); }
+.pricing-snapshot dd { margin: 0; color: var(--ink); font-variant-numeric: tabular-nums; }
+
+/* Khung dự toán trên trang đăng ký khảo sát */
+.pricing-estimate-box { display: grid; gap: 8px; margin: 8px 0 24px; padding: 20px; border: 1px solid var(--cloud); border-radius: 8px; background: #fff; }
+.pricing-estimate-box.is-updating .pricing-lines, .pricing-estimate-box.is-updating .pricing-headline { opacity: .6; }
+.pricing-estimate-heading { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.pricing-estimate-heading span { display: inline-flex; align-items: center; gap: 6px; color: var(--muted); font-size: 12px; }
+.pricing-estimate-box .pricing-audit { margin: 0; }
+.pricing-receipt-quote { margin-top: 16px; }
+
+/* Chi tiết yêu cầu: xem trước điều chỉnh khoảng cách */
+.pricing-override-preview { display: grid; gap: 8px; margin-top: 8px; padding: 16px; background: #fafafa; border-radius: 8px; }
+.pricing-override-preview .pricing-change-table { margin-bottom: 0; }
+.pricing-override-preview .pricing-audit { margin: 0; }
+
+/* Phân tích tiền cọc trên đơn khảo sát */
+.order-pricing-breakdown { display: grid; gap: 4px; margin-top: 16px; padding: 16px; border: 1px solid var(--mist); border-radius: 8px; }
+.order-pricing-breakdown .pricing-lines:last-child { margin-bottom: 0; }
+
+/* Gợi ý hoàn tiền khiếu nại chất lượng */
+.refund-suggestion { display: grid; gap: 8px; margin-top: 12px; }

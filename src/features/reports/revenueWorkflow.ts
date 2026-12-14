@@ -111,9 +111,27 @@ export function percentChange(current: number, previous: number | null | undefin
 
 export const reportNetRevenue = (report: Pick<MonthlyFinancialReport, 'netRevenue' | 'netServiceRevenue'>) => report.netRevenue ?? report.netServiceRevenue
 export const lineNetRevenue = (line: FinancialReportLine) => line.netRevenue ?? line.publishedServiceValue - line.serviceRefunds
-// Chỉ còn hoàn tiền khiếu nại kết quả cuối cùng; complaintRefunds = completedRefunds = serviceRefunds ở BE mới, BE cũ chỉ có serviceRefunds.
+// Hoàn tiền khiếu nại; BE cũ chỉ có serviceRefunds.
 export const complaintRefunds = (value: Pick<FinancialReportLine, 'complaintRefunds' | 'completedRefunds' | 'serviceRefunds'>) =>
   value.complaintRefunds ?? value.completedRefunds ?? value.serviceRefunds
+
+type RefundFields = Pick<FinancialReportLine, 'complaintRefunds' | 'completedRefunds' | 'serviceRefunds' | 'cancellationRefunds' | 'serviceFailureRefunds' | 'overpaymentRefunds' | 'unclassifiedRefunds'>
+export type RefundRow = { key: string; label: string; hint: string; value: number }
+
+// Các khoản hoàn đã chuyển trong kỳ, đúng các nhóm BE cộng vào completedRefunds (cùng bị trừ khỏi doanh thu thuần).
+// Từ bảng giá động: hủy trước hạn hoàn T(d), hủy do lỗi AgriDrone hoàn 100%. Hoàn khiếu nại luôn hiện; nhóm khác chỉ hiện khi khác 0.
+export function refundRows(value: RefundFields): RefundRow[] {
+  const rows: RefundRow[] = [
+    { key: 'complaint', label: 'Hoàn tiền khiếu nại', hint: 'Khiếu nại kết quả đã được duyệt và chuyển khoản hoàn trong kỳ.', value: complaintRefunds(value) },
+    { key: 'cancellation', label: 'Hoàn tiền do khách hủy trước hạn', hint: 'Phí di chuyển hoàn cho khách khi hủy trước hạn chót.', value: value.cancellationRefunds ?? 0 },
+    { key: 'serviceFailure', label: 'Hoàn tiền do lỗi phía AgriDrone', hint: 'Hoàn toàn bộ số đã thu khi đơn bị hủy vì AgriDrone không thể hoàn thành dịch vụ.', value: value.serviceFailureRefunds ?? 0 },
+    { key: 'overpayment', label: 'Hoàn tiền thanh toán thừa', hint: 'Phần khách trả vượt số phải thu đã được hoàn.', value: value.overpaymentRefunds ?? 0 },
+    { key: 'unclassified', label: 'Hoàn tiền chưa phân loại', hint: 'Khoản hoàn chưa xác định được nguồn; cần kiểm tra.', value: value.unclassifiedRefunds ?? 0 },
+  ]
+  return rows.filter(row => row.key === 'complaint' || row.value !== 0)
+}
+// Tổng các khoản hoàn trừ vào doanh thu thuần.
+export const totalRefunds = (value: RefundFields) => value.completedRefunds ?? refundRows(value).reduce((sum, row) => sum + row.value, 0)
 
 export function reportRequestKindLabel(line: Pick<FinancialReportLine, 'requestKind' | 'isLegacy'>) {
   if (line.requestKind === 'FIRST') return 'Khảo sát lần đầu'

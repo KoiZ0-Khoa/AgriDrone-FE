@@ -1,3 +1,4 @@
+import type { SurveyRequestQuote } from './pricingApi'
 export type Page<T> = { items: T[]; pageNumber: number; pageSize: number; totalCount: number; hasNextPage: boolean }
 export type Manager = {
   id: string; userId: string; email: string; fullName: string
@@ -10,20 +11,31 @@ export type SurveyService = {
   surveyServiceId: string; code: string; name: string; description: string; serviceType: string
   status: 'ACTIVE' | 'EXPERIMENTAL' | 'RETIRED'; version: number; currentPrice: ServicePrice | null
 }
+// Tóm tắt bảng giá V3 trong catalogue public (BE d79b245e: PublicPricingConfigSummaryResponse).
+export type CataloguePricingConfig = {
+  configId: string | null; versionNumber: number; source: string
+  hubLatitude: number; hubLongitude: number
+  pricePerPolePerService: number; minTripFeeMap: number; minTripFeeCombo: number; depositRateOnFloor: number
+  freeRadiusKm: number; travelRatePerKm: number; longDistanceThresholdKm: number; longDistanceSurcharge: number; maxServiceRadiusKm: number
+  cancellationCutoffHours: number; healthClaimWindowDays: number; mapClaimWindowDays: number; rawImageRetentionDays: number; reflightScheduleWindowDays: number
+  currency: string; taxAndPaymentNote: string
+}
+type CatalogueServiceV3 = {
+  surveyServiceId: string; code: 'MAP' | 'COMBO'; name: string; description: string; pricePerPole: number; currency: string
+  preliminaryLimitations: string[]; mappingPricePerPole?: number | null; plantHealthPricePerPole?: number | null
+  // Phí sàn của gói và phần cọc tính trên phí sàn (chưa gồm phí di chuyển T(d)).
+  minimumTripFee?: number | null; depositFloorPart?: number | null
+}
 // Danh mục V3 đã chuẩn hóa cho trang đăng ký khảo sát (chỉ MAP / COMBO).
+// Không còn sharedDeposit (deprecated): tiền cọc gồm T(d) nên lấy từ pricing-estimate.
 export type SurveyIntakeCatalogue = {
-  services: {
-    surveyServiceId: string; name: string; description: string
-    pricePerPole: number; currency: string; isExperimental?: boolean; preliminaryLimitations?: string[]
-    // BE caf5003: tách đơn giá COMBO; null với MAP.
-    mappingPricePerPole?: number | null; plantHealthPricePerPole?: number | null
-  }[]
-  sharedDeposit?: { amount: number; currency: string }
+  services: (CatalogueServiceV3 & { isExperimental?: boolean })[]
+  pricingConfig?: CataloguePricingConfig | null
 }
 export type SurveyCatalogueV3 = {
   isBookable: boolean
-  sharedDeposit: NonNullable<SurveyIntakeCatalogue['sharedDeposit']>
-  services: { surveyServiceId: string; code: string; name: string; description: string; pricePerPole: number; currency: string; preliminaryLimitations: string[]; mappingPricePerPole?: number | null; plantHealthPricePerPole?: number | null }[]
+  services: (Omit<CatalogueServiceV3, 'code'> & { code: string })[]
+  pricingConfig?: CataloguePricingConfig | null
 }
 export type PriceHistory = { priceVersionId: string; pricePerPole: number | null; legacyPricePerHa: number | null; currency: string; effectiveFrom: string; effectiveTo: string | null; isLegacyPerHectarePrice: boolean; mappingPricePerPole: number | null; plantHealthPricePerPole: number | null }
 export type RequestKind = 'NEW_CUSTOMER' | 'EXISTING_TENANT_NEW_FARM' | 'EXISTING_FARM_SURVEY'
@@ -49,6 +61,8 @@ export type RequestDetail = SurveyRequest & {
   checklistVersion: string; checklistItems: { code: string; description: string }[]
   reviews: { id: string; decision: string; reason: string; reviewedAt: string; checklistSnapshot: unknown }[]
   duplicateCompanyWarning?: DuplicateCompanyWarning | null
+  // Quote BE chốt lúc khách gửi (đã gồm chỉnh tay khoảng cách nếu có).
+  indicativeQuote?: SurveyRequestQuote | null
 }
 export type ReviewCode = 'contact-valid' | 'dragon-fruit-farm-confirmed' | 'service-area-supported' | 'candidate-location-sufficient'
 export type ReviewChecklist = Record<ReviewCode, boolean> & { notes: string | null }
@@ -63,7 +77,8 @@ export type SurveyIntakeReceipt = {
   requestNumber: string
   tenantCode?: string | null
   trackingToken?: string
-  indicativeQuote?: { currency: string; depositAmount: number; indicativeTotalAmount: number | null }
+  // Quote đã chốt lúc gửi (bảng giá, khoảng cách, phí di chuyển, cọc).
+  indicativeQuote?: SurveyRequestQuote | null
 }
 export type ExistingFarmIntake = { surveyServiceId: string; estimatedPoleCount: number | null; preferredStartAt: string | null; preferredEndAt: string | null; notes: string | null }
 export type NewFarmIntake = ExistingFarmIntake & { farmName: string; farmAddress: string; approximateAreaHa: number; longitude: number; latitude: number }

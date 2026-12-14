@@ -4,7 +4,7 @@ import {
 import { useMutation, useQueries, useQuery } from '@tanstack/react-query'
 import { Alert, App, Button, Input, Popover, Segmented, Skeleton, Table, Tag, Tooltip, Typography } from 'antd'
 import type { TableColumnsType as ColumnsType } from 'antd'
-import { useMemo, useRef, useState } from 'react'
+import { Fragment, useMemo, useRef, useState } from 'react'
 import type { ReactNode } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
 import { ApiError } from '../../api/client'
@@ -18,7 +18,7 @@ import type { TrendPoint } from './RevenueTrendChart'
 import type { FinancialReportLine, MonthlyFinancialReport, RevenueFilters, RevenueServiceFilter } from './revenueTypes'
 import {
   REVENUE_MIN_YEAR, currentVnPeriod, incompleteReasons, isFuturePeriod, isUnauthorized, lineMatchesQuery, lineNetCash, lineNetRevenue, percentChange, periodBeforeHistory,
-  complaintRefunds, periodInProgress, parseRevenueFilters, recentPeriods, reportLineStatus, reportNetRevenue, reportRequestKindLabel, revenueCount, revenueError, revenueMoney, revenueSearchParams, shiftPeriod, shortOrderRef,
+  periodInProgress, refundRows, totalRefunds, type RefundRow, parseRevenueFilters, recentPeriods, reportLineStatus, reportNetRevenue, reportRequestKindLabel, revenueCount, revenueError, revenueMoney, revenueSearchParams, shiftPeriod, shortOrderRef,
   vnDate, vnDateTime,
 } from './revenueWorkflow'
 import type { RevenuePeriod } from './revenueWorkflow'
@@ -202,7 +202,7 @@ function ReportBody({ report, previous, trend, trendLoading }: {
   const reasons = incompleteReasons(report).filter(reason => !reason.startsWith('Tháng chưa kết thúc'))
   const previousLabel = `T${shiftPeriod(report, -1).month}`
   const netRevenue = reportNetRevenue(report)
-  const refunds = complaintRefunds(report)
+  const refunds = refundRows(report)
 
   if (report.lines.length === 0) return <>
     <section className="rv-card"><CommonState type="empty" title={`Không có số liệu tháng ${report.month}/${report.year}`}
@@ -220,7 +220,7 @@ function ReportBody({ report, previous, trend, trendLoading }: {
 
     <div className="rv-kpis">
       <Kpi tone="primary" label="Doanh thu thuần" value={netRevenue}
-        hint="Giá trị dịch vụ của các đơn đã công bố kết quả trong kỳ, sau khi trừ các khoản hoàn tiền khiếu nại về chất lượng hoặc dịch vụ trong kỳ."
+        hint="Giá trị dịch vụ của các đơn đã công bố kết quả trong kỳ, sau khi trừ các khoản đã hoàn trong kỳ: khiếu nại chất lượng, khách hủy trước hạn và hủy do lỗi phía AgriDrone."
         footer={<Delta current={netRevenue} previous={previous ? reportNetRevenue(previous) : undefined} previousLabel={previousLabel} />} />
       <Kpi label="Dòng tiền thuần" value={report.netCash} hint="Tiền cọc và thanh toán thực thu trong kỳ trừ tiền thực hoàn trong kỳ. Ví dụ, đơn mới nhận cọc nhưng chưa công bố kết quả đã có dòng tiền, còn doanh thu dịch vụ được ghi nhận khi công bố."
         footer={<Delta current={report.netCash} previous={previous?.netCash} previousLabel={previousLabel} />} />
@@ -242,7 +242,7 @@ function ReportBody({ report, previous, trend, trendLoading }: {
         <CardHead title="Diễn giải" subtitle={`Tháng ${report.month}/${report.year}`} />
         <dl className="rv-statement">
           <dt>Giá trị dịch vụ công bố</dt><dd><Money value={report.publishedServiceValue} /></dd>
-          <dt>Hoàn tiền khiếu nại</dt><dd><Money value={-refunds} /></dd>
+          {refunds.map(row => <Fragment key={row.key}><dt>{row.label}</dt><dd><Money value={-row.value} /></dd></Fragment>)}
           <dt className="is-total">Doanh thu thuần</dt><dd className="is-total"><Money value={netRevenue} /></dd>
         </dl>
         <dl className="rv-statement">
@@ -276,14 +276,13 @@ const CardHead = ({ title, subtitle, extra }: { title: string; subtitle?: string
 const BalanceRow = ({ label, hint, value }: { label: string; hint: string; value: number }) =>
   <li><span>{label}<small>{hint}</small></span><Money value={value} muteZero /></li>
 
-// Nghiệp vụ V3: chỉ hoàn tiền khi khiếu nại kết quả cuối cùng được duyệt; hủy đơn giữ cọc, không hoàn.
-// BE vẫn trả các field hoàn tiền thừa/hủy/không bàn giao/chưa phân loại (luôn 0) để giữ contract, FE không hiển thị.
-function RefundAndRetention({ report, refunds }: { report: MonthlyFinancialReport; refunds: number }) {
+// Các khoản hoàn trong kỳ theo nhóm BE (khiếu nại, hủy trước hạn, lỗi AgriDrone, ...) và cọc giữ lại do hủy.
+function RefundAndRetention({ report, refunds }: { report: MonthlyFinancialReport; refunds: RefundRow[] }) {
   return <section className="rv-card">
     <CardHead title="Hoàn tiền & giữ cọc trong kỳ" subtitle={`Tháng ${report.month}/${report.year}`} />
     <ul className="rv-balances">
-      <BalanceRow label="Hoàn tiền khiếu nại" hint="Khiếu nại kết quả cuối cùng đã chuyển khoản hoàn trong kỳ; trừ vào doanh thu thuần." value={refunds} />
-      <BalanceRow label="Cọc giữ lại do hủy" hint="Tiền cọc giữ lại từ đơn bị hủy; nằm trong tiền thực thu, không thuộc doanh thu dịch vụ." value={report.cancellationRetention} />
+      {refunds.map(row => <BalanceRow key={row.key} label={row.label} hint={row.hint + ' Trừ vào doanh thu thuần.'} value={row.value} />)}
+      <BalanceRow label="Cọc giữ lại do hủy" hint="Phần cọc giữ lại từ đơn bị hủy (khách hủy trước hạn: 30% phí sàn; vi phạm: toàn bộ cọc); nằm trong tiền thực thu, không thuộc doanh thu dịch vụ." value={report.cancellationRetention} />
     </ul>
     {(report.fundingReversals ?? 0) !== 0 ? <p className="rv-footnote">Đảo giao dịch trong kỳ: <Money value={report.fundingReversals ?? 0} /></p> : null}
   </section>
@@ -327,7 +326,7 @@ function OrderLines({ report }: { report: MonthlyFinancialReport }) {
     { title: 'Trạng thái kỳ này', key: 'status', width: 155, render: (_, line) =>
       <Tag className="rv-line-status" color={line.needsReconciliation ? 'orange' : line.publishedInPeriod ? 'green' : undefined}>{reportLineStatus(line)}</Tag> },
     money('Giá trị DV công bố', line => line.publishedServiceValue, 135),
-    money('Hoàn giảm trừ', line => -Math.max(0, line.completedRefunds ?? complaintRefunds(line)), 125),
+    money('Hoàn giảm trừ', line => -Math.max(0, totalRefunds(line)), 125),
     money('Doanh thu thuần', lineNetRevenue, 135, true),
     money('Dòng tiền thuần', lineNetCash, 135, true),
     { title: 'Cọc giữ / Còn phải thu', key: 'balances', width: 182,
@@ -382,7 +381,7 @@ function OrderCell({ line }: { line: FinancialReportLine }) {
 
 function LineDetail({ line }: { line: FinancialReportLine }) {
   const groups: { title: string; rows: [string, number | undefined][] }[] = [
-    { title: 'Doanh thu', rows: [['Giá trị dịch vụ công bố', line.publishedServiceValue], ['Hoàn tiền khiếu nại', complaintRefunds(line)], ['Doanh thu thuần', lineNetRevenue(line)], ['Cọc giữ lại do hủy', line.cancellationRetention]] },
+    { title: 'Doanh thu', rows: [['Giá trị dịch vụ công bố', line.publishedServiceValue], ...refundRows(line).map(row => [row.label, row.value] as [string, number]), ['Doanh thu thuần', lineNetRevenue(line)], ['Cọc giữ lại do hủy', line.cancellationRetention]] },
     { title: 'Dòng tiền', rows: [['Tiền thực thu', line.cashReceipts], ['Tiền đã hoàn', line.cashRefunds], ['Dòng tiền thuần', lineNetCash(line)], ['Đảo giao dịch', line.fundingReversals], ['Thanh toán đang chờ', line.pendingPayments]] },
     { title: 'Số dư', rows: [['Dư nợ', line.outstandingBalance], ['Cọc đang giữ', line.depositsHeld], ['Nghĩa vụ hoàn (khiếu nại)', line.refundPayable]] },
   ]

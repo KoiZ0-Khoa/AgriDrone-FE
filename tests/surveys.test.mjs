@@ -177,6 +177,7 @@ test('Intake offers MAP and COMBO only for a bookable V3 catalogue and never fal
   const calls = []
   const controller = new AbortController()
   const sharedDeposit = { amount: 100000, currency: 'VND' }
+  const pricingConfig = { versionNumber: 2, source: 'DATABASE', hubLatitude: 10.7769, hubLongitude: 106.7009, depositRateOnFloor: 0.3 }
   const service = { name: 'Mapping', description: 'High-resolution orthophoto and pole mapping for dragon fruit farms.', pricePerPole: 1000, currency: 'VND', preliminaryLimitations: ['Boundary and pole mapping baseline only.'] }
   const services = [
     { ...service, surveyServiceId: 'v3-map', code: 'MAP' },
@@ -191,12 +192,15 @@ test('Intake offers MAP and COMBO only for a bookable V3 catalogue and never fal
     const path = new URL(url).pathname
     calls.push(path)
     assert.equal(options.signal, controller.signal)
-    if (path.startsWith('/api/v3/')) return Response.json({ isBookable, sharedDeposit, services }, { status })
+    if (path.startsWith('/api/v3/')) return Response.json({ isBookable, sharedDeposit, pricingConfig, services }, { status })
     return Response.json([{ surveyServiceId: 'legacy', indicativePrice: { amountPerPole: 2000, currency: 'VND' } }])
   }
   const v3 = await api.getSurveyIntakeCatalogue(controller.signal)
   assert.equal(v3.version, undefined)
-  assert.deepEqual(v3.sharedDeposit, sharedDeposit)
+  // sharedDeposit deprecated (chưa gồm T(d)): không đưa lên trang đăng ký; giữ tóm tắt bảng giá để diễn giải dự toán.
+  assert.equal('sharedDeposit' in v3, false)
+  assert.deepEqual(v3.pricingConfig, pricingConfig)
+  assert.deepEqual(v3.services.map(service => service.code), ['MAP', 'COMBO'])
   assert.deepEqual(v3.services.map(service => service.surveyServiceId), ['v3-map', 'v3-combo'])
   const [mapping, combo] = v3.services
   assert.equal(mapping.name, 'Chỉ bay bản đồ')

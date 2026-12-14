@@ -1,4 +1,6 @@
 import { ArrowLeftOutlined, ReloadOutlined } from '@ant-design/icons'
+import { CancellationRefundsPanel } from './CancellationRefundsPanel'
+import { OrderPricingBreakdown } from './OrderPricingBreakdown'
 import { useQuery } from '@tanstack/react-query'
 import { Button, Space, Tag } from 'antd'
 import { useState, type ReactNode } from 'react'
@@ -102,6 +104,7 @@ function OrderDetail({ token, orderId, back }: { token: string; orderId: string;
         : <p className="form-hint">Đơn chưa chốt hóa đơn.</p>}
     </section>
 
+    <CancellationRefundsPanel token={token} orderId={order.surveyOrderId} orderNumber={order.orderNumber} cancelled={order.status === 'CANCELLED'} />
     <section className="resource-panel workflow-section">
       <div className="resource-panel-heading"><div><strong>Lịch sử thanh toán</strong></div>
         <Link className="workflow-detail-link" to={'/system/survey-orders/quality-refunds/' + encodeURIComponent(order.surveyOrderId)}>Hồ sơ báo sai và hoàn tiền →</Link></div>
@@ -125,5 +128,6 @@ function PricingSection({ order }: { order: SystemOrderDetail }) {
       <div><dt>Đã thanh toán</dt><dd>{money(order.paidAmount, order.currency)}</dd></div>
       {order.dueAmount != null ? <div><dt>Còn lại</dt><dd>{order.dueAmount ? <strong>{money(order.dueAmount, order.currency)}</strong> : <Tag color="green">Đã thanh toán đủ</Tag>}</dd></div> : null}
     </dl>
+    <OrderPricingBreakdown order={order} title="Tiền cọc & phí di chuyển đã chốt" />
   </section>
 }

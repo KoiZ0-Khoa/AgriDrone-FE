@@ -1,3 +1,4 @@
+import type { InvoicePricingFields, OrderPricingFields } from './pricingApi'
 import type { ComboInvoicePricing } from './v3Types'
 
 export type RequestKind = 'FIRST' | 'FOLLOW_UP'
@@ -27,7 +28,7 @@ export type OwnerSurveyOrder = {
   invoiceTotalAmount?: number | null
   paidAmount?: number
   dueAmount?: number | null            // null khi chưa chốt hóa đơn
-}
+} & OrderPricingFields
 
 export type OwnerSurveyFlight = {
   captureAttemptId: string; attemptIndex: number; flightType: FlightType; baseFlightType: BaseFlightType
@@ -43,7 +44,7 @@ export type OwnerSurveyInvoice = {
   depositCreditedAmount?: number       // cọc đã khấu trừ, nằm trong paidAmount
   paidAmount?: number                  // tiền hợp lệ đã thu ròng; dueAmount = max(0, totalAmount - paidAmount)
   overpaymentAmount?: number
-}
+} & InvoicePricingFields
 export type OwnerBalanceCheckout = {
   orderId: string; paymentId: string; invoiceRevisionId: string; invoiceRevisionNumber: number | null
   amount: number; currency: string; paymentStatus: string; redirectUrl: string | null; expiresAt: string | null
