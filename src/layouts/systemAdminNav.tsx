@@ -18,6 +18,7 @@ export const managerOpsTabs: NavTab[] = [
   { to: '/system/managers', label: 'Hồ sơ Manager', title: 'System Manager' },
   { to: '/system/managers/schedule', label: 'Điều phối lịch', title: 'Bảng điều phối lịch System Manager' },
   { to: '/system/managers/deadline-policies', label: 'Chính sách hạn bay', title: 'Chính sách hạn hoàn thành lịch bay' },
+  { to: '/system/managers/field-checkin-policies', label: 'Xác minh hiện trường', title: 'Chính sách xác minh hiện trường' },
 ]
 
 export const surveyOrderTabs: NavTab[] = [

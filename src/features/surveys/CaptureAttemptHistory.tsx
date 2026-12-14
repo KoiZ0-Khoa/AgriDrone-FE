@@ -1,6 +1,9 @@
-import { Alert, Tag, Timeline } from 'antd'
+import { Alert, Button, Space, Tag, Timeline } from 'antd'
+import { useState } from 'react'
 import { Link } from 'react-router-dom'
 import { CommonState } from '../../components/CommonState'
+import { ManagerAttemptFieldCheckinModal } from './FieldCheckinEvidencePanel'
+import { fieldCheckinStatusColors, fieldCheckinStatusLabels } from './fieldCheckinWorkflow'
 import type { V3CaptureAttempt } from './v3Types'
 import { captureAttemptActionLabels, captureAttemptStatusLabels, isActiveCaptureAttempt } from './v3Workflow'
 import { dateTime, workflowError } from './workflow'
@@ -10,9 +13,10 @@ const statusColor = (status: string) =>
 const statusLabel = (status: string | null) => status ? captureAttemptStatusLabels[status as keyof typeof captureAttemptStatusLabels] ?? status : 'Mới tạo'
 
 // G6 — lịch sử chuyến bay của đơn V3, đọc từ GET capture-attempts. Lần mới nhất ở trên; mỗi lần có dòng thời gian chuyển trạng thái.
-export function CaptureAttemptHistory({ attempts, error, loading, farmId, orderId }: {
-  attempts: readonly V3CaptureAttempt[] | undefined; error: unknown; loading: boolean; farmId: string; orderId: string
+export function CaptureAttemptHistory({ attempts, error, loading, farmId, orderId, token }: {
+  attempts: readonly V3CaptureAttempt[] | undefined; error: unknown; loading: boolean; farmId: string; orderId: string; token?: string
 }) {
+  const [viewingAttempt, setViewingAttempt] = useState<{ id: string; index: number } | null>(null)
   const byId = new Map((attempts ?? []).map(attempt => [attempt.captureAttemptId, attempt]))
   const newestFirst = [...(attempts ?? [])].sort((a, b) => b.attemptIndex - a.attemptIndex)
   return <section className="resource-panel workflow-section" aria-label="Lịch sử chuyến bay">
@@ -29,11 +33,33 @@ export function CaptureAttemptHistory({ attempts, error, loading, farmId, orderI
             {attempt.mappingSourceAttemptId ? <Tag>Bay bệnh{mappingSource ? ` · Dùng bản đồ lần ${mappingSource.attemptIndex}` : ''}</Tag> : null}
             <Tag color={statusColor(attempt.status)}>{statusLabel(attempt.status)}</Tag>
             {isActiveCaptureAttempt(attempt) ? <Tag>Đang hoạt động</Tag> : null}
+            {typeof attempt.hasValidFieldCheckin === 'boolean' ? (
+              attempt.hasValidFieldCheckin ? (
+                <Tag color={attempt.latestFieldCheckinStatus ? fieldCheckinStatusColors[attempt.latestFieldCheckinStatus] : 'green'}>
+                  {attempt.latestFieldCheckinStatus ? fieldCheckinStatusLabels[attempt.latestFieldCheckinStatus] : 'Đã check-in hiện trường'}
+                </Tag>
+              ) : (
+                <Tag color="default">Chưa check-in hiện trường</Tag>
+              )
+            ) : null}
             {attempt.parentAttemptId ? <span className="form-hint"> · Bay lại từ lần {parent?.attemptIndex ?? '?'}</span> : null}
           </p>
           <dl className="detail-list">
             <div><dt>Bắt đầu bay</dt><dd>{dateTime(attempt.startedAt)}</dd></div>
             <div><dt>Kết thúc / gặp lỗi</dt><dd>{dateTime(attempt.endedAt)}</dd></div>
+            {typeof attempt.hasValidFieldCheckin === 'boolean' ? (
+              <div>
+                <dt>Check-in hiện trường</dt>
+                <dd>
+                  <Space wrap>
+                    <span>{attempt.latestFieldCheckinAt ? `Ghi nhận lúc ${dateTime(attempt.latestFieldCheckinAt)}` : 'Chưa check-in trên Mobile'}</span>
+                    {token && (attempt.hasValidFieldCheckin || attempt.latestFieldCheckinAt) ? (
+                      <Button size="small" onClick={() => setViewingAttempt({ id: attempt.captureAttemptId, index: attempt.attemptIndex })}>Xem ảnh check-in</Button>
+                    ) : null}
+                  </Space>
+                </dd>
+              </div>
+            ) : null}
             <div><dt>Nhiệm vụ</dt><dd>{attempt.missionId
               ? <Link className="workflow-detail-link" to={`/manager/farms/${encodeURIComponent(farmId)}/missions/${encodeURIComponent(attempt.missionId)}?orderId=${encodeURIComponent(orderId)}`}>Mở nhiệm vụ của lần {attempt.attemptIndex} →</Link>
               : 'Chưa gắn nhiệm vụ'}</dd></div>
@@ -51,5 +77,14 @@ export function CaptureAttemptHistory({ attempts, error, loading, farmId, orderI
           }))} /> : null}
         </article>
       })}
+    {token && viewingAttempt ? (
+      <ManagerAttemptFieldCheckinModal
+        token={token}
+        orderId={orderId}
+        attemptId={viewingAttempt.id}
+        attemptIndex={viewingAttempt.index}
+        onClose={() => setViewingAttempt(null)}
+      />
+    ) : null}
   </section>
 }

@@ -149,7 +149,7 @@ export function ManagerOrderDetailPage() {
     </section>
     {v3Order ? <ManagerOrderAssignmentPanel token={token} order={order} consistent={consistent} busy={busy} onChanged={refresh} /> : null}
     {stage?.type === 'warning' ? <Alert className="workflow-notice" type="warning" showIcon title={stage.title} description={stage.description} /> : null}
-    {v3Order ? <CaptureAttemptHistory attempts={attempts.data} error={attempts.isError ? attempts.error : null} loading={attempts.isPending} farmId={order.farmId} orderId={orderId} /> : null}
+    {v3Order ? <CaptureAttemptHistory attempts={attempts.data} error={attempts.isError ? attempts.error : null} loading={attempts.isPending} farmId={order.farmId} orderId={orderId} token={token} /> : null}
     {consistent && order.boundaryCaptureSessionId ? <BoundaryCapturePanel key={orderId} token={token} orderId={orderId} farmId={order.farmId} sessionId={order.boundaryCaptureSessionId} /> : null}
     {consistent && scope.orderStatus === 'COMPLETED' && ['MAP', 'COMBO', 'PLANT_HEALTH'].includes(order.surveyServiceCode) ? <ManagerQualityRefundPanel key={orderId} token={token} actor={session.email} orderId={orderId} /> : null}
     <section className="resource-panel workflow-section"><div className="resource-panel-heading"><div><strong>Phạm vi khu vực</strong><span>Các khu vực được trả về trong phạm vi đơn khảo sát</span></div></div><Table rowKey="zoneId" dataSource={scope.zones} pagination={false} scroll={{ x: 500 }} locale={{ emptyText: 'Chưa có khu vực trong phạm vi đơn.' }} columns={[{ title: 'Mã', dataIndex: 'code' }, { title: 'Khu vực', dataIndex: 'name' }, { title: 'Trạng thái', render: (_, zone) => zone.status === 'ACTIVE' ? 'Đang hoạt động' : zone.status }]} /></section>

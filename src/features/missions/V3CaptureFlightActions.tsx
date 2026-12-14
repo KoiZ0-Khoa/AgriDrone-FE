@@ -1,7 +1,9 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { Alert, App, Button, Form, Input, Modal, Space } from 'antd'
+import { Alert, App, Button, Form, Input, Modal, Space, Tag } from 'antd'
 import { useRef, useState } from 'react'
 import { Link } from 'react-router-dom'
+import { ManagerAttemptFieldCheckinModal } from '../surveys/FieldCheckinEvidencePanel'
+import { fieldCheckinStatusColors, fieldCheckinStatusLabels } from '../surveys/fieldCheckinWorkflow'
 import { getAssignedOrder } from '../surveys/orderApi'
 import { ownerGuid, validOwnerVersion } from '../surveys/ownerOrderWorkflow'
 import { SurveyMutationError } from '../surveys/SurveyMutationError'
@@ -25,6 +27,7 @@ export function V3CaptureFlightActions({ token, orderId, farmId, missionId, miss
   const client = useQueryClient()
   const [confirmation, setConfirmation] = useState<{ action: FlightAction; orderVersion: number; attemptVersion: number } | null>(null)
   const [postponement, setPostponement] = useState<Action | null>(null)
+  const [checkinModalOpen, setCheckinModalOpen] = useState(false)
   const [failureReason, setFailureReason] = useState('')
   const [evidence, setEvidence] = useState('')
   const operation = useRef<V3Operation | null>(null)
@@ -121,15 +124,44 @@ export function V3CaptureFlightActions({ token, orderId, farmId, missionId, miss
   if (!linked) return <Alert type="warning" showIcon title="Nhiệm vụ không thuộc lần bay của đơn này." />
   const selected = confirmation?.action
   const missingFailureDetails = selected === 'fail' && (!failureReason.trim() || !evidence.trim())
+  const checkinKnown = typeof attempt.hasValidFieldCheckin === 'boolean'
+  const hasFieldCheckin = attempt.hasValidFieldCheckin === true
   return <>
     {scheduled && preflightSuitable !== true ? <p className="form-hint">Cần checklist có kết quả phù hợp để bắt đầu bay.</p> : null}
+    {scheduled && checkinKnown ? (
+      hasFieldCheckin ? (
+        <Space wrap className="workflow-notice">
+          <Tag color={attempt.latestFieldCheckinStatus ? fieldCheckinStatusColors[attempt.latestFieldCheckinStatus] : 'green'}>
+            {attempt.latestFieldCheckinStatus ? fieldCheckinStatusLabels[attempt.latestFieldCheckinStatus] : 'Đã check-in hiện trường'}
+          </Tag>
+          {attempt.latestFieldCheckinAt ? <span className="form-hint">Lúc {dateTime(attempt.latestFieldCheckinAt)}</span> : null}
+          <Button size="small" onClick={() => setCheckinModalOpen(true)}>Xem ảnh check-in</Button>
+        </Space>
+      ) : (
+        <Alert className="workflow-notice" type="warning" showIcon
+          title="Chưa check-in hiện trường trên Mobile"
+          description="Hãy mở ứng dụng Mobile để chụp ảnh check-in tại nông trại kèm vị trí GPS trước khi cất cánh. Trạng thái sẽ tự động cập nhật ngay khi Mobile gửi xong." />
+      )
+    ) : null}
     <Space wrap>
       {scheduled ? <Button type="primary" disabled={!ready || !canStart} onClick={() => open('start')}>{titles.start}</Button> : <>
         <Button type="primary" disabled={!ready || !canEnd} onClick={() => open('complete')}>{titles.complete}</Button>
         <Button danger disabled={!ready || !canEnd} onClick={() => open('fail')}>{titles.fail}</Button>
       </>}
+      {!scheduled && checkinKnown && (hasFieldCheckin || attempt.latestFieldCheckinAt) ? (
+        <Button onClick={() => setCheckinModalOpen(true)}>Xem ảnh check-in</Button>
+      ) : null}
       {canPostpone ? <Button disabled={!ready} onClick={openPostponement}>Hoãn lịch bay</Button> : null}
     </Space>
+    {checkinModalOpen ? (
+      <ManagerAttemptFieldCheckinModal
+        token={token}
+        orderId={orderId}
+        attemptId={attempt.captureAttemptId}
+        attemptIndex={attempt.attemptIndex}
+        onClose={() => setCheckinModalOpen(false)}
+      />
+    ) : null}
     {postponement ? <ActionModal action={postponement} close={() => setPostponement(null)} /> : null}
     <Modal open={!!confirmation} title={selected ? titles[selected] : undefined} okText="Xác nhận" cancelText="Hủy"
       confirmLoading={mutation.isPending} closable={!mutation.isPending} mask={{ closable: !mutation.isPending }}
@@ -140,7 +172,7 @@ export function V3CaptureFlightActions({ token, orderId, farmId, missionId, miss
         submitting.current = true
         mutation.mutate(selected)
       }}>
-      {selected === 'start' ? <p>Máy chủ sẽ kiểm tra lịch hẹn, khoản cọc, drone và checklist trước khi ghi nhận bắt đầu bay.</p> : null}
+      {selected === 'start' ? <p>Máy chủ sẽ kiểm tra lịch hẹn, khoản cọc, drone, checklist và xác minh check-in hiện trường trước khi ghi nhận bắt đầu bay.</p> : null}
       {selected === 'complete' ? <p>Xác nhận drone đã hạ cánh và chuyến bay đã kết thúc.</p> : null}
       {selected === 'fail' ? <Form layout="vertical">
         <Form.Item label="Lý do sự cố" required>
