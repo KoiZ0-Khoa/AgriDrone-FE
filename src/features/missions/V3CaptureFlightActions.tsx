@@ -1,9 +1,9 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { Alert, App, Button, Form, Input, Modal, Space, Tag } from 'antd'
+import { Alert, App, Button, Form, Input, Modal } from 'antd'
 import { useRef, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { ManagerAttemptFieldCheckinModal } from '../surveys/FieldCheckinEvidencePanel'
-import { fieldCheckinStatusColors, fieldCheckinStatusLabels } from '../surveys/fieldCheckinWorkflow'
+import { fieldCheckinStatusLabels } from '../surveys/fieldCheckinWorkflow'
 import { getAssignedOrder } from '../surveys/orderApi'
 import { ownerGuid, validOwnerVersion } from '../surveys/ownerOrderWorkflow'
 import { SurveyMutationError } from '../surveys/SurveyMutationError'
@@ -130,20 +130,21 @@ export function V3CaptureFlightActions({ token, orderId, farmId, missionId, miss
     {scheduled && preflightSuitable !== true ? <p className="form-hint">Cần checklist có kết quả phù hợp để bắt đầu bay.</p> : null}
     {scheduled && checkinKnown ? (
       hasFieldCheckin ? (
-        <Space wrap className="workflow-notice">
-          <Tag color={attempt.latestFieldCheckinStatus ? fieldCheckinStatusColors[attempt.latestFieldCheckinStatus] : 'green'}>
-            {attempt.latestFieldCheckinStatus ? fieldCheckinStatusLabels[attempt.latestFieldCheckinStatus] : 'Đã check-in hiện trường'}
-          </Tag>
-          {attempt.latestFieldCheckinAt ? <span className="form-hint">Lúc {dateTime(attempt.latestFieldCheckinAt)}</span> : null}
-          <Button size="small" onClick={() => setCheckinModalOpen(true)}>Xem ảnh check-in</Button>
-        </Space>
+        <StatusNote
+          tone={attempt.latestFieldCheckinStatus === 'FLAGGED_OUT_OF_RANGE' ? 'waiting' : 'success'}
+          title={attempt.latestFieldCheckinStatus ? fieldCheckinStatusLabels[attempt.latestFieldCheckinStatus] : 'Đã check-in hiện trường'}
+          description={attempt.latestFieldCheckinAt
+            ? `Đã ghi nhận ảnh hiện trường trên Mobile lúc ${dateTime(attempt.latestFieldCheckinAt)}.`
+            : 'Đã ghi nhận ảnh hiện trường trên Mobile.'}
+          extra={<Button onClick={() => setCheckinModalOpen(true)}>Xem ảnh check-in</Button>}
+        />
       ) : (
         <Alert className="workflow-notice" type="warning" showIcon
           title="Chưa check-in hiện trường trên Mobile"
           description="Hãy mở ứng dụng Mobile để chụp ảnh check-in tại nông trại kèm vị trí GPS trước khi cất cánh. Trạng thái sẽ tự động cập nhật ngay khi Mobile gửi xong." />
       )
     ) : null}
-    <Space wrap>
+    <div className="flight-action-bar">
       {scheduled ? <Button type="primary" disabled={!ready || !canStart} onClick={() => open('start')}>{titles.start}</Button> : <>
         <Button type="primary" disabled={!ready || !canEnd} onClick={() => open('complete')}>{titles.complete}</Button>
         <Button danger disabled={!ready || !canEnd} onClick={() => open('fail')}>{titles.fail}</Button>
@@ -152,7 +153,7 @@ export function V3CaptureFlightActions({ token, orderId, farmId, missionId, miss
         <Button onClick={() => setCheckinModalOpen(true)}>Xem ảnh check-in</Button>
       ) : null}
       {canPostpone ? <Button disabled={!ready} onClick={openPostponement}>Hoãn lịch bay</Button> : null}
-    </Space>
+    </div>
     {checkinModalOpen ? (
       <ManagerAttemptFieldCheckinModal
         token={token}

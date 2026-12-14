@@ -46,7 +46,7 @@ function EvidenceImageModal({
       <Button icon={<ReloadOutlined />} loading={preview.loading} onClick={onReload}>Tải lại link ảnh</Button>
       <Button type="primary" onClick={onClose}>Đóng</Button>
     </Space>} onCancel={onClose}>
-      <Space wrap style={{ marginBottom: 12 }}>
+      <Space wrap size={8} style={{ marginBottom: 16 }}>
         <Tag color={fieldCheckinStatusColors[item.verificationStatus]}>{fieldCheckinStatusLabels[item.verificationStatus]}</Tag>
         <Tag>{fieldEvidenceStageLabels[item.stage] ?? item.stage}</Tag>
         <Tag>{item.clientPlatform}{item.deviceModel ? ` · ${item.deviceModel}` : ''}</Tag>
@@ -61,16 +61,12 @@ function EvidenceImageModal({
       ) : preview.loading && !preview.url ? (
         <p className="form-hint">Đang lấy đường dẫn ảnh tạm thời (hiệu lực 10 phút)…</p>
       ) : preview.url ? (
-        <div style={{ textAlign: 'center', marginBottom: 16 }}>
-          <img
-            src={preview.url}
-            alt={`Ảnh check-in ${item.evidenceId}`}
-            style={{ maxWidth: '100%', maxHeight: 460, objectFit: 'contain', borderRadius: 6, border: '1px solid #e5e7eb' }}
-          />
+        <div className="field-checkin-image-frame">
+          <img src={preview.url} alt={`Ảnh check-in ${item.evidenceId}`} />
         </div>
       ) : null}
 
-      <dl className="detail-list">
+      <dl className="detail-list field-checkin-meta">
         <div>
           <dt>Tọa độ chụp</dt>
           <dd>

@@ -50,8 +50,8 @@ export function CaptureAttemptHistory({ attempts, error, loading, farmId, orderI
             {typeof attempt.hasValidFieldCheckin === 'boolean' ? (
               <div>
                 <dt>Check-in hiện trường</dt>
-                <dd>
-                  <Space wrap>
+                <dd className="field-checkin-meta">
+                  <Space wrap align="center" size={10}>
                     <span>{attempt.latestFieldCheckinAt ? `Ghi nhận lúc ${dateTime(attempt.latestFieldCheckinAt)}` : 'Chưa check-in trên Mobile'}</span>
                     {token && (attempt.hasValidFieldCheckin || attempt.latestFieldCheckinAt) ? (
                       <Button size="small" onClick={() => setViewingAttempt({ id: attempt.captureAttemptId, index: attempt.attemptIndex })}>Xem ảnh check-in</Button>
