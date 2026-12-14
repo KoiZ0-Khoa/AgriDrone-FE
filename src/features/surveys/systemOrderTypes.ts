@@ -1,6 +1,8 @@
+import type { OrderPricingFields } from './pricingApi'
 import type { OwnerAppointment, OwnerSurveyFlight } from './ownerOrderTypes'
-// Nghiệp vụ V3: Admin chỉ hủy khi khách hàng vi phạm, giữ cọc và không hoàn. Lỗi vận hành xử lý bằng dời lịch hẹn.
-export type AdminCancellationKind = 'CUSTOMER_VIOLATION'
+// Nghiệp vụ V3: Admin hủy khi khách vi phạm (giữ cọc, không hoàn) hoặc khi sự cố phía AgriDrone không thể hoàn thành
+// dịch vụ (hoàn 100%). Thời tiết / sự cố tạm thời xử lý bằng dời lịch hẹn. Khách tự hủy trước hạn đi qua route của Owner.
+export type AdminCancellationKind = 'CUSTOMER_VIOLATION' | 'SERVICE_FAILURE'
 export type AdminCancellationBody = {
   requesterId: string
   decisionKind: AdminCancellationKind
@@ -39,7 +41,7 @@ export type SystemOrder = {
   flightDeadlineDays?: number | null
   currentFlightDeadlineAt?: string | null
   isDeadlineOverdue?: boolean
-}
+} & OrderPricingFields
 export type SystemOrderFilters = { status?: string; tenantId?: string; farmId?: string; orderId?: string; orderNumber?: string; serviceCode?: string }
 
 // GET /api/v3/system-admin/survey-orders/{orderId} (BE caf5003): cùng trường với dòng danh sách, thêm lịch hiện tại,

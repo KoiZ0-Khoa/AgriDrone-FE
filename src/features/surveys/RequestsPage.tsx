@@ -15,6 +15,7 @@ import { orderStatusLabels } from './orderWorkflow'
 import { getActiveManagerDeadlinePolicy, getManagerAvailabilityBoard } from './managerDeadlineApi'
 import { approvalManagerMode } from './v3Workflow'
 import { StatusNote } from '../../components/StatusNote'
+import { RequestPricingPanel } from './RequestPricingPanel'
 
 export function RequestsPage() {
   const token = useAuth().session!.accessToken
@@ -81,6 +82,7 @@ export function RequestDetailPage() {
       </Space>
       {start.isError ? <Alert className="workflow-notice" showIcon type="error" title={workflowError(start.error)} /> : null}
     </section>
+    <RequestPricingPanel token={token} request={request} refresh={() => query.refetch()} />
     <section className="resource-panel workflow-section"><div className="resource-panel-heading"><div><strong>Lịch sử xét duyệt</strong><span>Các quyết định đã được ghi nhận</span></div></div>
       {request.reviews.length ? request.reviews.map(review => <article className="workflow-review" key={review.id}><strong>{review.decision === 'APPROVED' ? 'Phê duyệt' : review.decision === 'REJECTED' ? 'Từ chối' : review.decision}</strong><small>{dateTime(review.reviewedAt)}</small><p className="workflow-prewrap">{review.reason}</p></article>) : <p className="form-hint">Chưa có quyết định xét duyệt.</p>}
     </section>

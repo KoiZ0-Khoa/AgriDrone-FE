@@ -2,7 +2,7 @@ import { CopyReference, readableCode } from '../../components/RecordReference'
 import { ArrowLeftOutlined, ArrowRightOutlined } from '@ant-design/icons'
 import { useMutation, useQuery } from '@tanstack/react-query'
 import { Alert, Button, Form, Input, InputNumber, Pagination, Radio, Select, Tag } from 'antd'
-import { useRef, useState } from 'react'
+import { useCallback, useRef, useState } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
 import { BrandMark } from '../../components/BrandMark'
 import { CommonState } from '../../components/CommonState'
@@ -15,9 +15,12 @@ import { isValidVietnamesePhone, operationFor, preferredWindowForDate, priceLabe
 import { intakeArea, intakeCoordinate } from './intakeNumbers'
 import { FarmLocationPicker } from './FarmLocationPicker'
 import { StatusNote } from '../../components/StatusNote'
+import { PricingEstimateBox } from './PricingEstimateBox'
+import { vnd } from './PricingQuoteLines'
+import { SurveyReceiptQuote } from './SurveyReceiptQuote'
+import { coordinateOrNull, farmCenter, isOutOfServiceRange, pricingError } from './pricingWorkflow'
 
 type IntakeValues = Omit<PublicIntake, 'approximateAreaHa' | 'longitude' | 'latitude' | 'preferredStartAt' | 'preferredEndAt'> & { farmId?: string; approximateAreaHa: string | number; longitude: string | number; latitude: string | number; preferredDate?: string }
-const money = (amount: number, currency: string) => new Intl.NumberFormat('vi-VN', { style: 'currency', currency }).format(amount)
 export function SurveyIntakePage({ owner = false }: { owner?: boolean }) {
   const { session } = useAuth()
   const [params] = useSearchParams()
@@ -29,6 +32,13 @@ export function SurveyIntakePage({ owner = false }: { owner?: boolean }) {
   const farms = useQuery({ queryKey: ['farms', session?.tenant?.id, farmPage], queryFn: () => getFarms(session!.accessToken, farmPage), enabled: owner && session?.role === 'OWNER' && mode === 'existing' })
   const serviceId = Form.useWatch('surveyServiceId', form)
   const selectedService = catalogue.data?.services.find(service => service.surveyServiceId === serviceId)
+  const watchedLatitude = Form.useWatch('latitude', form)
+  const watchedLongitude = Form.useWatch('longitude', form)
+  const watchedFarmId = Form.useWatch('farmId', form)
+  const watchedPoles = Form.useWatch('estimatedPoleCount', form)
+  // Ngoài phạm vi phục vụ: BE chặn gửi (422 SurveyRequest.OutOfServiceRange), nên khóa nút ngay theo dự toán.
+  const [estimateBlocked, setEstimateBlocked] = useState(false)
+  const onBlockedChange = useCallback((blocked: boolean) => setEstimateBlocked(blocked), [])
   // Giới hạn theo SubmitNewCustomerSurveyRequestV3ApiRequest / SubmitTenantOwnerSurveyRequestV3ApiRequest.
   const maxFarmAddress = 500
   const maxPoleCount = 1_000_000
@@ -54,16 +64,20 @@ export function SurveyIntakePage({ owner = false }: { owner?: boolean }) {
       : api.submitPublicRequestV3(body as PublicIntake, operation.current.key)
   } })
   const conflictCode = mutation.error instanceof ApiError ? mutation.error.code : undefined
+  const outOfRange = isOutOfServiceRange(mutation.error)
   if (owner && session?.role !== 'OWNER') return <CommonState type="forbidden" description="Chủ đơn vị gửi yêu cầu khảo sát cho nông trại." />
   const newFarm = !owner || mode === 'new'
+  const selectedFarm = farms.data?.items.find(farm => farm.id === watchedFarmId)
+  const estimateLocation = newFarm
+    ? { latitude: coordinateOrNull(watchedLatitude, 'latitude'), longitude: coordinateOrNull(watchedLongitude, 'longitude') }
+    : farmCenter(selectedFarm?.centerPoint) ?? { latitude: null, longitude: null }
+  const estimateHint = !newFarm && selectedFarm && !farmCenter(selectedFarm.centerPoint)
+    ? 'Nông trại này chưa có tọa độ nên chưa xem trước được dự toán. Tiền cọc sẽ được tính khi gửi yêu cầu.' : undefined
   const content = <>
     <section className="resource-page-heading"><div><span className="page-kicker">Dịch vụ AgriDrone</span><h1>Đăng ký khảo sát</h1><p>{owner ? 'Yêu cầu khảo sát cho nông trại mới hoặc nông trại đang quản lý.' : 'Gửi thông tin nông trại. Chúng tôi sẽ xét duyệt và gửi lời mời tham gia qua email khi yêu cầu được chấp nhận.'}</p></div></section>
     {mutation.isSuccess ? <section className="resource-panel" aria-live="polite">
       <StatusNote tone="success" title="Đã tiếp nhận yêu cầu khảo sát" description="Yêu cầu đang chờ xét duyệt. Đây chưa phải xác nhận lịch bay hay thanh toán." />
-      {mutation.data.indicativeQuote ? <p className="form-hint workflow-section">
-        Cọc dự kiến {money(mutation.data.indicativeQuote.depositAmount, mutation.data.indicativeQuote.currency)}.
-        {mutation.data.indicativeQuote.indicativeTotalAmount != null ? ` Phí khảo sát ước tính ${money(mutation.data.indicativeQuote.indicativeTotalAmount, mutation.data.indicativeQuote.currency)}.` : ''}
-      </p> : null}
+      {mutation.data.indicativeQuote ? <SurveyReceiptQuote quote={mutation.data.indicativeQuote} /> : null}
       <div className="workflow-toolbar survey-receipt-actions">
         <CopyReference value={mutation.data.requestNumber} label="Sao chép mã yêu cầu" />
         <CopyReference value={mutation.data.trackingToken} label="Sao chép mã theo dõi" />
@@ -73,7 +87,8 @@ export function SurveyIntakePage({ owner = false }: { owner?: boolean }) {
     </section> : <section className="resource-panel">
       {catalogue.isPending ? <CommonState type="loading" title="Đang tải dịch vụ" /> : catalogue.isError ? <CommonState type="error" description={workflowError(catalogue.error)} retry={() => catalogue.refetch()} /> : catalogue.data.services.length === 0 ? <CommonState type="empty" title="Chưa có dịch vụ nhận yêu cầu" description="Vui lòng quay lại khi dịch vụ được mở đăng ký." /> : <>
         {owner ? <Radio.Group className="workflow-mode" value={mode} disabled={mutation.isPending} onChange={event => { setMode(event.target.value); mutation.reset() }} options={[{ value: 'new', label: 'Nông trại mới' }, { value: 'existing', label: 'Nông trại hiện có' }]} /> : null}
-        <Form form={form} layout="vertical" initialValues={{ farmId: params.get('farmId') ?? undefined }} disabled={mutation.isPending} onFinish={values => { if (!mutation.isPending) mutation.mutate(values) }}>
+        <Form form={form} layout="vertical" initialValues={{ farmId: params.get('farmId') ?? undefined }} disabled={mutation.isPending} onFinish={values => { if (!mutation.isPending && !estimateBlocked) mutation.mutate(values) }}
+          onValuesChange={changed => { if (outOfRange && ('latitude' in changed || 'longitude' in changed || 'farmId' in changed)) mutation.reset() }}>
           {!owner ? <><h2 className="workflow-form-heading">Đơn vị đăng ký</h2><Form.Item name="tenantName" label="Tên đơn vị / Doanh nghiệp" extra="Mã đơn vị (TEN-...) sẽ được hệ thống tự động sinh sau khi yêu cầu được phê duyệt." rules={[{ required: true, whitespace: true, message: 'Vui lòng nhập tên đơn vị.' }, { max: 150, message: 'Tên đơn vị tối đa 150 ký tự.' }]}><Input maxLength={150} autoComplete="organization" placeholder="Ví dụ: HTX Thanh Long Hàm Thuận Nam" /></Form.Item></> : null}
           <Form.Item name="surveyServiceId" label="Dịch vụ khảo sát" rules={[{ required: true, message: 'Chọn dịch vụ khảo sát' }]}><Select placeholder="Chọn dịch vụ" options={catalogue.data.services.map(service => ({ value: service.surveyServiceId, label: `${service.name}${service.isExperimental ? ' · Thử nghiệm' : ''}` }))} /></Form.Item>
           {selectedService ? <div className="workflow-service-summary">
@@ -81,9 +96,9 @@ export function SurveyIntakePage({ owner = false }: { owner?: boolean }) {
             {selectedService.mappingPricePerPole != null && selectedService.plantHealthPricePerPole != null
               ? <p>Gồm bản đồ {priceLabel(selectedService.mappingPricePerPole, selectedService.currency)} + sàng lọc bệnh {priceLabel(selectedService.plantHealthPricePerPole, selectedService.currency)}</p> : null}
             <p>{selectedService.description}</p>
-            {catalogue.data.sharedDeposit ? <p>Cọc khảo sát {money(catalogue.data.sharedDeposit.amount, catalogue.data.sharedDeposit.currency)}</p> : null}
+            {selectedService.minimumTripFee != null ? <p>Phí sàn mỗi lượt khảo sát {vnd(selectedService.minimumTripFee)}</p> : null}
             {selectedService.preliminaryLimitations?.length ? <ul>{selectedService.preliminaryLimitations.map(limitation => <li key={limitation}>{limitation}</li>)}</ul> : null}
-            <small>Giá tham khảo theo trụ. Tổng giá được xác nhận sau khi xác minh số trụ chính thức.</small>
+            <small>Phí dịch vụ = max(phí sàn, số trụ × đơn giá). Tổng giá được xác nhận sau khi xác minh số trụ chính thức.</small>
           </div> : null}
           {!owner ? <><h2 className="workflow-form-heading">Thông tin liên hệ</h2><div className="form-two-columns"><Form.Item name="applicantName" label="Họ và tên" rules={[{ required: true, whitespace: true }, { max: 150 }]}><Input autoComplete="name" maxLength={150} /></Form.Item><Form.Item name="applicantPhone" label="Số điện thoại" extra="Số Việt Nam 10–11 chữ số (0..., +84... hoặc 84..., tối đa 15 ký tự)." rules={[{ required: true, message: 'Vui lòng nhập số điện thoại.' }, { min: 10, max: VN_PHONE_MAX_RAW_LENGTH, message: 'Nhập từ 10 đến 15 ký tự.' }, { validator: (_, value: string) => !value || isValidVietnamesePhone(value) ? Promise.resolve() : Promise.reject(new Error(VN_PHONE_ERROR)) }]}><Input type="tel" autoComplete="tel" maxLength={VN_PHONE_MAX_RAW_LENGTH} placeholder="0901 234 567 hoặc +84901234567" /></Form.Item></div><Form.Item name="applicantEmail" label="Email nhận thông báo" rules={[{ required: true }, { type: 'email' }, { max: 320 }]}><Input type="email" autoComplete="email" /></Form.Item></> : null}
           <h2 className="workflow-form-heading">Thông tin nông trại</h2>
@@ -113,17 +128,22 @@ export function SurveyIntakePage({ owner = false }: { owner?: boolean }) {
               <InputNumber min={1} max={maxPoleCount} precision={0} />
             </Form.Item>
           </>}
+          <PricingEstimateBox packageKind={selectedService?.code ?? null} latitude={estimateLocation.latitude} longitude={estimateLocation.longitude}
+            estimatedPoleCount={typeof watchedPoles === 'number' ? watchedPoles : null} pricingConfig={catalogue.data.pricingConfig}
+            emptyHint={estimateHint} onBlockedChange={onBlockedChange} />
           <h2 className="workflow-form-heading">Thời gian mong muốn</h2>
           <p className="form-hint">Có thể để trống. Lịch khảo sát chính thức sẽ được xác nhận sau.</p>
           <Form.Item name="preferredDate" label="Ngày mong muốn (không bắt buộc)"><Input type="date" /></Form.Item>
           <Form.Item name="notes" label="Ghi chú" rules={[{ max: maxNotes }]}><Input.TextArea rows={3} maxLength={maxNotes} showCount /></Form.Item>
-          {mutation.isError ? <Alert className="workflow-notice" showIcon type="error" title={workflowError(mutation.error)}
+          {mutation.isError ? <Alert className="workflow-notice" showIcon type="error" title={outOfRange ? 'Vị trí nằm ngoài phạm vi phục vụ' : pricingError(mutation.error)}
+            description={outOfRange ? `${pricingError(mutation.error)} Hãy kiểm tra lại vị trí nông trại hoặc liên hệ AgriDrone để được báo giá riêng.` : undefined}
             action={conflictCode === 'SurveyRequest.EmailAlreadyBelongsToActiveTenantOwner'
               ? <Link className="workflow-detail-link" to="/login">Đăng nhập ngay →</Link>
               : conflictCode === 'SurveyRequest.OpenNewCustomerRequestAlreadyExists'
                 ? <Link className="workflow-detail-link" to="/invitation">Kiểm tra lời mời / Đăng nhập →</Link>
                 : undefined} /> : null}
-          <Button type="primary" htmlType="submit" loading={mutation.isPending} disabled={owner && mode === 'existing' && !farms.isSuccess}>Gửi yêu cầu khảo sát</Button>
+          <Button type="primary" htmlType="submit" loading={mutation.isPending} disabled={(owner && mode === 'existing' && !farms.isSuccess) || estimateBlocked}>Gửi yêu cầu khảo sát</Button>
+          {estimateBlocked ? <p className="form-hint">Chưa gửi được vì vị trí nằm ngoài phạm vi phục vụ.</p> : null}
         </Form>
       </>}
     </section>}

@@ -72,8 +72,8 @@ export function priceAction(token: string, service: CommercialService, price?: P
   ] : [integerField('price', 'Đơn giá (VND/trụ)', price?.pricePerPole)]
 
   return {
-    title: `Đặt đơn giá · ${service.code}`,
-    description: combo ? 'Hệ thống cộng hai đơn giá để lưu tổng đơn giá COMBO. Hóa đơn tính theo số trụ thực tế của từng dịch vụ.' : undefined,
+    title: `Đơn giá khởi tạo · ${service.code}`,
+    description: combo ? `${bundleOnlyNote} Hệ thống cộng hai đơn giá để lưu tổng đơn giá COMBO.` : bundleOnlyNote,
     fields: [...fields, ...auditFields],
     run: v => {
       const request = { surveyServiceId: service.id, currency: 'VND' as const, expectedLatestPriceVersion: price?.versionNumber ?? 0, ...audit(v) }
@@ -89,8 +89,9 @@ export function priceAction(token: string, service: CommercialService, price?: P
   }
 }
 
-const vnd = new Intl.NumberFormat('vi-VN', { style: 'currency', currency: 'VND' })
-const policyDescription = 'Phiên bản mới cần được đưa vào một gói chính sách mới và kích hoạt để danh mục đăng ký sử dụng.'
+// Bảng giá V3 (pricing-config) là nguồn sự thật; các API cũ chỉ còn để có đủ id khi khởi tạo bundle.
+export const bundleOnlyNote = 'Chỉ dùng để khởi tạo gói chính sách (bundle). Số tiền thực tế lấy từ Bảng giá & phí di chuyển.'
+const policyDescription = `${bundleOnlyNote} Phiên bản mới cần được đưa vào một gói chính sách mới và kích hoạt.`
 
 export function policyActions(token: string, { deposits: [deposit], claims: [claim], cancellations: [cancellation] }: CommercialPolicies) {
   return {
@@ -118,12 +119,13 @@ export function policyActions(token: string, { deposits: [deposit], claims: [cla
     },
     cancellation: {
       title: 'Ban hành chính sách hủy đơn & giữ cọc',
-      description: `Hủy đơn luôn giữ toàn bộ tiền cọc đã thu và không hoàn; lỗi vận hành xử lý bằng dời lịch hẹn. ${policyDescription}`,
+      description: `Số tiền hoàn/giữ khi hủy tính theo Bảng giá & phí di chuyển (hủy trước hạn hoàn phí di chuyển, giữ phần cọc trên phí sàn). ${policyDescription}`,
       fields: [
         integerField('noShow', 'Số lần đổi lịch miễn phí khi khách vắng mặt', cancellation?.allowedFreeNoShowReschedules),
         ...auditFields,
       ],
-      // BE vẫn yêu cầu đủ các cờ: cố định theo nghiệp vụ V3 (giữ cọc, không hoàn trong mọi trường hợp hủy).
+      // BE vẫn yêu cầu đủ các cờ. Các cờ hoàn tiền ở đây chỉ để khởi tạo bundle: khi hủy, BE tính số giữ/hoàn theo
+      // CancellationSettlementCalculator (hủy trước hạn hoàn T(d), lỗi AgriDrone hoàn 100%) và tự cho phép hoàn bất kể cờ này.
       run: v => writeCommercialPolicy('cancellation-policies', token, {
         refundableBeforeCapture: false, retainDepositAfterCapture: true,
         allowedFreeNoShowReschedules: integer(v, 'noShow', 'Số lần đổi lịch', 0, 100),
@@ -153,7 +155,7 @@ export function bundleAction(token: string, data: CommercialPolicies, now: numbe
 
   return {
     title: 'Ban hành gói chính sách',
-    description: `Gói gồm cọc ${vnd.format(deposit.amount)} (v${deposit.versionNumber}), khiếu nại v${claim.versionNumber} và hủy/hoàn cọc v${cancellation.versionNumber}. Sau khi lưu, hãy kích hoạt gói để áp dụng.`,
+    description: `Gói gồm chính sách cọc v${deposit.versionNumber}, khiếu nại v${claim.versionNumber} và hủy đơn v${cancellation.versionNumber}. Số tiền thực tế lấy từ Bảng giá & phí di chuyển. Sau khi lưu, hãy kích hoạt gói để áp dụng.`,
     fields: [select('services', 'Dịch vụ đưa vào gói', choices, choices.length === 1 ? choices[0].value : undefined), ...auditFields],
     run: v => writeCommercialPolicy('bundle-versions', token, {
       streamKey: bundleStream,

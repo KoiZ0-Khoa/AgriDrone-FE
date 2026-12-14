@@ -42,3 +42,15 @@ export async function getSystemOrderInvoice(token: string, orderId: string, sign
     throw error
   }
 }
+
+// Lệnh hoàn tiền sinh ra khi hủy đơn (owner hủy trước hạn: hoàn T(d); Admin hủy do lỗi AgriDrone: hoàn 100%).
+// BE d8acdcb2: chỉ có số tiền và trạng thái, không có tài khoản nhận của khách.
+export type CancellationRefundStatus = 'PENDING' | 'RESERVED' | 'EXECUTING' | 'COMPLETED' | 'CANCELLED'
+export type CancellationRefund = { refundObligationId: string; amount: number; currency: string; status: CancellationRefundStatus | string; completedAt: string | null }
+export type CancellationRefundTransfer = { refundObligationId: string; operationId: string; amount: number; recordedAt: string }
+
+export const getCancellationRefunds = (token: string, orderId: string, signal?: AbortSignal) =>
+  apiRequest<CancellationRefund[]>(`${orderPath(orderId)}/cancellation-refunds`, { token, signal, cache: 'no-store' })
+// amount phải đúng bằng số tiền của lệnh hoàn; operationId giữ nguyên khi gửi lại để BE nhận ra lần thử lại.
+export const recordCancellationRefundTransfer = (token: string, orderId: string, obligationId: string, body: { operationId: string; transferReference: string; amount: number }) =>
+  apiRequest<CancellationRefundTransfer>(`${orderPath(orderId)}/cancellation-refunds/${encodeURIComponent(obligationId)}/record-transfer`, { token, method: 'POST', body })

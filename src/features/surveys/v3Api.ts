@@ -16,8 +16,10 @@ const managerOrders = '/api/v3/system-manager/survey-orders'
 const ownerOrders = '/api/v3/tenant-owner/survey-orders'
 const adminOrders = '/api/v3/system-admin/survey-orders'
 
+// CancelCaptureOrderResult (BE d79b245e): số tiền giữ lại / hoàn thực tế sau khi hủy.
+export type CancellationDecisionResult = { success: boolean; orderId: string; status?: string; refundAmount?: number; retainedAmount?: number; refundObligationId?: string | null }
 export const decideOrderCancellation = (token: string, orderId: string, body: AdminCancellationBody) =>
-  apiRequest<unknown>(`${adminOrders}/${encodeURIComponent(orderId)}/cancellation-decisions`, { method: 'POST', token, body })
+  apiRequest<CancellationDecisionResult>(`${adminOrders}/${encodeURIComponent(orderId)}/cancellation-decisions`, { method: 'POST', token, body })
 const managerOrderPath = (orderId: string) => `${managerOrders}/${encodeURIComponent(orderId)}`
 const ownerOrderPath = (orderId: string) => `${ownerOrders}/${encodeURIComponent(orderId)}`
 const ownerAppointmentPath = (orderId: string, appointmentId: string) => `${ownerOrderPath(orderId)}/capture-appointments/${encodeURIComponent(appointmentId)}`

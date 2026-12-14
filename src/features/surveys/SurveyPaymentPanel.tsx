@@ -11,6 +11,7 @@ import type { OwnerSurveyOrder } from './ownerOrderTypes'
 import { activePaymentStatus, canInitiateOwnerDeposit, historyMatchesOrder, ownerDepositBody, ownerOrderFingerprint } from './ownerOrderWorkflow'
 import { money, paymentCheckoutUrl, type PaymentHistory } from './paymentWorkflow'
 import { PaymentHistoryTable } from './PaymentHistoryTable'
+import { OrderPricingBreakdown } from './OrderPricingBreakdown'
 import { SurveyMutationError } from './SurveyMutationError'
 import { dateTime } from './workflow'
 import { StatusNote } from '../../components/StatusNote'
@@ -57,6 +58,8 @@ export function SurveyPaymentPanel({ order, history, refreshOrder, disabled = fa
   return <section className="resource-panel">
     <div className="resource-panel-heading"><div><strong>Thanh toán</strong><span>Cọc khảo sát và khoản còn lại</span></div><Button icon={<ReloadOutlined />} loading={history.isFetching} disabled={payment.isPending} onClick={() => { void refresh() }}>Kiểm tra trạng thái</Button></div>
     {awaitingDeposit ? <div className="payment-summary"><div><span className="payment-summary-label">Cọc khảo sát</span><strong>{checkout && url ? money(checkout.amount, checkout.currency) : depositLabel ?? 'Xem số tiền khi tạo phiên trả cọc'}</strong></div><Button type="primary" size="large" icon={<CreditCardOutlined />} disabled={!canPay} loading={payment.isPending} onClick={() => setConfirm(order)}>Trả cọc</Button></div> : null}
+    {/* Cọc = phần phí sàn + phí di chuyển T(d), đã chốt lúc gửi yêu cầu. */}
+    <OrderPricingBreakdown order={order} title={awaitingDeposit ? 'Tiền cọc gồm' : 'Tiền cọc đã chốt'} />
     {awaitingDeposit && order.currentAppointment?.status !== 'CONFIRMED' ? <StatusNote tone="waiting" title="Xác nhận lịch bay trước khi trả cọc." /> : null}
     {awaitingDeposit && order.currentAppointment?.status === 'CONFIRMED' && Date.parse(order.currentAppointment.endAt) <= Date.now() ? <Alert className="workflow-notice" type="warning" showIcon title="Lịch hẹn đã hết thời gian. Liên hệ Manager để điều chỉnh lịch trước khi trả cọc." /> : null}
     {order.status === 'READY_FOR_CAPTURE' ? <StatusNote tone="success" title="Đơn đã đủ điều kiện tiền cọc và sẵn sàng chuẩn bị bay." /> : null}
@@ -74,7 +77,7 @@ export function SurveyPaymentPanel({ order, history, refreshOrder, disabled = fa
     <PaymentHistoryTable payments={orderHistory?.payments ?? []} loading={history.isPending} failed={history.isError} />
     <Modal title="Trả cọc khảo sát" open={confirm !== null} afterOpenChange={open => { if (open) document.getElementById(confirmButtonId)?.focus() }} onCancel={() => { if (!payment.isPending) setConfirm(null) }} onOk={start} okText="Tạo phiên trả cọc" cancelText="Hủy" confirmLoading={payment.isPending} closable={!payment.isPending} mask={{ closable: !payment.isPending }} cancelButtonProps={{ disabled: payment.isPending }} okButtonProps={{ disabled: !canPay || staleConfirm, autoFocus: true, id: confirmButtonId }}>
       {staleConfirm ? <Alert showIcon type="warning" title="Đơn đã thay đổi. Đóng và kiểm tra lại lịch hẹn trước khi thanh toán." /> : null}
-      <p>{depositLabel ? <>Số tiền cọc: <strong>{depositLabel}</strong>. Kiểm tra lại số tiền trên trang thanh toán trước khi trả.</> : 'Số tiền cọc của đơn sẽ hiển thị sau khi tạo phiên. Kiểm tra số tiền trước khi mở trang thanh toán.'}</p>
+      <p>{depositLabel ? <>Số tiền cọc: <strong>{depositLabel}</strong>{order.depositServicePart != null && order.travelFee != null ? <> (phần phí sàn {money(order.depositServicePart, order.currency ?? 'VND')} + phí di chuyển {money(order.travelFee, order.currency ?? 'VND')})</> : null}. Kiểm tra lại số tiền trên trang thanh toán trước khi trả.</> : 'Số tiền cọc của đơn sẽ hiển thị sau khi tạo phiên. Kiểm tra số tiền trước khi mở trang thanh toán.'}</p>
     </Modal>
   </section>
 }

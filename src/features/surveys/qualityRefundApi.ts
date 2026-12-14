@@ -24,7 +24,33 @@ export type RefundCase = {
   createdAt: string
   updatedAt: string
 }
+// Gợi ý hoàn tiền tách phần (BE QualityRefundSplitCalculator, d79b245e). Owner cũng nhận được nhưng chỉ hiện mức.
+export type RefundTier = 'NONE' | 'LEVEL_1_PARTIAL' | 'LEVEL_2_REFLIGHT_OR_PARTIAL' | 'LEVEL_3_FULL_PART'
+export type RefundServicePart = {
+  servicePart: 'MAP' | 'PLANT_HEALTH'
+  totalPoles: number
+  reportedErrorPoles: number
+  confirmedErrorPoles: number
+  errorRatioPercent: number
+  tier: RefundTier | string
+  serviceFee: number
+  suggestedRefund: number
+  recommendReflight: boolean
+  invalidatesPart: boolean
+}
+export type RefundCalculation = {
+  isCombo: boolean
+  isManagerVerified: boolean
+  mapPart: RefundServicePart
+  healthPart: RefundServicePart | null
+  travelFee: number
+  suggestedTravelRefund: number
+  entireOrderInvalidated: boolean
+  availableRefundCap: number
+  suggestedTotalRefund: number
+}
 export type RefundCaseDetails = RefundCase & {
+  refundCalculation?: RefundCalculation | null
   recipientBankName: string
   recipientAccountNumber: string
   recipientAccountName: string
@@ -87,7 +113,7 @@ export const getAdminRefundQueue = (token: string, page: number, signal?: AbortS
 }
 export const getAdminRefunds = (token: string, orderId: string, signal?: AbortSignal) =>
   apiRequest<RefundOrder>(refundsPath(admin, orderId), { token, signal })
-export const decideRefund = (token: string, orderId: string, caseId: string, body: { approve: boolean; reason: string; expectedVersion: number }) =>
+export const decideRefund = (token: string, orderId: string, caseId: string, body: { approve: boolean; reason: string; expectedVersion: number; approvedAmount?: number }) =>
   apiRequest<RefundCaseDetails>(`${casePath(admin, orderId, caseId)}/decision`, { token, method: 'POST', body })
 
 export async function uploadRefundEvidence(token: string, orderId: string, caseId: string, file: File) {

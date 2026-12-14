@@ -89,6 +89,10 @@ test('admin order detail page shows order, manager, pricing, flights, invoice an
     assert.ok(page.indexOf('>#1<') < page.indexOf('>#2<'), 'flights listed by attempt index')
     assert.match(page, /<span>Hủy đơn<\/span>/, 'settlement-stage V3 order can still be cancelled by Admin')
     assert.doesNotMatch(page, /Thanh toán phần còn lại<\/span>|Trả cọc|NaN|undefined/)
+    // T8: khối phân tích cọc chỉ hiện khi đơn có snapshot bảng giá V3.
+    assert.doesNotMatch(page, /Tiền cọc &amp; phí di chuyển đã chốt/)
+    const dynamic = render('/system/survey-orders/' + orderId, { order: { ...detail, pricingConfigVersion: 2, distanceKm: 12.5, distanceSource: 'FALLBACK_HAVERSINE', minimumTripFee: 2_260_000, travelFee: 0, depositServicePart: 678_000, depositAmount: 678_000 } })
+    for (const value of ['Tiền cọc &amp; phí di chuyển đã chốt', 'Bảng giá v2', '12,5 km', 'Ước tính', 'Cọc: phần phí sàn', '678\\.000 đ']) assert.match(dynamic, new RegExp(value), value)
     const noInvoice = render('/system/survey-orders/' + orderId, { order: { ...detail, status: 'AWAITING_APPOINTMENT', invoiceTotalAmount: null, dueAmount: null, paidAmount: 0, flights: [], assignedManagerProfileId: null, assignedManagerName: null,
       currentAppointment: { appointmentId: 'a', purpose: 'CAPTURE', flightType: 'MAP', startAt: '2099-01-01T01:00:00Z', endAt: '2099-01-01T03:00:00Z', status: 'PROPOSED', appointmentVersion: 1 } } })
     for (const value of ['Đơn chưa chốt hóa đơn', 'Chưa có lượt bay nào', 'Chưa phân công', 'Lịch bay lập bản đồ', 'Tổng hóa đơn</dt><dd>Chưa chốt hóa đơn', 'Chưa có giao dịch']) assert.match(noInvoice, new RegExp(value), value)

@@ -1,5 +1,6 @@
 import {
   BankOutlined,
+  CalculatorOutlined,
   CheckSquareOutlined,
   DashboardOutlined,
   ExperimentOutlined,
@@ -39,6 +40,7 @@ export const systemAdminNavigation: NavGroup[] = [
     { to: '/system/survey-requests', label: 'Yêu cầu khảo sát', icon: <InboxOutlined aria-hidden="true" /> },
     { to: '/system/survey-orders', label: 'Đơn khảo sát', icon: <FileTextOutlined aria-hidden="true" />, tabs: surveyOrderTabs },
     { to: '/system/revenue', label: 'Doanh thu', title: 'Báo cáo doanh thu', icon: <FundOutlined aria-hidden="true" /> },
+    { to: '/system/pricing-config', label: 'Bảng giá & phí di chuyển', icon: <CalculatorOutlined aria-hidden="true" /> },
     { to: '/system/survey-services', label: 'Dịch vụ & đơn giá', icon: <TagsOutlined aria-hidden="true" /> },
   ] },
   { label: 'Vận hành', items: [

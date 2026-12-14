@@ -1,3 +1,4 @@
+import type { InvoicePricingFields } from './pricingApi'
 import type { EvidenceMediaRef } from './evidenceMedia'
 // Types của luồng V3 — khớp contract BE (JSON SCREAMING_SNAKE_CASE cho enum).
 
@@ -245,7 +246,7 @@ export type ManagerSurveyInvoice = {
   validAllocatedDepositNet: number; confirmedNetReceipts: number; dueAmount: number; overpaymentAmount: number
   finalizedAt: string; hasOpenReconciliation: boolean; reconciliationReasons: string[] | null
   comboPricing?: ComboInvoicePricing | null
-}
+} & InvoicePricingFields
 export type FinalizeManagerInvoiceBody = {
   operationId: string; expectedOrderVersion: number; expectedApprovedResultRevisionId: string
   expectedApprovedResultFingerprint: string; expectedCountSnapshotId: string; expectedCountFingerprint: string

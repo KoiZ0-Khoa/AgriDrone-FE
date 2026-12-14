@@ -1,7 +1,8 @@
-import { ReloadOutlined } from '@ant-design/icons'
+import { ArrowRightOutlined, ReloadOutlined } from '@ant-design/icons'
 import { useQuery } from '@tanstack/react-query'
 import { Alert, Button, Drawer, Space, Table, Tag } from 'antd'
 import { useState } from 'react'
+import { Link } from 'react-router-dom'
 import { ApiError } from '../../api/client'
 import { CommonState } from '../../components/CommonState'
 import { ActionModal } from '../../management/ActionModal'
@@ -61,38 +62,44 @@ export function ServicesPage() {
       <div>
         <span className="page-kicker">Dịch vụ khảo sát</span>
         <h1>Dịch vụ & đơn giá</h1>
-        <p>Cấu hình danh mục V3 dùng trên trang Đăng ký khảo sát.</p>
+        <p>Danh mục dịch vụ, nội dung và gói chính sách (bundle) dùng cho trang Đăng ký khảo sát.</p>
       </div>
+      <Space wrap>
+      <Link to={pricingConfigPath}><Button icon={<ArrowRightOutlined />} iconPlacement="end">Bảng giá & phí di chuyển</Button></Link>
       <Button icon={<ReloadOutlined />} loading={query.isFetching || comboHistory.isFetching} onClick={() => {
         void query.refetch()
         if (needsComboHistory) void comboHistory.refetch()
       }}>Tải lại</Button>
+      </Space>
     </section>
+
+    <Alert className="workflow-notice" type="info" showIcon
+      title={<>Số tiền thực tế lấy từ <Link to={pricingConfigPath}>Bảng giá & phí di chuyển</Link></>}
+      description="Đơn giá, tiền cọc, hạn khiếu nại và quy tắc hủy ở trang này chỉ dùng để khởi tạo gói chính sách (bundle). Hệ thống vẫn cần một gói đang kích hoạt để nhận yêu cầu, nhưng báo giá, tiền cọc và hóa đơn đều tính theo Bảng giá & phí di chuyển." />
 
     {query.isError ? <CommonState type="error" description={error} retry={() => query.refetch()} /> : <section className="resource-panel">
       <h2>Dịch vụ MAP và COMBO</h2>
       <Table rowKey="code" loading={query.isPending} dataSource={data ? rows : []} pagination={false} scroll={{ x: 770 }} columns={[
-        { title: 'Dịch vụ', render: (_, { code, service, revisions }) => <>
+        { title: 'Dịch vụ', render: (_, { code, service, revisions, prices }) => <>
           <strong>{revisions[0]?.name ?? service?.name ?? serviceNames[code]}</strong>
-          <p className="form-hint">{code}{revisions[0] ? ` · Nội dung v${revisions[0].versionNumber}` : ' · Chưa ban hành nội dung'}</p>
+          <p className="form-hint">{code}{revisions[0] ? ` · Nội dung v${revisions[0].versionNumber}` : ' · Chưa ban hành nội dung'}
+            {' · '}{prices.some(item => isEffective(item, now)) ? `Đã có đơn giá khởi tạo (v${prices.find(item => isEffective(item, now))!.versionNumber})` : 'Chưa có đơn giá khởi tạo'}</p>
         </> },
         { title: 'Trạng thái', render: (_, { service }) => service ? <Tag color={service.status === 'ACTIVE' ? 'success' : 'default'}>{serviceLabels[service.status]}</Tag> : 'Chưa tạo' },
-        { title: 'Đơn giá hiện hành', render: (_, { code, prices }) => {
-          const price = prices.find(item => isEffective(item, now))
-          return price ? <><PriceDisplay price={price} combo={code === 'COMBO'} /><p className="form-hint">v{price.versionNumber} · Từ {dateTime(price.effectiveFrom)}</p></> : 'Chưa thiết lập'
-        } },
+        // Cột đơn giá đã ẩn: số đang áp dụng nằm ở Bảng giá & phí di chuyển, đơn giá ở đây chỉ để khởi tạo bundle.
         { title: 'Thao tác', render: (_, { code, service, revisions, prices }) => service ? <Space wrap>
-          <Button disabled={!prices.length} onClick={() => setHistory(code)}>Lịch sử giá</Button>
+          <Button disabled={!prices.length} onClick={() => setHistory(code)}>Lịch sử đơn giá khởi tạo</Button>
           {service.status === 'ACTIVE' ? <>
             <Button onClick={() => setAction(revisionAction(token, service, revisions[0], activeBundle?.serviceRevisionIds.includes(revisions[0]?.id)))}>Ban hành nội dung</Button>
-            <Button loading={code === 'COMBO' && comboHistory.isFetching} onClick={() => setAction(priceAction(token, service, prices[0]))}>Đặt đơn giá</Button>
+            <Button loading={code === 'COMBO' && comboHistory.isFetching} onClick={() => setAction(priceAction(token, service, prices[0]))}>Đơn giá khởi tạo</Button>
           </> : null}
         </Space> : <Button onClick={() => setAction(createServiceAction(token, code))}>Tạo dịch vụ {code}</Button> },
       ]} />
     </section>}
 
     {data && !query.isError ? <CommercialPolicyPanels data={data} token={token} now={now} open={setAction} /> : null}
-    {history ? <Drawer open size={680} title={`Lịch sử giá · ${history}`} onClose={() => setHistory(null)}>
+    {history ? <Drawer open size={680} title={`Lịch sử đơn giá khởi tạo · ${history}`} onClose={() => setHistory(null)}>
+      <p className="form-hint">Đơn giá ở đây chỉ dùng để khởi tạo gói chính sách. Đơn giá đang áp dụng xem tại <Link to={pricingConfigPath}>Bảng giá & phí di chuyển</Link>.</p>
       <Table<Price> rowKey="id" dataSource={rows.find(row => row.code === history)?.prices ?? []} columns={[
         { title: 'Phiên bản', dataIndex: 'versionNumber' },
         { title: 'Đơn giá', render: (_, price) => <PriceDisplay price={price} combo={history === 'COMBO'} /> },
@@ -115,9 +122,8 @@ function PriceDisplay({ price, combo }: { price: Price; combo: boolean }) {
   </>
 }
 
-const yesNo = (value: boolean) => value ? 'Có' : 'Không'
 const onOff = (value: boolean) => value ? 'Bật' : 'Tắt'
-const vnd = new Intl.NumberFormat('vi-VN', { style: 'currency', currency: 'VND' })
+const pricingConfigPath = '/system/pricing-config'
 
 function CommercialPolicyPanels({ data, token, now, open }: { data: CommercialPolicies; token: string; now: number; open: (action: Action) => void }) {
   const { deposits: [deposit], claims: [claim], cancellations: [cancellation], bundles, activation } = data
@@ -138,20 +144,19 @@ function CommercialPolicyPanels({ data, token, now, open }: { data: CommercialPo
     && isEffective(data.cancellations.find(item => item.id === activeBundle.cancellationPolicyId), now)
   const bookingOpen = usable && activation?.publicIntakeEnabled && activation.captureEnabled && activation.releaseEnabled
   const policyRows = [
-    { name: 'Tiền cọc cố định', version: deposit, summary: deposit && vnd.format(deposit.amount), action: actions.deposit },
-    { name: 'Khiếu nại', version: claim, summary: claim && <>{claim.calendarWindowDays} ngày lịch · {claim.timeZoneId}<br />Bỏ qua ngày gửi thông báo: {yesNo(claim.excludeNoticeDate)}</>, action: actions.claim },
-    { name: 'Hủy đơn & giữ cọc', version: cancellation, summary: cancellation && <>
-      Hủy đơn: giữ toàn bộ cọc đã thu, không hoàn<br />
-      Đổi lịch miễn phí khi vắng mặt: {cancellation.allowedFreeNoShowReschedules}
-    </>, action: actions.cancellation },
+    // Không hiện số tiền/thời hạn: giá trị thực tế nằm ở Bảng giá & phí di chuyển.
+    { name: 'Tiền cọc', version: deposit, action: actions.deposit },
+    { name: 'Khiếu nại', version: claim, action: actions.claim },
+    { name: 'Hủy đơn', version: cancellation, action: actions.cancellation },
   ]
 
   return <>
     <section className="resource-panel">
-      <h2>Chính sách dùng chung</h2>
+      <h2>Chính sách dùng chung <Tag>Chỉ dùng khởi tạo bundle</Tag></h2>
+      <p className="form-hint">Cần đủ 3 chính sách để ban hành gói. Số tiền cọc, hạn khiếu nại và quy tắc hoàn cọc khi hủy đang áp dụng xem tại <Link to={pricingConfigPath}>Bảng giá & phí di chuyển</Link>.</p>
       <Table rowKey="name" dataSource={policyRows} pagination={false} scroll={{ x: 650 }} columns={[
         { title: 'Chính sách', dataIndex: 'name' },
-        { title: 'Phiên bản mới nhất', render: (_, row) => row.version ? <>v{row.version.versionNumber}<br />{row.summary}</> : 'Chưa thiết lập' },
+        { title: 'Phiên bản mới nhất', render: (_, row) => row.version ? <>v{row.version.versionNumber} · Đã thiết lập</> : 'Chưa thiết lập' },
         { title: 'Thao tác', render: (_, row) => <Button onClick={() => open(row.action)}>Ban hành phiên bản</Button> },
       ]} />
     </section>

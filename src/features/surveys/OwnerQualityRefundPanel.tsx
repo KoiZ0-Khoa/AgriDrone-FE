@@ -7,6 +7,7 @@ import { mutationNeedsReload, SurveyMutationError } from './SurveyMutationError'
 import { publishedFindingsByProfile } from './PublishedPlantFindings'
 import { getOwnerRefunds, getRefundClaimWindow, getRefundFarmPlants, refundIssueLabels, reportRefund, type ReportRefundBody, type RefundIssue } from './qualityRefundApi'
 import { QualityRefundCaseCard, RefundCaseDetailsView, RefundEvidenceButton } from './QualityRefundCaseCard'
+import { RefundTierSummary } from './RefundSuggestion'
 import type { PublishedSurveyResult } from './ownerSurveyResultApi'
 import type { PublishedMapPreview } from './usePublishedMapPreview'
 import { workflowError } from './workflow'
@@ -47,7 +48,7 @@ export function OwnerQualityRefundPanel({ token, tenantId, order, publishedResul
       {cases.data?.length === 0 ? <p className="form-hint">Chưa có báo cáo sai kết quả cho đơn này.</p> : null}
     </section>
     {cases.data?.map(item => <QualityRefundCaseCard key={item.id} item={item}
-      details={<RefundCaseDetailsView item={item} currency={order.currency} />}
+      details={<>{item.refundCalculation ? <RefundTierSummary calc={item.refundCalculation} /> : null}<RefundCaseDetailsView item={item} currency={order.currency} /></>}
       actions={item.status === 'REFUNDED' && item.transferEvidenceReference ? <RefundEvidenceButton token={token} role="owner" item={item} /> : undefined} />)}
     {open ? <ReportRefundDialog token={token} tenantId={tenantId} order={order} publishedResult={publishedResult} preview={preview} eligible={eligible} close={() => setOpen(false)} refresh={refresh} /> : null}
   </>

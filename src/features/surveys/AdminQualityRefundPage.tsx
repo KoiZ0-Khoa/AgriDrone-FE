@@ -13,6 +13,8 @@ import { mutationNeedsReload, SurveyMutationError } from './SurveyMutationError'
 import { decideRefund, getAdminRefundQueue, getAdminRefunds, recordRefundTransfer, uploadRefundEvidence, type RefundCaseDetails, type RefundQueueItem } from './qualityRefundApi'
 import { QualityRefundCaseCard, RefundCaseDetailsView, RefundEvidenceButton, refundStatusLabel } from './QualityRefundCaseCard'
 import { dateTime, workflowError } from './workflow'
+import { defaultApprovedAmount, parseApprovedAmount } from './qualityRefundWorkflow'
+import { RefundSuggestion } from './RefundSuggestion'
 import { StatusNote } from '../../components/StatusNote'
 
 const queuePath = '/system/survey-orders/quality-refunds'
@@ -53,14 +55,23 @@ function RefundOrderDetail({ token, actor, orderId }: { token: string; actor: st
   const queryKey = ['quality-refunds', 'admin', actor, orderId]
   const query = useQuery({ queryKey, queryFn: ({ signal }) => getAdminRefunds(token, orderId, signal), retry: false })
   const refresh = () => queryClient.invalidateQueries({ queryKey: ['quality-refunds'] })
-  function openDecision(item: RefundCaseDetails, approve: boolean) {
+  function openDecision(item: RefundCaseDetails, approve: boolean, currency: string) {
+    const calc = item.refundCalculation ?? null
+    const cap = calc?.availableRefundCap ?? null
     setDecision({
       title: approve ? 'Duyệt hoàn tiền' : 'Từ chối hoàn tiền',
-      description: approve ? 'Khi duyệt, hệ thống sẽ thu hồi kết quả Plant Health của đơn và xác định số tiền được hoàn.' : undefined,
-      fields: [{ key: 'reason', label: 'Lý do quyết định', kind: 'multiline', max: 2000 }],
+      description: approve ? 'Khi duyệt, hệ thống sẽ thu hồi kết quả Plant Health của đơn và xác định số tiền được hoàn.'
+        + (calc ? ` Gợi ý ${money(calc.suggestedTotalRefund, currency)}, trần hoàn ${money(calc.availableRefundCap, currency)}. Có thể sửa số tiền duyệt trong giới hạn trần.` : ' Để trống số tiền để hệ thống tự xác định.') : undefined,
+      fields: approve ? [
+        { key: 'approvedAmount', label: 'Số tiền duyệt hoàn (VND)', kind: 'number', optional: !calc, value: defaultApprovedAmount(calc), max: 15 },
+        { key: 'reason', label: 'Lý do quyết định', kind: 'multiline', max: 2000 },
+      ] : [{ key: 'reason', label: 'Lý do quyết định', kind: 'multiline', max: 2000 }],
       danger: approve,
       success: approve ? 'Đã duyệt hoàn tiền. Chờ chuyển khoản.' : 'Đã từ chối hoàn tiền.',
-      run: values => decideRefund(token, orderId, item.id, { approve, reason: text(values, 'reason'), expectedVersion: item.version }),
+      run: values => {
+        const approvedAmount = approve ? parseApprovedAmount(text(values, 'approvedAmount'), cap) : undefined
+        return decideRefund(token, orderId, item.id, { approve, reason: text(values, 'reason'), expectedVersion: item.version, ...(approvedAmount != null ? { approvedAmount } : {}) })
+      },
     })
   }
   const order = query.data
@@ -82,11 +93,12 @@ function RefundOrderDetail({ token, actor, orderId }: { token: string; actor: st
         const canDecide = item.status === 'SUBMITTED' && Boolean(item.managerVerifiedAt)
         const disabled = query.isFetching || query.isError || !validOwnerVersion(item.version)
         return <QualityRefundCaseCard key={item.id} item={item} details={<>
+          {item.refundCalculation && item.status === 'SUBMITTED' ? <RefundSuggestion calc={item.refundCalculation} currency={order.currency} /> : null}
           <RefundCaseDetailsView item={item} currency={order.currency} />
           {item.status === 'APPROVED' ? <RefundRecipient item={item} /> : null}
         </>} actions={canDecide ? <>
-          <Button type="primary" disabled={disabled || !item.managerFindings?.some(finding => finding.confirmedError)} onClick={() => openDecision(item, true)}>Duyệt hoàn tiền</Button>
-          <Button disabled={disabled} onClick={() => openDecision(item, false)}>Từ chối</Button>
+          <Button type="primary" disabled={disabled || !item.managerFindings?.some(finding => finding.confirmedError)} onClick={() => openDecision(item, true, order.currency)}>Duyệt hoàn tiền</Button>
+          <Button disabled={disabled} onClick={() => openDecision(item, false, order.currency)}>Từ chối</Button>
         </> : item.status === 'APPROVED' ? <Button type="primary" disabled={disabled || item.approvedAmount == null || item.approvedAmount <= 0} onClick={() => setTransfer(item)}>Ghi nhận chuyển khoản</Button>
           : item.status === 'REFUNDED' && item.transferEvidenceReference ? <RefundEvidenceButton token={token} role="admin" item={item} /> : undefined} />
       })}

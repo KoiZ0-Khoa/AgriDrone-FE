@@ -26,12 +26,17 @@ test('Admin cancel decision uses the V3 route, order version and replay key', as
     const order = { surveyOrderId: orderId, serviceCode: 'MAP', status: 'AWAITING_REFLIGHT_DECISION', orderVersion: 52, farmName: 'Hàm Thuận' }
     const action = systemOrderCancellationAction(token, readAuthUserId(token), order)
     assert.match(action.description, /giữ lại và không hoàn tiền/)
-    assert.deepEqual(action.fields.find(field => field.key === 'violation').options.map(option => option.value),
-      ['CUSTOMER_TERMS_VIOLATION', 'CUSTOMER_NO_ACCESS', 'CUSTOMER_OTHER_VIOLATION'])
-    const values = { violation: 'CUSTOMER_NO_ACCESS', reason: '  Chủ vườn không cho đội bay vào vườn.  ' }
+    assert.match(action.description, /Lỗi phía AgriDrone.*hoàn toàn bộ/)
+    assert.match(action.description, /dời lịch hẹn/)
+    const cause = action.fields.find(field => field.key === 'cause')
+    assert.deepEqual(cause.options.map(option => option.value),
+      ['CUSTOMER_TERMS_VIOLATION', 'CUSTOMER_NO_ACCESS', 'CUSTOMER_OTHER_VIOLATION', 'AGRIDRONE_SERVICE_FAILURE'])
+    assert.equal(cause.options.at(-1).label, 'Lỗi phía AgriDrone · hoàn toàn bộ')
+    assert.equal(action.fields.find(field => field.key === 'reason').optional, undefined, 'reason is required')
+    const values = { cause: 'CUSTOMER_NO_ACCESS', reason: '  Chủ vườn không cho đội bay vào vườn.  ' }
     await action.run(values)
     await action.run(values)
-    await action.run({ ...values, violation: 'CUSTOMER_TERMS_VIOLATION' })
+    await action.run({ ...values, cause: 'CUSTOMER_TERMS_VIOLATION' })
     const [submitted, retry, newDecision] = requests
     const { operationId, payloadFingerprint, ...body } = submitted
     assert.deepEqual(body, {
@@ -44,8 +49,32 @@ test('Admin cancel decision uses the V3 route, order version and replay key', as
     assert.match(payloadFingerprint, /^[0-9a-f]{64}$/)
     assert.deepEqual(retry, submitted)
     assert.notEqual(newDecision.operationId, operationId)
-    await assert.rejects(action.run({ ...values, violation: 'SERVICE_FAILURE' }), /chọn vi phạm/)
+    await assert.rejects(action.run({ ...values, cause: 'SERVICE_FAILURE' }), /chọn loại hủy/)
+    await assert.rejects(action.run({ ...values, cause: 'AGRIDRONE_SERVICE_FAILURE', reason: '   ' }), /nhập lý do hủy/)
     assert.equal(requests.length, 3)
+    assert.equal(action.success, 'Đã hủy đơn khảo sát', 'BE response without amounts keeps the generic message')
+
+    // T11: xem trước theo quy tắc BE (khách vi phạm giữ toàn bộ cọc đã thu) và số thực tế BE trả về.
+    globalThis.fetch = async () => Response.json({ success: true, orderId, status: 'CANCELLED', refundAmount: 0, retainedAmount: 3_556_000 })
+    const paid = systemOrderCancellationAction(token, userId, { ...order, depositAmount: 3_556_000, depositServicePart: 1_356_000, paidAmount: 3_556_000, currency: 'VND' })
+    assert.match(paid.description, /Tiền cọc đã thu 3\.556\.000\s₫ sẽ được giữ lại và không hoàn tiền/)
+    await paid.run(values)
+    assert.match(paid.success, /Giữ lại 3\.556\.000\s₫, hoàn 0\s₫/)
+    const unpaid = systemOrderCancellationAction(token, userId, { ...order, depositAmount: 3_556_000, depositServicePart: 1_356_000, paidAmount: 0, currency: 'VND' })
+    assert.match(unpaid.description, /chưa thu tiền cọc/)
+    const overpaid = systemOrderCancellationAction(token, userId, { ...order, depositAmount: 3_556_000, depositServicePart: 1_356_000, paidAmount: 5_000_000, currency: 'VND' })
+    assert.match(overpaid.description, /thu nhiều hơn tiền cọc/)
+
+    // Lỗi phía AgriDrone: decisionKind SERVICE_FAILURE, xem trước hoàn toàn bộ, thông báo theo số BE trả.
+    const sent = []
+    globalThis.fetch = async (input, options) => { sent.push(JSON.parse(options.body)); return Response.json({ success: true, orderId, status: 'CANCELLED', refundAmount: 3_556_000, retainedAmount: 0 }) }
+    assert.match(paid.description, /Hoàn toàn bộ 3\.556\.000\s₫ đã thu/)
+    const failure = systemOrderCancellationAction(token, userId, { ...order, depositAmount: 3_556_000, depositServicePart: 1_356_000, paidAmount: 3_556_000, currency: 'VND' })
+    await failure.run({ cause: 'AGRIDRONE_SERVICE_FAILURE', reason: 'Drone hỏng, không thể bay trong thời hạn.' })
+    assert.equal(sent[0].decisionKind, 'SERVICE_FAILURE')
+    assert.equal(sent[0].reasonCode, 'AGRIDRONE_SERVICE_FAILURE')
+    assert.equal(sent[0].requestedRetentionAmount, 0)
+    assert.match(failure.success, /Giữ lại 0\s₫, hoàn 3\.556\.000\s₫/)
   } finally {
     globalThis.fetch = originalFetch
     await server.close()

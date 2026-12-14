@@ -45,10 +45,10 @@ export async function getSurveyIntakeCatalogue(signal?: AbortSignal): Promise<Su
   const v3 = await apiRequest<SurveyCatalogueV3>('/api/v3/catalog/survey-services', { signal, cache: 'no-store' })
   if (!v3?.isBookable) return { services: [] }
   return {
-    sharedDeposit: v3.sharedDeposit,
+    pricingConfig: v3.pricingConfig ?? null,
     services: v3.services.flatMap(service => {
       if (service.code !== 'MAP' && service.code !== 'COMBO') return []
-      return [{ ...service, ...intakeServiceCopy[service.code] }]
+      return [{ ...service, code: service.code, ...intakeServiceCopy[service.code] }]
     }),
   }
 }

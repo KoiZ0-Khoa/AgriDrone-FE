@@ -60,6 +60,7 @@ const AdminManagerSchedulePage = lazy(() => import('../features/surveys/AdminMan
 const ManagerDeadlinePolicyPage = lazy(() => import('../features/surveys/ManagerDeadlinePolicyPage').then(m => ({ default: m.ManagerDeadlinePolicyPage })))
 const ManagerSchedulePage = lazy(() => import('../features/surveys/ManagerSchedulePage').then(m => ({ default: m.ManagerSchedulePage })))
 const ServicesPage = lazy(() => import('../features/surveys/ServicesPage').then(m => ({ default: m.ServicesPage })))
+const PricingConfigPage = lazy(() => import('../features/surveys/PricingConfigPage').then(m => ({ default: m.PricingConfigPage })))
 const RequestsPage = lazy(() => import('../features/surveys/RequestsPage').then(m => ({ default: m.RequestsPage })))
 const RequestDetailPage = lazy(() => import('../features/surveys/RequestsPage').then(m => ({ default: m.RequestDetailPage })))
 const SystemOrdersPage = lazy(() => import('../features/surveys/SystemOrdersPage').then(m => ({ default: m.SystemOrdersPage })))
@@ -174,6 +175,7 @@ export function App() {
                         <Route path="/system/drones" element={<DronesPage />} />
                         <Route path="/system/preflight-checklist" element={<PreflightChecklistPage />} />
                         <Route path="/system/survey-services" element={<ServicesPage />} />
+                        <Route path="/system/pricing-config" element={<PricingConfigPage />} />
                         <Route path="/system/survey-requests" element={<RequestsPage />} />
                         <Route path="/system/survey-requests/:requestId" element={<RequestDetailPage />} />
                         <Route element={<SectionTabs tabs={surveyOrderTabs} ariaLabel="Đơn khảo sát" />}>

@@ -14,6 +14,7 @@ test('survey screens render real BE response shapes for public, Admin, Owner and
     const { ManagersPage } = await server.ssrLoadModule('/src/features/surveys/ManagersPage.tsx')
     const { ServicesPage } = await server.ssrLoadModule('/src/features/surveys/ServicesPage.tsx')
     const { SurveyIntakePage } = await server.ssrLoadModule('/src/features/surveys/SurveyIntakePage.tsx')
+    const { SurveyReceiptQuote } = await server.ssrLoadModule('/src/features/surveys/SurveyReceiptQuote.tsx')
     const { RequestsPage, RequestDetailPage } = await server.ssrLoadModule('/src/features/surveys/RequestsPage.tsx')
     const { readableCode } = await server.ssrLoadModule('/src/components/RecordReference.tsx')
     assert.equal(readableCode('FARM-01A17D91FC96732ABAFF93FB21B78D89'), null)
@@ -65,9 +66,14 @@ test('survey screens render real BE response shapes for public, Admin, Owner and
     }
     const configured = render(ServicesPage, 'SYSTEM_ADMIN', [[policyKey, commercial]])
     assert.match(configured, /Bản đồ nền đang cung cấp/)
-    assert.match(configured, /Đặt đơn giá/)
-    assert.match(configured, /500\.000/)
-    assert.match(configured, /7 ngày lịch/)
+    // T5: đơn giá/cọc/hạn cũ chỉ dùng khởi tạo bundle, không hiện như số đang áp dụng; có link sang bảng giá mới.
+    assert.match(configured, /Đơn giá khởi tạo/)
+    assert.match(configured, /Đã có đơn giá khởi tạo \(v1\)/)
+    assert.match(configured, /Chỉ dùng khởi tạo bundle/)
+    assert.match(configured, /href="\/system\/pricing-config"/)
+    assert.doesNotMatch(configured, /500\.000/)
+    assert.doesNotMatch(configured, /7 ngày lịch/)
+    assert.doesNotMatch(configured, /Đơn giá hiện hành/)
     assert.match(configured, /Đăng ký công khai đang mở/)
     assert.match(configured, /Cập nhật trạng thái hoạt động/)
     const comboPolicy = {
@@ -82,17 +88,19 @@ test('survey screens render real BE response shapes for public, Admin, Owner and
         { priceVersionId: 'combo-price', mappingPricePerPole: 800, plantHealthPricePerPole: 300 },
       ]],
     ])
-    assert.match(comboPrices, /Tổng 1\.100/)
-    assert.match(comboPrices, /Bản đồ · 800/)
-    assert.match(comboPrices, /Sàng lọc bệnh · 300/)
-    assert.doesNotMatch(comboPrices, /Sàng lọc bệnh · 500/)
+    assert.doesNotMatch(comboPrices, /Tổng 1\.100/)
+    assert.doesNotMatch(comboPrices, /Bản đồ · 800/)
     const expiredBundle = { ...commercial, bundles: [{ ...commercial.bundles[0], effectiveTo: '2020-10-17T00:00:00Z' }] }
     assert.match(render(ServicesPage, 'SYSTEM_ADMIN', [[policyKey, expiredBundle]]), /Đăng ký công khai đang đóng/)
     const policyError = render(ServicesPage, 'SYSTEM_ADMIN', [[policyKey, new ApiError(405, 'Method Not Allowed')]])
     assert.match(policyError, /Máy chủ chưa cung cấp API đọc chính sách thương mại V3/)
     assert.doesNotMatch(policyError, /Tạo dịch vụ MAP/)
-    const intakeCatalogue = { sharedDeposit: { amount: 500000, currency: 'VND' }, services: [{ surveyServiceId: 'v3-map', name: 'Chỉ bay bản đồ', description: 'Bản đồ và đếm trụ', pricePerPole: 1500, currency: 'VND', preliminaryLimitations: [] }] }
+    const intakeCatalogue = { pricingConfig: null, services: [{ surveyServiceId: 'v3-map', code: 'MAP', name: 'Chỉ bay bản đồ', description: 'Bản đồ và đếm trụ', pricePerPole: 1500, currency: 'VND', minimumTripFee: 2_260_000, preliminaryLimitations: [] }] }
     const intake = render(SurveyIntakePage, null, [[['survey-intake-catalogue'], intakeCatalogue]])
+    // T6: không còn "Cọc khảo sát X" cố định; khung dự toán chờ đủ gói + vị trí.
+    assert.doesNotMatch(intake, /Cọc khảo sát/)
+    assert.match(intake, /Dự toán tiền cọc/)
+    assert.match(intake, /Chọn dịch vụ và vị trí nông trại để xem tiền cọc/)
     assert.match(intake, /Email nhận thông báo/)
     assert.match(intake, /Gửi yêu cầu khảo sát/)
     assert.match(intake, /Mã đơn vị/)
@@ -102,6 +110,15 @@ test('survey screens render real BE response shapes for public, Admin, Owner and
     assert.match(intake, /maxLength="500"/)
     assert.match(intake, /maxLength="2000"/)
     assert.doesNotMatch(intake, /maxLength="4000"/)
+    // Biên nhận: cọc đã chốt gồm phần phí sàn + T(d), ca tham chiếu COMBO 300 trụ / 200 km.
+    const receipt = render(SurveyReceiptQuote, null, [], { quote: {
+      pricePerPole: 8500, currency: 'VND', depositAmount: 3_556_000, estimatedPoleCount: 300, indicativeTotalAmount: 7_300_000, evaluatedAt: '2026-12-13T00:00:00Z',
+      pricingConfigVersion: 4, distanceKm: 200, distanceSource: 'GEOAPIFY', minimumTripFee: 4_520_000, travelFee: 2_200_000, depositServicePart: 1_356_000, estimatedServiceFee: 5_100_000,
+    } })
+    for (const text of ['Tiền cọc đã được chốt theo bảng giá v4', '200 km', 'Đường ô tô \\(Geoapify\\)', '1\\.356\\.000 đ', '2\\.200\\.000 đ', '3\\.556\\.000 đ', '7\\.300\\.000 đ', '3\\.744\\.000 đ']) assert.match(receipt, new RegExp(text), text)
+    const fallbackReceipt = render(SurveyReceiptQuote, null, [], { quote: { pricePerPole: 8500, currency: 'VND', depositAmount: 1_356_000, estimatedPoleCount: null, indicativeTotalAmount: null, evaluatedAt: '2026-12-13T00:00:00Z', distanceKm: 18, distanceSource: 'FALLBACK_HAVERSINE', travelFee: 0, depositServicePart: 1_356_000 } })
+    assert.match(fallbackReceipt, /bảng giá hiện hành/)
+    assert.match(fallbackReceipt, /Khoảng cách đang là ước tính/)
     const closedIntake = render(SurveyIntakePage, null, [[['survey-intake-catalogue'], { services: [] }]])
     assert.match(closedIntake, /Chưa có dịch vụ nhận yêu cầu/)
     const ownerIntake = render(SurveyIntakePage, 'OWNER', [[['survey-intake-catalogue'], intakeCatalogue]], { owner: true })
@@ -122,6 +139,22 @@ test('survey screens render real BE response shapes for public, Admin, Owner and
     assert.match(generatedRequestDetail, /<h1>Yêu cầu khảo sát · Tam Vu<\/h1>/)
     assert.match(generatedRequestDetail, /Sao chép mã yêu cầu/)
     assert.doesNotMatch(generatedRequestDetail.replace(/<[^>]*>/g, ''), new RegExp(generatedRequestNumber))
+    // T7: khối "Báo giá đã chốt". Đã duyệt thì không còn nút chỉnh khoảng cách.
+    const lockedQuote = { pricePerPole: 8500, currency: 'VND', depositAmount: 3_556_000, estimatedPoleCount: 300, indicativeTotalAmount: 7_300_000, evaluatedAt: '2026-12-13T00:00:00Z',
+      pricingConfigVersion: 4, distanceKm: 200, distanceSource: 'FALLBACK_HAVERSINE', minimumTripFee: 4_520_000, travelFee: 2_200_000, depositServicePart: 1_356_000, estimatedServiceFee: 5_100_000 }
+    assert.match(generatedRequestDetail, /Yêu cầu này chưa có báo giá đã chốt/)
+    const approvedQuote = render(RequestDetailPage, 'SYSTEM_ADMIN', [[['survey-request', 'request'], { ...generatedRequest, indicativeQuote: lockedQuote }]], {}, '/system/survey-requests/request')
+    assert.match(approvedQuote, /Bảng giá v4/)
+    assert.match(approvedQuote, /3\.556\.000 đ/)
+    assert.doesNotMatch(approvedQuote, /Điều chỉnh khoảng cách/)
+    assert.doesNotMatch(approvedQuote, /Khoảng cách là ước tính/)
+    const reviewingQuote = render(RequestDetailPage, 'SYSTEM_ADMIN', [[['survey-request', 'request'], { ...generatedRequest, status: 'UNDER_REVIEW', surveyServiceCode: 'COMBO', version: 5, indicativeQuote: lockedQuote }]], {}, '/system/survey-requests/request')
+    assert.match(reviewingQuote, /Điều chỉnh khoảng cách/)
+    assert.match(reviewingQuote, /Khoảng cách là ước tính, nên kiểm tra trước khi duyệt/)
+    const overridden = render(RequestDetailPage, 'SYSTEM_ADMIN', [[['survey-request', 'request'], { ...generatedRequest, status: 'SUBMITTED', indicativeQuote: { ...lockedQuote, distanceKm: 150, distanceSource: 'MANUAL_OVERRIDE', overriddenAt: '2026-12-13T02:00:00Z', overrideReason: 'Đo lại lộ trình' } }]], {}, '/system/survey-requests/request')
+    assert.match(overridden, /Đã chỉnh tay khoảng cách lúc/)
+    assert.match(overridden, /Lý do: Đo lại lộ trình/)
+    assert.match(overridden, /Đã chỉnh tay/)
     const farms = render(ManagerFarmsPage, 'SYSTEM_MANAGER', [[['manager-assigned-farms'], [{ farmId: 'farm', tenantId: 'tenant', code: 'FARM', name: 'Farm One', address: null, areaHectares: null, assignedAt: '2026-10-16T00:00:00Z' }]]])
     assert.match(farms, /Farm One/)
     assert.match(farms, /Nông trại phụ trách/)
