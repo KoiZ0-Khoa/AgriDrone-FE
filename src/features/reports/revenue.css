@@ -134,6 +134,15 @@
 .rv-statement .is-total { margin: 4px 0 8px; padding: 10px 0; border-top: 1px solid var(--rv-line); border-bottom: 1px solid var(--rv-line); font-weight: 600; }
 .rv-statement .is-result { margin-top: 8px; padding-top: 12px; border-top: 2px solid var(--ink); font-size: 16px; font-weight: 700; }
 .rv-statement .is-result .is-negative { color: var(--rv-neg); }
+/* Số truy được về đơn: gạch chân chấm, vùng bấm phủ cả dòng. */
+.rv-statement .is-link { position: relative; }
+.rv-statement .is-link:hover { background: var(--rv-soft); box-shadow: -8px 0 0 var(--rv-soft), 8px 0 0 var(--rv-soft); }
+.rv-statement dd button { padding: 0; border: 0; background: none; color: inherit; font: inherit; cursor: pointer; }
+.rv-statement dd button::after { position: absolute; inset: 0; content: ''; }
+.rv-statement dd button .rv-num { text-decoration: underline dotted #8b978e; text-underline-offset: 5px; }
+.rv-statement .is-link:hover .rv-num { color: var(--mint); text-decoration: underline solid currentColor; }
+.app-shell .rv-statement dd button:focus-visible { outline: 0; }
+.rv-statement .is-link:has(button:focus-visible) { outline: 3px solid var(--mint); outline-offset: 2px; }
 .rv-footnote { margin: 14px 0 0; color: var(--muted); font-size: 13px; line-height: 1.5; }
 .rv-footnote a { color: var(--mint); font-weight: 600; white-space: nowrap; }
 
@@ -143,6 +152,15 @@
 .rv-scroll-x { max-width: 100%; overflow-x: auto; scrollbar-width: none; }
 .rv-view { display: inline-flex; align-items: center; gap: 6px; }
 .rv-view b { min-width: 22px; padding: 0 6px; border-radius: 999px; background: rgba(24, 44, 34, .07); font-size: 13px; font-weight: 600; line-height: 20px; text-align: center; }
+.rv-metric-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 14px; padding: 6px 6px 6px 16px; border-radius: 10px; background: var(--mint-soft); font-size: 15px; }
+.rv-metric-bar p { margin: 0; color: var(--ink); outline: 0; }
+.app-shell .rv-metric-bar p:focus-visible { outline: 0; }
+.rv-metric-bar strong { font-variant-numeric: tabular-nums; }
+.rv-metric-bar :is(strong, p > span) { white-space: nowrap; }
+.rv-metric-bar .ant-btn { flex: none; }
+.rv-metric-cell { display: grid; justify-items: end; }
+.rv-metric-cell a { padding: 2px 0; color: var(--mint); font-size: 13px; font-weight: 600; white-space: nowrap; }
+.rv-metric-cell a:hover { text-decoration: underline; }
 .rv-search { width: 320px; max-width: 100%; }
 .rv-lines .ant-table { font-size: 15px; }
 .rv-lines .ant-table-thead > tr > th { background: var(--rv-soft); color: var(--muted); font-size: 14px; font-weight: 600; }
@@ -186,7 +204,9 @@
   .rv-toolbar .ant-segmented-item { flex: 1; }
   .rv-period-label { flex: 1; min-width: 0; }
   .rv-toolbar-meta { flex-wrap: wrap; margin-left: 0; }
-  .rv-search { width: 100%; }
+  .rv-search, .rv-metric-bar { width: 100%; }
+  .rv-metric-bar { flex-wrap: nowrap; justify-content: space-between; }
+  .rv-statement .is-link { min-height: 44px; align-items: center; }
   .rv-detail { padding-left: 8px; }
 }
 @media (max-width: 560px) {

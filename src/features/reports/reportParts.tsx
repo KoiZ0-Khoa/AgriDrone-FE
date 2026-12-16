@@ -2,6 +2,7 @@ import { ArrowDownOutlined, ArrowUpOutlined, InfoCircleOutlined } from '@ant-des
 import { Tooltip } from 'antd'
 import type { ReactNode } from 'react'
 import { compactMoney, periodChange, revenueMoney } from './revenueWorkflow'
+import type { LineMetric } from './revenueWorkflow'
 
 export const Money = ({ value, muteZero = false }: { value: number; muteZero?: boolean }) =>
   <span className={'rv-num' + (value < 0 ? ' is-negative' : '') + (muteZero && value === 0 ? ' is-zero' : '')}>{muteZero && value === 0 ? '—' : revenueMoney(value)}</span>
@@ -35,13 +36,21 @@ export function Kpi({ label, hint, value, previous, comparison, direction = 'goo
   </section>
 }
 
-export type StatementRow = { key: string; label: string; detail?: string; value: number; kind?: 'total' | 'result' }
+export type StatementRow = { key: string; label: string; detail?: string; value: number; kind?: 'total' | 'result'; metric?: LineMetric }
 // Bảng cộng trừ kiểu báo cáo tài chính: khoản trừ mang dấu âm, dòng tổng có kẻ trên.
-export function Statement({ rows, label }: { rows: StatementRow[]; label: string }) {
+// Dòng có `metric` bấm được để xem các đơn tạo nên con số đó.
+export function Statement({ rows, label, onSelect }: { rows: StatementRow[]; label: string; onSelect?: (metric: LineMetric) => void }) {
   return <dl className="rv-statement" aria-label={label}>
-    {rows.map(row => <div key={row.key} className={row.kind ? `is-${row.kind}` : undefined}>
-      <dt>{row.label}{row.detail ? <small>{row.detail}</small> : null}</dt>
-      <dd><Money value={row.value} muteZero={!row.kind} /></dd>
-    </div>)}
+    {rows.map(row => {
+      const { metric } = row
+      const amount = <Money value={row.value} muteZero={!row.kind} />
+      const selectable = onSelect && metric && row.value !== 0
+      return <div key={row.key} className={[row.kind ? `is-${row.kind}` : '', selectable ? 'is-link' : ''].join(' ').trim() || undefined}>
+        <dt>{row.label}{row.detail ? <small>{row.detail}</small> : null}</dt>
+        <dd>{selectable
+          ? <button type="button" title="Xem các đơn tạo nên số này" aria-label={`Xem đơn: ${row.label} ${revenueMoney(row.value)}`} onClick={() => onSelect(metric)}>{amount}</button>
+          : amount}</dd>
+      </div>
+    })}
   </dl>
 }

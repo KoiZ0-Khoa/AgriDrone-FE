@@ -208,6 +208,34 @@ test('Cost rows add up to the BE total, hide fixed cost per service and drop uni
   assert.deepEqual([workflow.costLabel('MAP'), workflow.profitLabel('MAP'), workflow.costLabel(null), workflow.profitLabel(null)], ['Chi phí trực tiếp', 'Lãi trước định phí', 'Tổng chi phí', 'Lợi nhuận ròng'])
 })
 
+test('Every clickable figure equals the signed sum of the orders it opens', () => {
+  const zero = { publishedServiceValue: 0, serviceRefunds: 0, completedRefunds: 0, complaintRefunds: 0, unclassifiedRefunds: 0, cancellationRefunds: 0, serviceFailureRefunds: 0, overpaymentRefunds: 0, fundingReversals: 0,
+    netRevenue: 0, cashReceipts: 0, cashRefunds: 0, cancellationRetention: 0, outstandingBalance: 0, depositsHeld: 0, pendingPayments: 0, refundPayable: 0, refundableExcess: 0 }
+  const lines = [
+    { ...zero, orderId: 'a', publishedServiceValue: 900_000, netRevenue: 900_000, cashReceipts: 900_000, outstandingBalance: 5_000 },
+    { ...zero, orderId: 'b', complaintRefunds: 100_000, completedRefunds: 100_000, netRevenue: -100_000, cashRefunds: 100_000 },
+    { ...zero, orderId: 'c', complaintRefunds: 23_000, unclassifiedRefunds: 7_000, completedRefunds: 30_000, netRevenue: -30_000, cancellationRefunds: 40_000, fundingReversals: 1_000, cashRefunds: 71_000 },
+    { ...zero, orderId: 'd' },
+  ]
+  const open = metric => {
+    const found = workflow.linesOfMetric(lines, metric)
+    return [found.map(line => line.orderId).join(''), found.reduce((sum, line) => sum + workflow.lineMetrics[metric].value(line), 0)]
+  }
+  assert.deepEqual(open('complaint'), ['bc', -123_000])
+  assert.deepEqual(open('unclassified'), ['c', -7_000])
+  assert.deepEqual(open('net-revenue'), ['abc', 770_000])
+  assert.deepEqual(open('cancellation'), ['c', -40_000])
+  assert.deepEqual(open('reversal'), ['c', -1_000])
+  assert.deepEqual(open('net-cash'), ['abc', 729_000])
+  assert.deepEqual(open('outstanding'), ['a', 5_000])
+  assert.deepEqual(open('payable'), ['', 0])
+  // Mọi dòng hoàn tiền trên báo cáo đều có bộ lọc cùng khóa và cùng tên.
+  for (const row of workflow.cashRefundRows({ complaintRefunds: 1, unclassifiedRefunds: 1, cancellationRefunds: 1, serviceFailureRefunds: 1, overpaymentRefunds: 1, fundingReversals: 1 }))
+    assert.equal(workflow.lineMetrics[row.key].label, row.label)
+  assert.equal(workflow.parseLineMetric('complaint'), 'complaint')
+  for (const invalid of [null, '', 'profit', 'toString', '__proto__']) assert.equal(workflow.parseLineMetric(invalid), null)
+})
+
 test('Orders with no movement and no balance are left out of the default order view', () => {
   const idle = { publishedInPeriod: false, needsReconciliation: false, unpriced: false, publishedServiceValue: 0, serviceRefunds: 0, cashReceipts: 0, cashRefunds: 0, cancellationRetention: 0,
     outstandingBalance: 0, depositsHeld: 0, refundPayable: 0, refundableExcess: 0, pendingPayments: 0 }
