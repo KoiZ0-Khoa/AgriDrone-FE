@@ -42,7 +42,8 @@ export type SystemOrder = {
   currentFlightDeadlineAt?: string | null
   isDeadlineOverdue?: boolean
 } & OrderPricingFields
-export type SystemOrderFilters = { status?: string; tenantId?: string; farmId?: string; orderId?: string; orderNumber?: string; serviceCode?: string }
+// year/month/quarter lọc theo ngày tạo đơn (UTC+7); month và quarter không đi cùng nhau.
+export type SystemOrderFilters = { status?: string; tenantId?: string; farmId?: string; orderId?: string; orderNumber?: string; serviceCode?: string; year?: string; month?: string; quarter?: string }
 
 // GET /api/v3/system-admin/survey-orders/{orderId} (BE caf5003): cùng trường với dòng danh sách, thêm lịch hiện tại,
 // các lượt bay và Manager phụ trách.

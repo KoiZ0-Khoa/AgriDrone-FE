@@ -1,11 +1,9 @@
 import { ApiError } from '../../api/client'
 import { workflowError } from '../surveys/workflow'
-import type { FinancialReportLine, MonthlyFinancialReport, RevenueFilters, RevenueLineService, RevenueServiceFilter } from './revenueTypes'
+import type { FinancialReportLine, MonthlyFinancialReport, OperatingCostSummary, RevenueFilters, RevenuePeriod, RevenuePeriodType, RevenueServiceFilter } from './revenueTypes'
 
 const VN_OFFSET_MS = 7 * 3600_000 // Asia/Ho_Chi_Minh cố định UTC+7, không DST — trùng FinancialReportPeriod của BE.
 export const REVENUE_MIN_YEAR = 2000
-
-export const revenueServiceLabels: Record<RevenueLineService, string> = { MAP: 'Bản đồ (MAP)', COMBO: 'Combo (COMBO)', UNKNOWN: 'Chưa phân loại' }
 
 // Tháng/năm hiện tại theo giờ Việt Nam, không theo múi giờ trình duyệt.
 export function currentVnPeriod(now = Date.now()) {
@@ -13,34 +11,68 @@ export function currentVnPeriod(now = Date.now()) {
   return { year: vn.getUTCFullYear(), month: vn.getUTCMonth() + 1 }
 }
 
-export function isFuturePeriod(period: { year: number; month: number }, now = Date.now()) {
-  const current = currentVnPeriod(now)
-  return period.year > current.year || (period.year === current.year && period.month > current.month)
+// Mọi phép tính kỳ quy về chỉ số tháng tuyệt đối (năm × 12 + tháng - 1) để qua năm không cần xử lý riêng.
+const periodMonths: Record<RevenuePeriodType, number> = { MONTH: 1, QUARTER: 3, YEAR: 12 }
+const firstMonthIndex = (period: RevenuePeriod) =>
+  period.year * 12 + (period.periodType === 'MONTH' ? period.month - 1 : period.periodType === 'QUARTER' ? (period.quarter - 1) * 3 : 0)
+const currentMonthIndex = (now: number) => { const current = currentVnPeriod(now); return current.year * 12 + current.month - 1 }
+function periodAt(periodType: RevenuePeriodType, monthIndex: number): RevenuePeriod {
+  const year = Math.floor(monthIndex / 12)
+  if (periodType === 'MONTH') return { periodType, year, month: monthIndex % 12 + 1 }
+  if (periodType === 'QUARTER') return { periodType, year, quarter: Math.floor(monthIndex % 12 / 3) + 1 }
+  return { periodType, year }
 }
+
+export const currentPeriod = (periodType: RevenuePeriodType, now = Date.now()) => periodAt(periodType, currentMonthIndex(now))
+export const isFuturePeriod = (period: RevenuePeriod, now = Date.now()) => firstMonthIndex(period) > currentMonthIndex(now)
+export const shiftPeriod = (period: RevenuePeriod, delta: number) => periodAt(period.periodType, firstMonthIndex(period) + delta * periodMonths[period.periodType])
+// Đổi Tháng/Quý/Năm giữ nguyên ngữ cảnh: lấy tháng cuối đã bắt đầu của kỳ đang xem làm mốc.
+export const switchPeriodType = (period: RevenuePeriod, periodType: RevenuePeriodType, now = Date.now()) =>
+  periodAt(periodType, Math.min(firstMonthIndex(period) + periodMonths[period.periodType] - 1, currentMonthIndex(now)))
+export function periodCoversMonth(period: RevenuePeriod, year: number, month: number) {
+  const offset = year * 12 + month - 1 - firstMonthIndex(period)
+  return offset >= 0 && offset < periodMonths[period.periodType]
+}
+// Kỳ mà máy chủ thật sự trả về; nhãn trong báo cáo dùng kỳ này để không lệch với số khi đang chuyển kỳ.
+export function reportPeriod(report: Pick<MonthlyFinancialReport, 'year' | 'month' | 'quarter' | 'periodType'>): RevenuePeriod {
+  if (report.periodType === 'YEAR') return { periodType: 'YEAR', year: report.year }
+  if (report.periodType === 'QUARTER') return { periodType: 'QUARTER', year: report.year, quarter: report.quarter ?? 1 }
+  return { periodType: 'MONTH', year: report.year, month: report.month }
+}
+export const samePeriod = (a: RevenuePeriod, b: RevenuePeriod) => a.periodType === b.periodType && firstMonthIndex(a) === firstMonthIndex(b)
 
 const normalizeService = (value: string | null): RevenueServiceFilter | null => {
   const service = value?.trim().toUpperCase()
   return service === 'MAP' || service === 'COMBO' ? service : null
 }
 
-// Bộ lọc đã áp dụng nằm trên URL; giá trị sai/kỳ tương lai rơi về tháng hiện tại để không diễn giải số dư hiện tại thành tương lai.
-export function parseRevenueFilters(params: URLSearchParams, now = Date.now()): RevenueFilters {
-  const current = currentVnPeriod(now)
-  const year = Number(params.get('year'))
-  const month = Number(params.get('month'))
-  const valid = Number.isInteger(year) && Number.isInteger(month) && year >= REVENUE_MIN_YEAR && month >= 1 && month <= 12 && !isFuturePeriod({ year, month }, now)
-  return { ...(valid ? { year, month } : current), service: normalizeService(params.get('service')) }
+const integerBetween = (value: string | null, min: number, max: number) => {
+  const number = Number(value)
+  return value && Number.isInteger(number) && number >= min && number <= max ? number : null
 }
 
-export function revenueSearchParams(filters: RevenueFilters) {
-  const params = new URLSearchParams({ year: String(filters.year), month: String(filters.month) })
-  if (filters.service) params.set('service', filters.service)
-  return params
+// Cùng quy tắc suy ra kỳ như BE: có month là tháng, có quarter là quý, chỉ có year là năm; month đi cùng quarter là sai.
+function readPeriod(params: URLSearchParams): RevenuePeriod | null {
+  const year = integerBetween(params.get('year'), REVENUE_MIN_YEAR, 9998)
+  if (!year) return null
+  const month = integerBetween(params.get('month'), 1, 12)
+  const quarter = integerBetween(params.get('quarter'), 1, 4)
+  if (params.has('month')) return month && !params.has('quarter') ? { periodType: 'MONTH', year, month } : null
+  if (params.has('quarter')) return quarter ? { periodType: 'QUARTER', year, quarter } : null
+  return { periodType: 'YEAR', year }
+}
+
+// Bộ lọc đã áp dụng nằm trên URL; giá trị sai/kỳ tương lai rơi về tháng hiện tại để không diễn giải số dư hiện tại thành tương lai.
+export function parseRevenueFilters(params: URLSearchParams, now = Date.now()): RevenueFilters {
+  const period = readPeriod(params)
+  return { ...(period && !isFuturePeriod(period, now) ? period : currentPeriod('MONTH', now)), service: normalizeService(params.get('service')) }
 }
 
 const vndFormatter = new Intl.NumberFormat('vi-VN', { style: 'currency', currency: 'VND' })
 // Không ép số âm về 0: doanh thu thuần / dòng tiền thuần có thể âm.
-export const revenueMoney = (value: number) => vndFormatter.format(value)
+// `|| 0` bỏ dấu âm của -0 khi hiển thị khoản trừ bằng 0.
+export const revenueMoney = (value: number) => vndFormatter.format(value || 0)
+const compactNumber = new Intl.NumberFormat('vi-VN', { maximumFractionDigits: 1 })
 export const revenueCount = (value: number) => new Intl.NumberFormat('vi-VN').format(value)
 
 export function vnDateTime(value: string) {
@@ -50,7 +82,13 @@ export function vnDateTime(value: string) {
     : 'Chưa có'
 }
 
-export const periodLabel = (period: { year: number; month: number }) => `Tháng ${period.month}/${period.year}`
+export const periodLabel = (period: RevenuePeriod) =>
+  period.periodType === 'MONTH' ? `Tháng ${period.month}/${period.year}` : period.periodType === 'QUARTER' ? `Quý ${period.quarter}/${period.year}` : `Năm ${period.year}`
+// Trong câu; bỏ năm khi trùng năm đang xem để nhãn gọn một dòng.
+export const periodInline = (period: RevenuePeriod, currentYear?: number) => {
+  const label = periodLabel(period).toLowerCase()
+  return period.periodType !== 'YEAR' && period.year === currentYear ? label.replace(`/${currentYear}`, '') : label
+}
 
 // BE chỉ có dữ liệu từ lúc áp migration lịch sử: kỳ kết thúc trước mốc này không có dòng nào để lập báo cáo.
 export function periodBeforeHistory(report: Pick<MonthlyFinancialReport, 'endUtc' | 'historyAvailableFrom'>) {
@@ -63,22 +101,18 @@ export function periodInProgress(report: Pick<MonthlyFinancialReport, 'endUtc'>,
   return Date.parse(report.endUtc) > now
 }
 
-// Lý do cụ thể khiến historicalBalancesComplete = false (false không có nghĩa là API lỗi).
-export function incompleteReasons(report: MonthlyFinancialReport, now = Date.now()) {
+// Lý do cần kiểm tra trước khi chốt số (kỳ đang chạy được báo riêng bằng nhãn "Tạm tính").
+export function incompleteReasons(report: MonthlyFinancialReport) {
   const reasons: string[] = []
   if (periodBeforeHistory(report)) reasons.push(`Kỳ này kết thúc trước thời điểm hệ thống bắt đầu lưu lịch sử báo cáo (${vnDateTime(report.historyAvailableFrom)}), nên không có số liệu để lập báo cáo.`)
   else if (periodStartsBeforeHistory(report)) reasons.push(`Hệ thống bắt đầu lưu lịch sử báo cáo từ ${vnDateTime(report.historyAvailableFrom)}, sau ngày đầu kỳ.`)
-  if (periodInProgress(report, now)) reasons.push('Tháng chưa kết thúc, số liệu được tính đến thời điểm lập báo cáo.')
   if (report.reconciliationOrders > 0) reasons.push(`Có ${revenueCount(report.reconciliationOrders)} đơn cần đối soát.`)
   return reasons
 }
 
-export const lineMatchesSearch = (line: FinancialReportLine, search: string) =>
-  !search.trim() || line.orderNumber.toLowerCase().includes(search.trim().toLowerCase())
-
 export function revenueError(error: unknown, action: 'view' | 'export' = 'view') {
   if (error instanceof ApiError) {
-    if (error.status === 400) return 'Bộ lọc báo cáo không hợp lệ. Chọn lại tháng, năm và dịch vụ rồi thử lại.'
+    if (error.status === 400) return 'Bộ lọc báo cáo không hợp lệ. Chọn lại kỳ báo cáo và dịch vụ rồi thử lại.'
     if (error.status === 401) return 'Phiên đăng nhập đã hết hạn. Hãy đăng nhập lại.'
     if (error.status === 403) return action === 'export'
       ? 'Không thể xuất báo cáo: tài khoản không có quyền System Admin hoặc phiên làm việc thiếu thông tin xác thực. Hãy đăng nhập lại rồi thử lại.'
@@ -92,22 +126,13 @@ export function revenueError(error: unknown, action: 'view' | 'export' = 'view')
 
 export const isUnauthorized = (error: unknown) => error instanceof ApiError && error.status === 401
 
-export type RevenuePeriod = { year: number; month: number }
+// So với kỳ trước: dùng % khi cả hai kỳ cùng không âm; lãi/lỗ đổi dấu hoặc kỳ trước bằng 0 thì nêu số tiền chênh lệch vì % gây hiểu sai.
+export type PeriodChange = { unit: 'percent' | 'money'; value: number }
+export const periodChange = (current: number, previous: number): PeriodChange =>
+  previous > 0 && current >= 0 ? { unit: 'percent', value: (current - previous) / previous * 100 } : { unit: 'money', value: current - previous }
 
-export function shiftPeriod(period: RevenuePeriod, delta: number): RevenuePeriod {
-  const index = period.year * 12 + period.month - 1 + delta
-  return { year: Math.floor(index / 12), month: (index % 12) + 1 }
-}
-
-// n kỳ liên tiếp kết thúc ở kỳ đang xem, cũ → mới; bỏ kỳ trước năm tối thiểu.
-export const recentPeriods = (period: RevenuePeriod, count: number) =>
-  Array.from({ length: count }, (_, index) => shiftPeriod(period, index - count + 1)).filter(item => item.year >= REVENUE_MIN_YEAR)
-
-// % thay đổi so với kỳ trước; null khi kỳ trước bằng 0 (không chia được, không bịa số).
-export function percentChange(current: number, previous: number | null | undefined) {
-  if (previous == null || previous === 0) return null
-  return ((current - previous) / Math.abs(previous)) * 100
-}
+export const snapshotExpired = (report: Pick<MonthlyFinancialReport, 'snapshotExpiresAt'>, now = Date.now()) =>
+  !!report.snapshotExpiresAt && Date.parse(report.snapshotExpiresAt) <= now
 
 export const reportNetRevenue = (report: Pick<MonthlyFinancialReport, 'netRevenue' | 'netServiceRevenue'>) => report.netRevenue ?? report.netServiceRevenue
 export const lineNetRevenue = (line: FinancialReportLine) => line.netRevenue ?? line.publishedServiceValue - line.serviceRefunds
@@ -115,24 +140,50 @@ export const lineNetRevenue = (line: FinancialReportLine) => line.netRevenue ?? 
 export const complaintRefunds = (value: Pick<FinancialReportLine, 'complaintRefunds' | 'completedRefunds' | 'serviceRefunds'>) =>
   value.complaintRefunds ?? value.completedRefunds ?? value.serviceRefunds
 
-type RefundFields = Pick<FinancialReportLine, 'complaintRefunds' | 'completedRefunds' | 'serviceRefunds' | 'cancellationRefunds' | 'serviceFailureRefunds' | 'overpaymentRefunds' | 'unclassifiedRefunds'>
+type RefundFields = Pick<FinancialReportLine, 'complaintRefunds' | 'completedRefunds' | 'serviceRefunds' | 'cancellationRefunds' | 'serviceFailureRefunds' | 'overpaymentRefunds' | 'unclassifiedRefunds' | 'fundingReversals'>
 export type RefundRow = { key: string; label: string; hint: string; value: number }
 
-// Các khoản hoàn đã chuyển trong kỳ, đúng các nhóm BE cộng vào completedRefunds (cùng bị trừ khỏi doanh thu thuần).
-// Từ bảng giá động: hủy trước hạn hoàn T(d), hủy do lỗi AgriDrone hoàn 100%. Hoàn khiếu nại luôn hiện; nhóm khác chỉ hiện khi khác 0.
-export function refundRows(value: RefundFields): RefundRow[] {
-  const rows: RefundRow[] = [
-    { key: 'complaint', label: 'Hoàn tiền khiếu nại', hint: 'Khiếu nại kết quả đã được duyệt và chuyển khoản hoàn trong kỳ.', value: complaintRefunds(value) },
-    { key: 'cancellation', label: 'Hoàn tiền do khách hủy trước hạn', hint: 'Phí di chuyển hoàn cho khách khi hủy trước hạn chót.', value: value.cancellationRefunds ?? 0 },
-    { key: 'serviceFailure', label: 'Hoàn tiền do lỗi phía AgriDrone', hint: 'Hoàn toàn bộ số đã thu khi đơn bị hủy vì AgriDrone không thể hoàn thành dịch vụ.', value: value.serviceFailureRefunds ?? 0 },
-    { key: 'overpayment', label: 'Hoàn tiền thanh toán thừa', hint: 'Phần khách trả vượt số phải thu đã được hoàn.', value: value.overpaymentRefunds ?? 0 },
-    { key: 'unclassified', label: 'Hoàn tiền chưa phân loại', hint: 'Khoản hoàn chưa xác định được nguồn; cần kiểm tra.', value: value.unclassifiedRefunds ?? 0 },
+// Hoàn tiền trừ vào doanh thu thuần: khiếu nại (luôn hiện) và khoản chưa phân loại.
+export function revenueDeductions(value: RefundFields): RefundRow[] {
+  const unclassified = value.unclassifiedRefunds ?? 0
+  return [
+    { key: 'complaint', label: 'Hoàn tiền khiếu nại', hint: 'Khiếu nại kết quả đã duyệt và đã chuyển khoản trong kỳ.', value: complaintRefunds(value) },
+    ...(unclassified ? [{ key: 'unclassified', label: 'Hoàn tiền chưa phân loại', hint: 'Chưa xác định được nguồn, cần kiểm tra.', value: unclassified }] : []),
   ]
-  return rows.filter(row => row.key === 'complaint' || row.value !== 0)
 }
-// Tổng các khoản hoàn trừ vào doanh thu thuần.
-export const totalRefunds = (value: RefundFields) => value.completedRefunds ?? refundRows(value).reduce((sum, row) => sum + row.value, 0)
+export const totalDeductions = (value: RefundFields) => value.completedRefunds ?? revenueDeductions(value).reduce((sum, row) => sum + row.value, 0)
 
+// Toàn bộ tiền đã ra khỏi tài khoản để hoàn khách; cộng lại bằng cashRefunds. Chỉ giữ nhóm có phát sinh.
+export function cashRefundRows(value: RefundFields): RefundRow[] {
+  return [
+    ...revenueDeductions(value).map(row => ({ ...row, hint: 'Đã trừ vào doanh thu thuần' })),
+    { key: 'cancellation', label: 'Hoàn tiền hủy đơn', hint: 'Không trừ doanh thu', value: value.cancellationRefunds ?? 0 },
+    { key: 'serviceFailure', label: 'Hoàn tiền do lỗi phía AgriDrone', hint: 'Không trừ doanh thu', value: value.serviceFailureRefunds ?? 0 },
+    { key: 'overpayment', label: 'Hoàn tiền khách trả thừa', hint: 'Không trừ doanh thu', value: value.overpaymentRefunds ?? 0 },
+    { key: 'reversal', label: 'Đảo giao dịch thu tiền', hint: 'Không trừ doanh thu', value: value.fundingReversals ?? 0 },
+  ].filter(row => row.value !== 0)
+}
+
+// Lọc MAP/COMBO: định phí chung không chia cho từng dịch vụ nên phải đổi tên chỉ tiêu.
+export const costLabel = (service: RevenueServiceFilter | null) => service ? 'Chi phí trực tiếp' : 'Tổng chi phí'
+export const profitLabel = (service: RevenueServiceFilter | null) => service ? 'Lãi trước định phí' : 'Lợi nhuận ròng'
+
+export type CostRow = { key: string; label: string; detail: string; value: number }
+export function costRows(costs: OperatingCostSummary, service: RevenueServiceFilter | null): CostRow[] {
+  const mixed = costs.usesMultipleConfigVersions === true
+  const byMonth = 'Theo cấu hình từng tháng'
+  const rows: CostRow[] = [
+    { key: 'commission', label: 'Công Manager', value: costs.estimatedManagerCommission,
+      detail: mixed ? byMonth : `${compactNumber.format(costs.managerCommissionRate * 100)}% của ${revenueMoney(costs.pureServiceNetRevenue)}, không gồm phí di chuyển` },
+    { key: 'travel', label: 'Di chuyển & xăng xe', value: costs.estimatedTravelAndLocalAllowance,
+      detail: `Phí di chuyển ${revenueMoney(costs.publishedTravelFees)}, xăng nội khu ${revenueCount(costs.localPublishedOrderCount)} đơn${mixed ? '' : ` × ${revenueMoney(costs.localCarFuelAllowance)}`}` },
+    { key: 'reflight', label: 'Dự phòng bay lại', value: costs.estimatedReflightReserve,
+      detail: `${revenueCount(costs.publishedFlightCount)} lượt bay${mixed ? '' : ` × ${revenueMoney(costs.reflightReservePerFlight)}`}` },
+  ]
+  if (service) return rows
+  return [{ key: 'fixed', label: 'Định phí', value: costs.monthlyFixedCost,
+    detail: costs.periodMonthCount === 0 ? 'Chưa có tháng hoạt động trong kỳ' : mixed ? `${costs.periodMonthCount} tháng, theo cấu hình từng tháng` : `${costs.periodMonthCount} tháng × ${revenueMoney(costs.fixedCostPerMonth)}` }, ...rows]
+}
 export function reportRequestKindLabel(line: Pick<FinancialReportLine, 'requestKind' | 'isLegacy'>) {
   if (line.requestKind === 'FIRST') return 'Khảo sát lần đầu'
   if (line.requestKind === 'FOLLOW_UP') return 'Khảo sát định kỳ'
@@ -147,8 +198,13 @@ export function reportLineStatus(line: FinancialReportLine) {
   if (line.outstandingBalance > 0) return 'Chờ thanh toán'
   if ((line.completedRefunds ?? complaintRefunds(line)) > 0 || line.cashRefunds > 0) return 'Phát sinh hoàn tiền'
   if (line.cancellationRetention > 0) return 'Hủy đơn (Giữ phí)'
-  return 'Phát sinh trong kỳ'
+  return line.cashReceipts > 0 ? 'Phát sinh trong kỳ' : 'Không phát sinh'
 }
+
+// BE trả mọi đơn tạo trước cuối kỳ, kể cả đơn đã xong từ lâu; phần lớn không liên quan tới kỳ đang xem.
+export const lineHasActivity = (line: FinancialReportLine) =>
+  line.publishedInPeriod || line.needsReconciliation || line.unpriced
+  || [line.publishedServiceValue, line.cashReceipts, line.cashRefunds, line.cancellationRetention, line.outstandingBalance, line.depositsHeld, line.refundPayable, line.refundableExcess, line.pendingPayments, lineNetRevenue(line)].some(value => value !== 0)
 
 export const lineNetCash = (line: Pick<FinancialReportLine, 'cashReceipts' | 'cashRefunds'>) => line.cashReceipts - line.cashRefunds
 
@@ -159,7 +215,6 @@ export function shortOrderRef(orderNumber: string) {
   return `#${text.replace(/[^0-9a-z]/gi, '').slice(-6).toUpperCase()}`
 }
 
-const compactNumber = new Intl.NumberFormat('vi-VN', { maximumFractionDigits: 1 })
 // Nhãn trục gọn kiểu kế toán Việt: 300k, 1,2 tr, 2 tỷ.
 export function compactMoney(value: number) {
   const abs = Math.abs(value)
