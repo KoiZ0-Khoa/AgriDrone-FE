@@ -1,0 +1,77 @@
+import assert from 'node:assert/strict'
+import { test } from 'node:test'
+import { createElement as h } from 'react'
+import { renderToStaticMarkup } from 'react-dom/server'
+import { MemoryRouter } from 'react-router-dom'
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
+import { createServer } from 'vite'
+
+const costs = { pricingConfigVersion: 2, pricingConfigSource: 'DATABASE', monthlyFixedCost: 1_940_000, fixedCostPerMonth: 1_940_000, periodMonthCount: 1, managerCommissionRate: 0.1, localCarFuelAllowance: 150_000,
+  reflightReservePerFlight: 30_000, publishedFlightCount: 1, localPublishedOrderCount: 1, publishedTravelFees: 0, pureServiceNetRevenue: 4_000_000, estimatedManagerCommission: 400_000,
+  estimatedTravelAndLocalAllowance: 150_000, estimatedReflightReserve: 30_000, totalOperatingCosts: 2_520_000, estimatedNetProfit: 1_480_000, estimatedNetProfitMarginPercent: 37, usesMultipleConfigVersions: false }
+const line = { orderId: 'order', orderNumber: 'DH-0001', farmName: 'Vườn Long Khánh', service: 'MAP', requestKind: 'FIRST', orderCreatedAt: '2026-08-20T00:00:00Z', publishedServiceValue: 4_300_000, serviceRefunds: 300_000,
+  completedRefunds: 300_000, complaintRefunds: 300_000, netRevenue: 4_000_000, cashReceipts: 4_300_000, cashRefunds: 300_000, depositsHeld: 0, refundableExcess: 0, refundPayable: 0, cancellationRetention: 0,
+  outstandingBalance: 0, pendingPayments: 0, publishedInPeriod: true, unpriced: false, needsReconciliation: false }
+const report = { year: 2026, month: 0, periodType: 'QUARTER', quarter: 3, service: null, formulaVersion: 'BR-FIN-v3.3', startUtc: '2026-06-30T17:00:00Z', endUtc: '2026-09-30T17:00:00Z', generatedAt: '2026-12-15T03:00:00Z',
+  historyAvailableFrom: '2026-06-01T00:00:00Z', historicalBalancesComplete: true, lines: [line], reportFingerprint: 'abc', pendingPayments: 0, publishedServiceValue: 4_300_000, serviceRefunds: 300_000, completedRefunds: 300_000,
+  complaintRefunds: 300_000, cancellationRefunds: 700_000, netServiceRevenue: 4_000_000, netRevenue: 4_000_000, cashReceipts: 5_000_000, cashRefunds: 1_000_000, netCash: 4_000_000, depositsHeld: 0, refundableExcess: 0,
+  refundPayable: 0, cancellationRetention: 0, outstandingBalances: 0, publishedOrders: 1, unpricedOrders: 0, reconciliationOrders: 0, operatingCosts: costs }
+const months = Array.from({ length: 12 }, (_, index) => {
+  const active = index === 7
+  return { year: 2026, month: index + 1, publishedOrders: active ? 1 : 0, publishedServiceValue: active ? 4_300_000 : 0, completedRefunds: active ? 300_000 : 0, netRevenue: active ? 4_000_000 : 0, cashReceipts: active ? 5_000_000 : 0,
+    cashRefunds: active ? 1_000_000 : 0, netCash: active ? 4_000_000 : 0, cancellationRetention: 0, monthlyFixedCost: active ? 1_940_000 : 0, estimatedManagerCommission: 0, estimatedTravelAndLocalAllowance: 0,
+    estimatedReflightReserve: 0, totalOperatingCosts: active ? 2_520_000 : 0, estimatedNetProfit: active ? 1_480_000 : 0, estimatedNetProfitMarginPercent: null }
+})
+
+test('Revenue dashboard renders quarter figures, service wording, empty and error states', async () => {
+  const server = await createServer({ configFile: false, logLevel: 'silent', server: { middlewareMode: true, hmr: false, watch: null }, optimizeDeps: { noDiscovery: true, include: [] } })
+  const originalStorage = Object.getOwnPropertyDescriptor(globalThis, 'sessionStorage')
+  const clients = []
+  try {
+    const { AuthProvider } = await server.ssrLoadModule('/src/features/auth/AuthContext.tsx')
+    const { RevenueDashboardPage } = await server.ssrLoadModule('/src/features/reports/RevenueDashboardPage.tsx')
+    const { ApiError } = await server.ssrLoadModule('/src/api/client.ts')
+    const session = { role: 'SYSTEM_ADMIN', fullName: 'Admin', email: 'admin@example.test', phone: null, accessToken: 'test-token', expiresAt: '2099-01-01T00:00:00Z', tenant: null }
+    Object.defineProperty(globalThis, 'sessionStorage', { configurable: true, value: { getItem: () => JSON.stringify(session) } })
+    const render = (query, data) => {
+      const client = new QueryClient({ defaultOptions: { queries: { retry: false, retryOnMount: false, gcTime: Infinity, staleTime: Infinity } } })
+      clients.push(client)
+      for (const [key, value] of Object.entries(data)) {
+        const queryKey = ['revenue-report', session.email, key]
+        if (value instanceof Error) client.getQueryCache().build(client, { queryKey }).setState({ status: 'error', error: value, fetchStatus: 'idle' })
+        else client.setQueryData(queryKey, value)
+      }
+      return renderToStaticMarkup(h(QueryClientProvider, { client }, h(MemoryRouter, { initialEntries: [`/system/revenue?${query}`] }, h(AuthProvider, null, h(RevenueDashboardPage)))))
+    }
+    const year = { ...report, periodType: 'YEAR', quarter: null, monthlyBreakdown: months }
+
+    const quarter = render('year=2026&quarter=3', { 'year=2026&quarter=3': report, 'year=2026&periodType=YEAR': year, 'year=2026&quarter=2': { ...report, quarter: 2, netRevenue: 2_000_000 } })
+    assert.match(quarter, /Quý 3\/2026/)
+    assert.match(quarter, /Đã kết thúc kỳ/)
+    assert.match(quarter, /Lợi nhuận ròng ước tính/)
+    assert.match(quarter, /Định phí/)
+    assert.match(quarter, /100%/)
+    assert.match(quarter, /so với quý 2</)
+    assert.match(quarter, /Hoàn tiền hủy đơn/)
+    assert.match(quarter, /aria-label="Tháng 8\/2026: Doanh thu thuần 4\.000\.000/)
+    assert.match(quarter, /DH-0001/)
+    assert.doesNotMatch(quarter, /Tháng 0|NaN|undefined/)
+
+    const map = render('year=2026&quarter=3&service=MAP', { 'year=2026&quarter=3&service=MAP': { ...report, service: 'MAP', operatingCosts: { ...costs, monthlyFixedCost: 0, periodMonthCount: 0 } } })
+    assert.match(map, /Lãi trước định phí ước tính/)
+    assert.match(map, /Chi phí trực tiếp ước tính/)
+    assert.doesNotMatch(map, /Lợi nhuận ròng/)
+
+    const empty = { ...report, lines: [], operatingCosts: { ...costs, totalOperatingCosts: 0 } }
+    assert.match(render('year=2026&quarter=3', { 'year=2026&quarter=3': empty }), /Không có số liệu quý 3\/2026/)
+    // Không có đơn nhưng có định phí vẫn là kỳ lỗ, không phải kỳ trống.
+    assert.doesNotMatch(render('year=2026&quarter=3', { 'year=2026&quarter=3': { ...report, lines: [] } }), /Không có số liệu/)
+    assert.match(render('year=2026&quarter=3', { 'year=2026&quarter=3': new ApiError(403, 'x') }), /không có quyền xem báo cáo doanh thu/)
+    assert.match(render('year=2026&quarter=3', { 'year=2026&quarter=3': new ApiError(500, 'x') }), /Không thể tải báo cáo doanh thu/)
+  } finally {
+    clients.forEach(client => client.clear())
+    if (originalStorage) Object.defineProperty(globalThis, 'sessionStorage', originalStorage)
+    else delete globalThis.sessionStorage
+    await server.close()
+  }
+})

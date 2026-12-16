@@ -17,6 +17,7 @@ import * as api from './systemOrderApi'
 import { canCancelSystemOrder, systemOrderCancellationAction } from './systemOrderActions'
 import type { SystemOrder } from './systemOrderTypes'
 import { assignmentColor, assignmentStatusLabel } from './managerDeadlineWorkflow'
+import { orderCreatedPeriod, orderPeriodOptions, orderPeriodValue, orderYearOptions, setOrderPeriod } from './orderPeriodFilter'
 import { dateTime, workflowError } from './workflow'
 
 const filterKeys = ['status', 'tenantId', 'farmId', 'orderId', 'serviceCode'] as const
@@ -28,19 +29,23 @@ export function SystemOrdersPage() {
   const [action, setAction] = useState<Action | null>(null)
   const [page, setPage] = useState(1)
   const [params, setParams] = useSearchParams()
-  const filters = Object.fromEntries(filterKeys.map(key => [key, params.get(key) ?? ''])) as Record<FilterKey, string>
+  const created = orderCreatedPeriod(params)
+  const filters = { ...Object.fromEntries(filterKeys.map(key => [key, params.get(key) ?? ''])) as Record<FilterKey, string>, ...created }
   const query = useQuery({ queryKey: ['system-survey-orders', page, filters], queryFn: ({ signal }) => api.getSystemOrders(token, page, filters, signal) })
   function filter(key: FilterKey, value: string) {
     const next = new URLSearchParams(params)
     if (value) next.set(key, value); else next.delete(key)
     setPage(1); setParams(next)
   }
+  const filterPeriod = (year: string, period: string) => { setPage(1); setParams(setOrderPeriod(params, year, period)) }
   return <>
     <section className="resource-page-heading"><div><span className="page-kicker">Quản lý khảo sát</span><h1>Đơn khảo sát</h1><p>Theo dõi tiến độ, đơn giá đã chốt và thanh toán của các đơn khảo sát V3.</p></div><Space wrap><Button icon={<ReloadOutlined />} loading={query.isFetching} onClick={() => { void query.refetch() }}>Tải lại</Button></Space></section>
     <section className="resource-panel">
       <div className="workflow-toolbar">
         <Select aria-label="Trạng thái đơn khảo sát" value={filters.status} onChange={value => filter('status', value)} options={[{ value: '', label: 'Tất cả trạng thái' }, ...Object.entries(orderStatusLabels).map(([value, label]) => ({ value, label }))]} />
         <Select aria-label="Gói dịch vụ" value={filters.serviceCode} onChange={value => filter('serviceCode', value)} options={[{ value: '', label: 'Tất cả gói' }, { value: 'MAP', label: 'MAP' }, { value: 'COMBO', label: 'COMBO' }]} />
+        <Select aria-label="Năm tạo đơn" value={created.year ?? ''} onChange={value => filterPeriod(value, orderPeriodValue(created))} options={orderYearOptions(created.year)} />
+        {created.year ? <Select aria-label="Tháng hoặc quý tạo đơn" value={orderPeriodValue(created)} onChange={value => filterPeriod(created.year!, value)} options={orderPeriodOptions} /> : null}
         {filters.orderId ? <Tag closable color="blue" onClose={() => filter('orderId', '')}>Đơn đã chọn</Tag> : null}
         {filters.tenantId ? <Tag closable onClose={() => filter('tenantId', '')}>Cùng đơn vị đã chọn</Tag> : null}
         {filters.farmId ? <Tag closable onClose={() => filter('farmId', '')}>Nông trại đã chọn</Tag> : null}

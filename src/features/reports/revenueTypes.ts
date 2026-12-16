@@ -3,10 +3,15 @@ export type RevenueServiceFilter = 'MAP' | 'COMBO'
 export type RevenueLineService = 'MAP' | 'COMBO' | 'UNKNOWN'
 export type RevenueRequestKind = 'FIRST' | 'FOLLOW_UP'
 
-export type RevenueFilters = { year: number; month: number; service: RevenueServiceFilter | null }
+export type RevenuePeriodType = 'MONTH' | 'QUARTER' | 'YEAR'
+export type RevenuePeriod =
+  | { periodType: 'MONTH'; year: number; month: number }
+  | { periodType: 'QUARTER'; year: number; quarter: number }
+  | { periodType: 'YEAR'; year: number }
+export type RevenueFilters = RevenuePeriod & { service: RevenueServiceFilter | null }
 
-// completedRefunds = overpayment + cancellation + serviceFailure + complaint + unclassified, đều trừ khỏi doanh thu thuần.
-// Từ bảng giá động: cancellationRefunds (khách hủy trước hạn, hoàn T(d)) và serviceFailureRefunds (lỗi AgriDrone, hoàn 100%) có thể khác 0.
+// BR-FIN-v3.3: completedRefunds = complaint + unclassified, là phần duy nhất trừ khỏi doanh thu thuần.
+// Hoàn do hủy đơn, lỗi dịch vụ và trả thừa chỉ trừ dòng tiền (nằm trong cashRefunds).
 interface RefundBreakdown {
   completedRefunds?: number
   overpaymentRefunds?: number
@@ -27,6 +32,8 @@ export interface FinancialReportLine extends RefundBreakdown {
   farmName?: string
   farmCode?: string | null
   orderCreatedAt?: string | null
+  travelFee?: number
+  distanceKm?: number | null
   // BE caf5003+: gói và đơn giá đã chốt theo lịch sử cuối kỳ. Đơn LEGACY có các trường giá/trụ = null.
   isLegacy?: boolean
   serviceName?: string
@@ -53,9 +60,56 @@ export interface FinancialReportLine extends RefundBreakdown {
   needsReconciliation: boolean
 }
 
-export interface MonthlyFinancialReport extends RefundBreakdown {
+// Chi phí ước tính của kỳ = tổng từng tháng. Khi lọc MAP/COMBO, BE không tính định phí và estimatedNetProfit là lãi trước định phí.
+export interface OperatingCostSummary {
+  pricingConfigVersion: number // bảng giá của tháng cuối đã bắt đầu trong kỳ, chỉ để hiển thị
+  pricingConfigSource: string // DATABASE | DEFAULT_CONFIG
+  monthlyFixedCost: number // tổng định phí của cả kỳ
+  fixedCostPerMonth: number
+  periodMonthCount: number // số tháng có tính định phí, 0..12
+  managerCommissionRate: number
+  localCarFuelAllowance: number
+  reflightReservePerFlight: number
+  publishedFlightCount: number
+  localPublishedOrderCount: number
+  publishedTravelFees: number
+  pureServiceNetRevenue: number
+  estimatedManagerCommission: number
+  estimatedTravelAndLocalAllowance: number
+  estimatedReflightReserve: number
+  totalOperatingCosts: number
+  estimatedNetProfit: number
+  estimatedNetProfitMarginPercent: number | null
+  usesMultipleConfigVersions?: boolean
+}
+
+export interface MonthlyBreakdownItem {
   year: number
   month: number
+  publishedOrders: number
+  publishedServiceValue: number
+  completedRefunds: number
+  netRevenue: number
+  cashReceipts: number
+  cashRefunds: number
+  netCash: number
+  cancellationRetention: number
+  monthlyFixedCost: number
+  estimatedManagerCommission: number
+  estimatedTravelAndLocalAllowance: number
+  estimatedReflightReserve: number
+  totalOperatingCosts: number
+  estimatedNetProfit: number
+  estimatedNetProfitMarginPercent: number | null
+}
+
+export interface MonthlyFinancialReport extends RefundBreakdown {
+  year: number
+  month: number // 0 khi xem theo quý hoặc năm
+  periodType?: RevenuePeriodType
+  quarter?: number | null
+  operatingCosts?: OperatingCostSummary | null
+  monthlyBreakdown?: MonthlyBreakdownItem[] | null
   service: RevenueServiceFilter | null
   formulaVersion: string
   startUtc: string
@@ -63,6 +117,7 @@ export interface MonthlyFinancialReport extends RefundBreakdown {
   generatedAt: string
   asOfUtc?: string
   snapshotId?: string | null
+  snapshotExpiresAt?: string | null
   historyAvailableFrom: string
   historicalBalancesComplete: boolean
   lines: FinancialReportLine[]
@@ -83,4 +138,3 @@ export interface MonthlyFinancialReport extends RefundBreakdown {
   unpricedOrders: number
   reconciliationOrders: number
 }
-
