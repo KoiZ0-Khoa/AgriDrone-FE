@@ -1,14 +1,15 @@
-import { SearchOutlined } from '@ant-design/icons'
-import { Input, Segmented, Table, Tag, Tooltip, Typography } from 'antd'
+import { CloseOutlined, SearchOutlined } from '@ant-design/icons'
+import { Button, Input, Segmented, Table, Tag, Tooltip, Typography } from 'antd'
 import type { TableColumnsType as ColumnsType } from 'antd'
-import { useState } from 'react'
-import { Link } from 'react-router-dom'
+import { useEffect, useRef, useState } from 'react'
+import { Link, useLocation } from 'react-router-dom'
 import { readableCode } from '../../components/RecordReference'
 import { orderPricingLines, orderPricingText } from '../surveys/orderPricing'
 import { CardHead, Money, Statement } from './reportParts'
 import type { StatementRow } from './reportParts'
 import type { FinancialReportLine } from './revenueTypes'
-import { cashRefundRows, lineHasActivity, lineMatchesQuery, lineNetCash, lineNetRevenue, reportLineStatus, reportRequestKindLabel, revenueCount, revenueDeductions, shortOrderRef, vnDate } from './revenueWorkflow'
+import { cashRefundRows, lineHasActivity, lineMatchesQuery, lineMetrics, lineNetCash, lineNetRevenue, linesOfMetric, reportLineStatus, reportRequestKindLabel, revenueCount, revenueDeductions, revenueMoney, shortOrderRef, vnDate } from './revenueWorkflow'
+import type { LineMetric } from './revenueWorkflow'
 
 export type LineView = 'active' | 'published' | 'reconcile' | 'outstanding' | 'unpriced' | 'all'
 const viewMatches: Record<LineView, (line: FinancialReportLine) => boolean> = {
@@ -22,13 +23,36 @@ const viewMatches: Record<LineView, (line: FinancialReportLine) => boolean> = {
 const viewLabels: Record<LineView, string> = { active: 'Có phát sinh', published: 'Đã công bố', reconcile: 'Cần đối soát', outstanding: 'Còn phải thu', unpriced: 'Chưa chốt giá', all: 'Tất cả' }
 const serviceShort: Record<string, string> = { MAP: 'Bản đồ', COMBO: 'Combo', UNKNOWN: 'Chưa phân loại' }
 
-export function RevenueOrderLines({ lines, view, onViewChange }: { lines: FinancialReportLine[]; view: LineView; onViewChange: (view: LineView) => void }) {
+// Hồ sơ xử lý của khoản hoàn; đơn LEGACY không có trang hồ sơ.
+function refundCaseLink(metric: LineMetric, line: FinancialReportLine) {
+  if (line.isLegacy) return null
+  const orderId = encodeURIComponent(line.orderId)
+  if (metric === 'complaint') return { to: `/system/survey-orders/quality-refunds/${orderId}`, label: 'Hồ sơ khiếu nại' }
+  if (metric === 'cancellation') return { to: `/system/survey-orders/${orderId}`, label: 'Hồ sơ hủy đơn' }
+  return null
+}
+
+// `metric`: chỉ hiện các đơn tạo nên một khoản trong báo cáo, kèm cột số tiền của khoản đó. Trang đặt `key` theo metric
+// nên ô tìm kiếm, sắp xếp và phân trang bắt đầu lại mỗi khi đổi khoản.
+export function RevenueOrderLines({ lines, view, onViewChange, metric, onClearMetric }: {
+  lines: FinancialReportLine[]; view: LineView; onViewChange: (view: LineView) => void; metric: LineMetric | null; onClearMetric: () => void
+}) {
+  const metricBar = useRef<HTMLParagraphElement>(null)
+  // Theo location.key để bấm lại đúng khoản đang lọc vẫn đưa người dùng tới danh sách.
+  const { key: visit } = useLocation()
+  useEffect(() => {
+    if (!metric) return
+    document.getElementById('chi-tiet-don')?.scrollIntoView({ block: 'start' })
+    metricBar.current?.focus({ preventScroll: true })
+  }, [metric, visit])
+  const metricLines = metric ? linesOfMetric(lines, metric) : []
+  const metricValue = (line: FinancialReportLine) => metric ? lineMetrics[metric].value(line) : 0
   const [search, setSearch] = useState('')
   const count = (key: LineView) => lines.filter(viewMatches[key]).length
   const shownView = view === 'all' || count(view) > 0 ? view : 'all'
   // Đơn mới nhất lên đầu; BE trả theo mã đơn vốn là chuỗi sinh tự động.
-  const visible = lines.filter(line => viewMatches[shownView](line) && lineMatchesQuery(line, search))
-    .sort((a, b) => (b.orderCreatedAt ?? '').localeCompare(a.orderCreatedAt ?? ''))
+  const visible = (metric ? metricLines : lines.filter(viewMatches[shownView])).filter(line => lineMatchesQuery(line, search))
+    .sort((a, b) => Math.abs(metricValue(b)) - Math.abs(metricValue(a)) || (b.orderCreatedAt ?? '').localeCompare(a.orderCreatedAt ?? ''))
   const views = (Object.keys(viewLabels) as LineView[]).filter(key => key === 'all' || count(key) > 0)
     .map(key => ({ value: key, label: <span className="rv-view">{viewLabels[key]}<b>{revenueCount(count(key))}</b></span> }))
 
@@ -38,6 +62,12 @@ export function RevenueOrderLines({ lines, view, onViewChange }: { lines: Financ
   })
   const columns: ColumnsType<FinancialReportLine> = [
     { title: 'Mã đơn', key: 'order', width: 125, sorter: (a, b) => a.orderNumber.localeCompare(b.orderNumber, 'vi'), render: (_, line) => <OrderCell line={line} /> },
+    // Đặt ngay sau mã đơn để trên điện thoại thấy được số tiền mà không phải cuộn ngang.
+    ...(metric ? [{ title: lineMetrics[metric].label, key: 'metric', align: 'right' as const, width: 140, className: 'rv-money-emphasis', sorter: (a: FinancialReportLine, b: FinancialReportLine) => metricValue(a) - metricValue(b),
+      render: (_: unknown, line: FinancialReportLine) => {
+        const link = refundCaseLink(metric, line)
+        return <div className="rv-metric-cell"><Money value={metricValue(line)} />{link ? <Link to={link.to} onClick={event => event.stopPropagation()}>{link.label}</Link> : null}</div>
+      } }] : []),
     { title: 'Chủ vườn & nông trại', key: 'customer', width: 180, sorter: (a, b) => (a.farmName ?? '').localeCompare(b.farmName ?? '', 'vi'),
       render: (_, line) => <div className="rv-order">
         <strong title={line.ownerName}>{line.ownerName?.trim() || '—'}</strong>
@@ -48,18 +78,23 @@ export function RevenueOrderLines({ lines, view, onViewChange }: { lines: Financ
     </div> },
     { title: 'Trạng thái', key: 'status', width: 165, render: (_, line) =>
       <Tag className="rv-line-status" color={line.needsReconciliation ? 'orange' : line.publishedInPeriod ? 'green' : undefined}>{reportLineStatus(line)}</Tag> },
-    money('Doanh thu thuần', lineNetRevenue, 135, true),
-    money('Dòng tiền thuần', lineNetCash, 135),
-    { title: 'Số dư', key: 'balances', align: 'right', width: 125, sorter: (a, b) => a.outstandingBalance - b.outstandingBalance, render: (_, line) => {
+    ...(metric === 'net-revenue' ? [] : [money('Doanh thu thuần', lineNetRevenue, 135, !metric)]),
+    ...(metric === 'net-cash' ? [] : [money('Dòng tiền thuần', lineNetCash, 135)]),
+    ...(metric ? [] : [{ title: 'Số dư', key: 'balances', align: 'right' as const, width: 125, sorter: (a: FinancialReportLine, b: FinancialReportLine) => a.outstandingBalance - b.outstandingBalance, render: (_: unknown, line: FinancialReportLine) => {
       const balances = ([['phải thu', line.outstandingBalance], ['giữ cọc', line.depositsHeld], ['phải hoàn', line.refundPayable + line.refundableExcess]] as const).filter(([, value]) => value !== 0)
       return balances.length ? <div className="rv-line-balances">{balances.map(([label, value]) => <span key={label}><Money value={value} /><small>{label}</small></span>)}</div> : <span className="rv-muted">—</span>
-    } },
+    } }]),
   ]
 
   return <section className="rv-card rv-lines" id="chi-tiet-don" aria-label="Chi tiết theo đơn">
-    <CardHead title="Chi tiết theo đơn" subtitle="Đơn có công bố, thu, hoàn hoặc còn số dư trong kỳ. Mở rộng một dòng để xem đơn giá và từng khoản thu, hoàn." />
+    <CardHead title="Chi tiết theo đơn" subtitle={`${metric ? 'Các đơn tạo nên con số bạn vừa chọn.' : 'Đơn có công bố, thu, hoàn hoặc còn số dư trong kỳ.'} Mở rộng một dòng để xem đơn giá và từng khoản thu, hoàn.`} />
     <div className="rv-lines-toolbar">
-      <div className="rv-scroll-x"><Segmented<LineView> aria-label="Lọc đơn" value={shownView} onChange={onViewChange} options={views} /></div>
+      {metric
+        ? <div className="rv-metric-bar">
+          <p ref={metricBar} tabIndex={-1}>{lineMetrics[metric].label}: <strong>{revenueMoney(metricLines.reduce((sum, line) => sum + metricValue(line), 0))}</strong> <span>từ {revenueCount(metricLines.length)} đơn</span></p>
+          <Button icon={<CloseOutlined />} onClick={onClearMetric}>Bỏ lọc</Button>
+        </div>
+        : <div className="rv-scroll-x"><Segmented<LineView> aria-label="Lọc đơn" value={shownView} onChange={onViewChange} options={views} /></div>}
       <Input allowClear prefix={<SearchOutlined />} placeholder="Tìm nông trại hoặc mã đơn" aria-label="Tìm nông trại hoặc mã đơn"
         value={search} onChange={event => setSearch(event.target.value)} className="rv-search" />
     </div>

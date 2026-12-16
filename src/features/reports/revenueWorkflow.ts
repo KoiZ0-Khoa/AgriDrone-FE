@@ -141,27 +141,28 @@ export const complaintRefunds = (value: Pick<FinancialReportLine, 'complaintRefu
   value.complaintRefunds ?? value.completedRefunds ?? value.serviceRefunds
 
 type RefundFields = Pick<FinancialReportLine, 'complaintRefunds' | 'completedRefunds' | 'serviceRefunds' | 'cancellationRefunds' | 'serviceFailureRefunds' | 'overpaymentRefunds' | 'unclassifiedRefunds' | 'fundingReversals'>
-export type RefundRow = { key: string; label: string; hint: string; value: number }
+export type RefundRow = { key: 'complaint' | 'unclassified' | 'cancellation' | 'serviceFailure' | 'overpayment' | 'reversal'; label: string; hint: string; value: number }
 
 // Hoàn tiền trừ vào doanh thu thuần: khiếu nại (luôn hiện) và khoản chưa phân loại.
 export function revenueDeductions(value: RefundFields): RefundRow[] {
   const unclassified = value.unclassifiedRefunds ?? 0
   return [
     { key: 'complaint', label: 'Hoàn tiền khiếu nại', hint: 'Khiếu nại kết quả đã duyệt và đã chuyển khoản trong kỳ.', value: complaintRefunds(value) },
-    ...(unclassified ? [{ key: 'unclassified', label: 'Hoàn tiền chưa phân loại', hint: 'Chưa xác định được nguồn, cần kiểm tra.', value: unclassified }] : []),
+    ...(unclassified ? [{ key: 'unclassified' as const, label: 'Hoàn tiền chưa phân loại', hint: 'Chưa xác định được nguồn, cần kiểm tra.', value: unclassified }] : []),
   ]
 }
 export const totalDeductions = (value: RefundFields) => value.completedRefunds ?? revenueDeductions(value).reduce((sum, row) => sum + row.value, 0)
 
 // Toàn bộ tiền đã ra khỏi tài khoản để hoàn khách; cộng lại bằng cashRefunds. Chỉ giữ nhóm có phát sinh.
 export function cashRefundRows(value: RefundFields): RefundRow[] {
-  return [
+  const rows: RefundRow[] = [
     ...revenueDeductions(value).map(row => ({ ...row, hint: 'Đã trừ vào doanh thu thuần' })),
     { key: 'cancellation', label: 'Hoàn tiền hủy đơn', hint: 'Không trừ doanh thu', value: value.cancellationRefunds ?? 0 },
     { key: 'serviceFailure', label: 'Hoàn tiền do lỗi phía AgriDrone', hint: 'Không trừ doanh thu', value: value.serviceFailureRefunds ?? 0 },
     { key: 'overpayment', label: 'Hoàn tiền khách trả thừa', hint: 'Không trừ doanh thu', value: value.overpaymentRefunds ?? 0 },
     { key: 'reversal', label: 'Đảo giao dịch thu tiền', hint: 'Không trừ doanh thu', value: value.fundingReversals ?? 0 },
-  ].filter(row => row.value !== 0)
+  ]
+  return rows.filter(row => row.value !== 0)
 }
 
 // Lọc MAP/COMBO: định phí chung không chia cho từng dịch vụ nên phải đổi tên chỉ tiêu.
@@ -207,6 +208,30 @@ export const lineHasActivity = (line: FinancialReportLine) =>
   || [line.publishedServiceValue, line.cashReceipts, line.cashRefunds, line.cancellationRetention, line.outstandingBalance, line.depositsHeld, line.refundPayable, line.refundableExcess, line.pendingPayments, lineNetRevenue(line)].some(value => value !== 0)
 
 export const lineNetCash = (line: Pick<FinancialReportLine, 'cashReceipts' | 'cashRefunds'>) => line.cashReceipts - line.cashRefunds
+
+// Các khoản trong báo cáo truy ngược được về từng đơn. Giá trị mang đúng dấu như trên báo cáo (khoản trừ là số âm),
+// nên tổng các đơn lọc ra luôn bằng con số người dùng đã bấm. Chi phí ước tính không chia theo đơn nên không có ở đây.
+export const lineMetrics = {
+  published: { label: 'Giá trị dịch vụ công bố', value: line => line.publishedServiceValue },
+  complaint: { label: 'Hoàn tiền khiếu nại', value: line => -complaintRefunds(line) },
+  unclassified: { label: 'Hoàn tiền chưa phân loại', value: line => -(line.unclassifiedRefunds ?? 0) },
+  'net-revenue': { label: 'Doanh thu thuần', value: line => lineNetRevenue(line) },
+  retention: { label: 'Phí giữ lại do hủy đơn', value: line => line.cancellationRetention },
+  receipts: { label: 'Tiền thực thu', value: line => line.cashReceipts },
+  cancellation: { label: 'Hoàn tiền hủy đơn', value: line => -(line.cancellationRefunds ?? 0) },
+  serviceFailure: { label: 'Hoàn tiền do lỗi phía AgriDrone', value: line => -(line.serviceFailureRefunds ?? 0) },
+  overpayment: { label: 'Hoàn tiền khách trả thừa', value: line => -(line.overpaymentRefunds ?? 0) },
+  reversal: { label: 'Đảo giao dịch thu tiền', value: line => -(line.fundingReversals ?? 0) },
+  'net-cash': { label: 'Dòng tiền thuần', value: line => lineNetCash(line) },
+  outstanding: { label: 'Còn phải thu', value: line => line.outstandingBalance },
+  deposits: { label: 'Cọc đang giữ', value: line => line.depositsHeld },
+  pending: { label: 'Thanh toán đang chờ', value: line => line.pendingPayments },
+  payable: { label: 'Phải hoàn khách', value: line => line.refundPayable },
+  excess: { label: 'Khách trả thừa', value: line => line.refundableExcess },
+} satisfies Record<string, { label: string; value: (line: FinancialReportLine) => number }>
+export type LineMetric = keyof typeof lineMetrics
+export const parseLineMetric = (value: string | null): LineMetric | null => value && Object.hasOwn(lineMetrics, value) ? value as LineMetric : null
+export const linesOfMetric = (lines: FinancialReportLine[], metric: LineMetric) => lines.filter(line => lineMetrics[metric].value(line) !== 0)
 
 // Mã đơn sinh tự động (SO-<hex>) vô nghĩa với người đọc: giữ mã do người đặt, còn lại rút còn 6 ký tự cuối.
 export function shortOrderRef(orderNumber: string) {

@@ -57,6 +57,21 @@ test('Revenue dashboard renders quarter figures, service wording, empty and erro
     assert.match(quarter, /DH-0001/)
     assert.doesNotMatch(quarter, /Tháng 0|NaN|undefined/)
 
+    // Bấm được số có đơn đứng sau; chi phí ước tính, lợi nhuận và số 0 thì không.
+    for (const label of ['Giá trị dịch vụ công bố', 'Hoàn tiền khiếu nại', 'Doanh thu thuần', 'Tiền thực thu', 'Hoàn tiền hủy đơn', 'Dòng tiền thuần']) assert.match(quarter, new RegExp(`aria-label="Xem đơn: ${label} `))
+    assert.doesNotMatch(quarter, /aria-label="Xem đơn: (Định phí|Công Manager|Lợi nhuận ròng|Còn phải thu)/)
+
+    const other = { ...line, orderId: 'other', orderNumber: 'DH-0002', complaintRefunds: 0, completedRefunds: 0, serviceRefunds: 0, netRevenue: 4_300_000, cashRefunds: 0 }
+    const drill = (metric, lines = [line, other]) => render(`year=2026&quarter=3&metric=${metric}`, { 'year=2026&quarter=3': { ...report, lines } })
+    const complaint = drill('complaint')
+    assert.match(complaint, /Hoàn tiền khiếu nại: <strong>-300\.000.₫<\/strong> <span>từ 1 đơn/)
+    assert.match(complaint, /DH-0001/)
+    assert.doesNotMatch(complaint, /DH-0002/)
+    assert.match(complaint, /href="\/system\/survey-orders\/quality-refunds\/order"/)
+    assert.doesNotMatch(drill('complaint', [{ ...line, isLegacy: true }]), /quality-refunds/)
+    // Khoản không còn đơn hoặc tham số sai: hiện danh sách thường.
+    for (const metric of ['excess', 'sai']) { const html = drill(metric); assert.match(html, /DH-0002/); assert.doesNotMatch(html, /Bỏ lọc/) }
+
     const map = render('year=2026&quarter=3&service=MAP', { 'year=2026&quarter=3&service=MAP': { ...report, service: 'MAP', operatingCosts: { ...costs, monthlyFixedCost: 0, periodMonthCount: 0 } } })
     assert.match(map, /Lãi trước định phí ước tính/)
     assert.match(map, /Chi phí trực tiếp ước tính/)

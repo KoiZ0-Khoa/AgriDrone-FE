@@ -16,8 +16,9 @@ import { RevenuePeriodPicker } from './RevenuePeriodPicker'
 import type { MonthlyBreakdownItem, MonthlyFinancialReport, RevenueFilters, RevenuePeriod, RevenueServiceFilter } from './revenueTypes'
 import {
   REVENUE_MIN_YEAR, cashRefundRows, costLabel, costRows, incompleteReasons, isUnauthorized, parseRevenueFilters, periodBeforeHistory, periodInProgress, periodInline, periodLabel,
-  profitLabel, reportNetRevenue, reportPeriod, revenueCount, revenueDeductions, revenueError, revenueMoney, shiftPeriod, snapshotExpired, vnDateTime,
+  linesOfMetric, parseLineMetric, profitLabel, reportNetRevenue, reportPeriod, revenueCount, revenueDeductions, revenueError, revenueMoney, shiftPeriod, snapshotExpired, vnDateTime,
 } from './revenueWorkflow'
+import type { LineMetric } from './revenueWorkflow'
 import './revenue.css'
 
 const CONTEXT_STALE_MS = 5 * 60_000
@@ -74,6 +75,9 @@ export function RevenueDashboardPage() {
   })
 
   const apply = (next: RevenueFilters) => setParams(api.revenueQuery(next))
+  // Khoản đang xem nằm trên URL: mở hồ sơ hoàn tiền rồi bấm Quay lại vẫn thấy đúng danh sách đơn.
+  const metric = parseLineMetric(params.get('metric'))
+  const selectMetric = (next: LineMetric | null) => setParams(`${api.revenueQuery(filters)}${next ? `&metric=${next}` : ''}`, { replace: next === metric })
   const reload = () => { void client.invalidateQueries({ queryKey: ['revenue-report', session!.email] }) }
 
   // Biểu đồ phải cùng năm và dịch vụ với báo cáo đang hiện.
@@ -114,7 +118,7 @@ export function RevenueDashboardPage() {
           description={revenueError(report.error)}
           action={isUnauthorized(report.error) ? <Button size="small" onClick={logout}>Đăng nhập lại</Button> : <Button size="small" onClick={reload}>Thử lại</Button>} /> : null}
         <div className={'rv-body' + (stale ? ' is-stale' : '')} aria-busy={stale} inert={stale || undefined}>
-          <ReportBody report={report.data} previous={comparable} comparison={comparison}
+          <ReportBody report={report.data} metric={metric} onSelectMetric={selectMetric} previous={comparable} comparison={comparison}
             months={months} monthsLoading={year.isFetching} onSelectMonth={(nextYear, month) => apply({ periodType: 'MONTH', year: nextYear, month, service })} />
         </div>
       </>
@@ -135,8 +139,8 @@ function ReportError({ error, retry, relogin }: { error: unknown; retry: () => v
   return <CommonState type="error" title="Không thể tải báo cáo doanh thu" description={revenueError(error)} retry={error instanceof ApiError && error.status === 400 ? undefined : retry} />
 }
 
-function ReportBody({ report, previous, comparison, months, monthsLoading, onSelectMonth }: {
-  report: MonthlyFinancialReport; previous: MonthlyFinancialReport | undefined; comparison: Comparison
+function ReportBody({ report, metric, onSelectMetric, previous, comparison, months, monthsLoading, onSelectMonth }: {
+  report: MonthlyFinancialReport; metric: LineMetric | null; onSelectMetric: (metric: LineMetric | null) => void; previous: MonthlyFinancialReport | undefined; comparison: Comparison
   months: MonthlyBreakdownItem[] | null | undefined; monthsLoading: boolean; onSelectMonth: (year: number, month: number) => void
 }) {
   const [view, setView] = useState<LineView>('active')
@@ -156,9 +160,12 @@ function ReportBody({ report, previous, comparison, months, monthsLoading, onSel
   </>
 
   const showReconciliation = () => {
+    if (metric) onSelectMetric(null)
     setView('reconcile')
     document.getElementById('chi-tiet-don')?.scrollIntoView({ block: 'start' })
   }
+  // Link cũ trỏ tới khoản không còn đơn nào thì hiện danh sách thường.
+  const shownMetric = metric && linesOfMetric(report.lines, metric).length ? metric : null
   const margin = costs?.estimatedNetProfitMarginPercent
   return <>
     {reasons.length ? <div className="rv-notice" role="status">
@@ -184,52 +191,52 @@ function ReportBody({ report, previous, comparison, months, monthsLoading, onSel
 
     <div className="rv-grid">
       <RevenueMonthlyResults period={period} service={service} months={months} loading={monthsLoading} report={report} onSelectMonth={onSelectMonth} />
-      <ProfitAndLoss report={report} label={label} />
+      <ProfitAndLoss report={report} label={label} onSelect={onSelectMetric} />
     </div>
 
     <div className="rv-grid is-even">
       <section className="rv-card">
         <CardHead title="Dòng tiền" subtitle={label} />
-        <Statement label="Dòng tiền" rows={[
-          { key: 'receipts', label: 'Tiền thực thu', detail: 'Cọc và thanh toán khách đã chuyển', value: report.cashReceipts },
-          ...cashRefundRows(report).map(row => ({ key: row.key, label: row.label, detail: row.hint, value: -row.value })),
+        <Statement label="Dòng tiền" onSelect={onSelectMetric} rows={[
+          { key: 'receipts', label: 'Tiền thực thu', detail: 'Cọc và thanh toán khách đã chuyển', value: report.cashReceipts, metric: 'receipts' },
+          ...cashRefundRows(report).map(row => ({ key: row.key, metric: row.key, label: row.label, detail: row.hint, value: -row.value })),
           ...(report.cashRefunds === 0 ? [{ key: 'no-refund', label: 'Tiền đã hoàn', value: 0 }] : []),
-          { key: 'net', label: 'Dòng tiền thuần', value: report.netCash, kind: 'result' },
+          { key: 'net', label: 'Dòng tiền thuần', value: report.netCash, kind: 'result', metric: 'net-cash' },
         ]} />
       </section>
       <section className="rv-card">
         <CardHead title="Số dư và nghĩa vụ" subtitle={`Tính đến ${vnDateTime(report.asOfUtc ?? report.generatedAt)}`} />
-        <Statement label="Số dư và nghĩa vụ" rows={[
-          { key: 'outstanding', label: 'Còn phải thu', detail: 'Đơn đã chốt giá nhưng khách chưa trả đủ', value: report.outstandingBalances },
-          { key: 'deposits', label: 'Cọc đang giữ', detail: 'Của các đơn chưa công bố kết quả', value: report.depositsHeld },
-          { key: 'pending', label: 'Thanh toán đang chờ', detail: 'Chưa tính vào tiền thực thu', value: report.pendingPayments },
-          { key: 'payable', label: 'Phải hoàn khách', detail: 'Đã duyệt nhưng chưa chuyển khoản', value: report.refundPayable },
-          { key: 'excess', label: 'Khách trả thừa', detail: 'Chưa hoàn lại cho khách', value: report.refundableExcess },
+        <Statement label="Số dư và nghĩa vụ" onSelect={onSelectMetric} rows={[
+          { key: 'outstanding', label: 'Còn phải thu', detail: 'Đơn đã chốt giá nhưng khách chưa trả đủ', value: report.outstandingBalances, metric: 'outstanding' },
+          { key: 'deposits', label: 'Cọc đang giữ', detail: 'Của các đơn chưa công bố kết quả', value: report.depositsHeld, metric: 'deposits' },
+          { key: 'pending', label: 'Thanh toán đang chờ', detail: 'Chưa tính vào tiền thực thu', value: report.pendingPayments, metric: 'pending' },
+          { key: 'payable', label: 'Phải hoàn khách', detail: 'Đã duyệt nhưng chưa chuyển khoản', value: report.refundPayable, metric: 'payable' },
+          { key: 'excess', label: 'Khách trả thừa', detail: 'Chưa hoàn lại cho khách', value: report.refundableExcess, metric: 'excess' },
         ]} />
       </section>
     </div>
 
-    {report.lines.length ? <RevenueOrderLines lines={report.lines} view={view} onViewChange={setView} /> : null}
+    {report.lines.length ? <RevenueOrderLines key={shownMetric ?? 'list'} lines={report.lines} view={view} onViewChange={setView} metric={shownMetric} onClearMetric={() => onSelectMetric(null)} /> : null}
     <TechnicalInfo report={report} />
   </>
 }
 
-function ProfitAndLoss({ report, label }: { report: MonthlyFinancialReport; label: string }) {
+function ProfitAndLoss({ report, label, onSelect }: { report: MonthlyFinancialReport; label: string; onSelect: (metric: LineMetric) => void }) {
   const { service } = report
   const costs = report.operatingCosts
   const rows: StatementRow[] = [
-    { key: 'published', label: 'Giá trị dịch vụ công bố', value: report.publishedServiceValue },
-    ...revenueDeductions(report).map(row => ({ key: row.key, label: row.label, value: -row.value })),
-    { key: 'net-revenue', label: 'Doanh thu thuần', value: reportNetRevenue(report), kind: 'total' },
+    { key: 'published', label: 'Giá trị dịch vụ công bố', value: report.publishedServiceValue, metric: 'published' },
+    ...revenueDeductions(report).map(row => ({ key: row.key, metric: row.key, label: row.label, value: -row.value })),
+    { key: 'net-revenue', label: 'Doanh thu thuần', value: reportNetRevenue(report), kind: 'total', metric: 'net-revenue' },
     ...(costs ? [
-      ...(report.cancellationRetention ? [{ key: 'retention', label: 'Phí giữ lại do hủy đơn', detail: 'Cộng vào lợi nhuận', value: report.cancellationRetention }] : []),
+      ...(report.cancellationRetention ? [{ key: 'retention', label: 'Phí giữ lại do hủy đơn', detail: 'Cộng vào lợi nhuận', value: report.cancellationRetention, metric: 'retention' as const }] : []),
       ...costRows(costs, service).map(row => ({ key: row.key, label: row.label, detail: row.detail, value: -row.value })),
       { key: 'profit', label: profitLabel(service), value: costs.estimatedNetProfit, kind: 'result' as const },
     ] : []),
   ]
   return <section className="rv-card">
     <CardHead title="Lãi và lỗ" subtitle={label} />
-    <Statement label="Lãi và lỗ" rows={rows} />
+    <Statement label="Lãi và lỗ" rows={rows} onSelect={onSelect} />
     {costs ? <p className="rv-footnote">
       {costs.usesMultipleConfigVersions ? 'Chi phí ước tính theo bảng giá có hiệu lực của từng tháng.' : costs.pricingConfigSource === 'DEFAULT_CONFIG' ? 'Chi phí ước tính theo cấu hình mặc định.' : `Chi phí ước tính theo bảng giá phiên bản ${costs.pricingConfigVersion}.`}
       {' '}<Link to="/system/pricing-config">Xem bảng giá</Link>
