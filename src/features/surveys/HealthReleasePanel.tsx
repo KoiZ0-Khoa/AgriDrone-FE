@@ -37,7 +37,7 @@ export function HealthReleasePanel({ token, orderId, orderStatus, summary, appro
   if (stage === 'blocked') body = <StatusNote tone="waiting" title="Chưa thể phê duyệt"
     description={orderStatus !== 'PENDING_REVIEW' ? `Đơn đang ở trạng thái ${orderStatusLabels[orderStatus] ?? orderStatus}, không còn chờ duyệt kết quả.` : 'Xử lý hết các mục còn chặn ở phần Tiến độ kiểm duyệt rồi mới phê duyệt được.'} />
   else if (stage === 'ready') body = <>
-    <p className="form-hint">Phê duyệt chốt toàn bộ quyết định review hiện tại. Sau khi phê duyệt sẽ <strong>không sửa review được nữa</strong>; kết quả chưa hiện cho chủ nông trại cho tới khi phát hành.</p>
+    <p className="form-hint">Phê duyệt chốt toàn bộ quyết định kiểm duyệt hiện tại. Sau khi phê duyệt sẽ <strong>không sửa được nữa</strong>; kết quả chưa hiện cho chủ nông trại cho tới khi phát hành.</p>
     <dl className="detail-list">
       <div><dt>Phát hiện nghi bệnh đã xác nhận</dt><dd>{summary.acceptedFindings}</dd></div>
       <div><dt>Kết luận dự kiến</dt><dd>{conclusionLabels[expectedConclusion(summary.acceptedFindings)]}</dd></div>
@@ -114,7 +114,7 @@ function ApproveModal({ token, orderId, summary, close }: { token: string; order
     okButtonProps={{ disabled: blocked || invalid }} confirmLoading={mutation.isPending} cancelButtonProps={{ disabled: mutation.isPending }}
     closable={!mutation.isPending} mask={{ closable: !mutation.isPending }} keyboard={!mutation.isPending}
     onOk={submit} onCancel={() => { if (!mutation.isPending) void close(stale) }}>
-    <Alert className="workflow-notice" type="warning" showIcon title="Không thể hoàn tác" description="Sau khi phê duyệt, mọi quyết định review bị khóa. Muốn sửa phải làm lại từ lô nhận diện mới." />
+    <Alert className="workflow-notice" type="warning" showIcon title="Không thể hoàn tác" description="Sau khi phê duyệt, mọi quyết định kiểm duyệt bị khóa. Muốn sửa phải làm lại từ lô nhận diện mới." />
     <Space orientation="vertical" size={4}>
       <span>Phát hiện nghi bệnh đã xác nhận: <strong>{summary.acceptedFindings}</strong></span>
       <span>Bác bỏ / không phải bệnh: <strong>{summary.rejectedFindings} / {summary.nonDiseaseFindings}</strong></span>

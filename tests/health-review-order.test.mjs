@@ -114,7 +114,7 @@ test('findingRow prefers reviewed plant/class/position and labels decisions and 
   const classNames = new Map([['SUNBURN', 'Cháy nắng'], ['ANTHRACNOSE', 'Thán thư']])
   const pending = workflow.findingRow({ id: 'f1', observedAt: '2026-10-01T02:00:00Z', resolutionState: 'PENDING_REVIEW', original, review: null, blockingReasons: ['Unreviewed'] }, plantCodes, classNames)
   assert.equal(pending.className, 'Cháy nắng'); assert.equal(pending.plantLabel, 'Chưa gắn trụ'); assert.equal(pending.plantId, null)
-  assert.equal(pending.decision, 'Pending'); assert.equal(pending.decisionLabel, 'Chưa review'); assert.deepEqual(pending.blockingReasons, ['Chưa review'])
+  assert.equal(pending.decision, 'Pending'); assert.equal(pending.decisionLabel, 'Chưa kiểm duyệt'); assert.deepEqual(pending.blockingReasons, ['Chưa kiểm duyệt'])
   assert.equal(pending.lat, 10.46)
   const corrected = workflow.findingRow({ id: 'f1', observedAt: 'x', resolutionState: 'RESOLVED', original, blockingReasons: [],
     review: { reviewId: 'rv', version: 1, decision: 'Correct', reviewedBy: 'u', reviewedAt: 'y', reason: 'gắn trụ', snapshot: { PlantId: 'P-1', ClassCode: 'ANTHRACNOSE', Position: [106.5, 10.5] } } }, plantCodes, classNames)
@@ -205,7 +205,7 @@ test('buildBoundaryReview links the current finding review except for NeedsEvide
   assert.deepEqual(exclude, { operationId: 'op-1', batchId: 'b', expectedResultVersion: 5, expectedExceptionVersion: 77, expectedReviewVersion: null, decision: 'ExcludeEvidence', reason: 'ngoài vườn', evidenceMediaIds: [], findingId: 'f-1', findingReviewId: 'rv-9' })
   const needs = workflow.buildBoundaryReview({ batchId: 'b', resultVersion: 5 }, exceptionItem('src', { reviewId: 'x', version: 3 }), null, 'NeedsEvidence', 'chờ', 'op-2')
   assert.equal('findingId' in needs, false); assert.equal(needs.expectedReviewVersion, 3)
-  assert.throws(() => workflow.buildBoundaryReview({ batchId: 'b', resultVersion: 5 }, exceptionItem('src'), findingItem('f', 's'), 'ExcludeEvidence', 'x', 'op'), /chưa được review/)
+  assert.throws(() => workflow.buildBoundaryReview({ batchId: 'b', resultVersion: 5 }, exceptionItem('src'), findingItem('f', 's'), 'ExcludeEvidence', 'x', 'op'), /chưa được kiểm duyệt/)
   const calls = capture({ ...outcome, operationId: 'op-1' })
   await api.reviewHealthBoundaryException('tok', 'order-1', 'ex-1', exclude)
   assert.deepEqual(calls[0].body, exclude)

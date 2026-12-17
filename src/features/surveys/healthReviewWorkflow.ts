@@ -4,23 +4,23 @@ import type { BoundaryDecision, BoundaryExceptionOriginal, FindingOriginal, Guid
 // Mã lỗi PlantHealthReview.* lấy từ PlantHealthReviewService*.cs (mốc BE fda57ec).
 const errorMessages: Record<string, string> = {
   'PlantHealthReview.NotFound': 'Không tìm thấy kết quả khảo sát sức khỏe cây của đơn này, hoặc bạn không được phân công đơn này.',
-  'PlantHealthReview.CurrentUserRequired': 'Phiên đăng nhập không hợp lệ. Hãy đăng nhập lại bằng tài khoản System Manager.',
-  'PlantHealthReview.InvalidRequest': 'Yêu cầu review không hợp lệ (thiếu lý do, quá số lượng hoặc bộ lọc sai).',
+  'PlantHealthReview.CurrentUserRequired': 'Phiên đăng nhập không hợp lệ. Hãy đăng nhập lại bằng tài khoản quản lý vận hành.',
+  'PlantHealthReview.InvalidRequest': 'Yêu cầu kiểm duyệt không hợp lệ (thiếu lý do, quá số lượng hoặc bộ lọc sai).',
   'PlantHealthReview.InvalidDecision': 'Quyết định này không áp dụng được cho mục đã chọn.',
   'PlantHealthReview.InvalidEvidence': 'Bằng chứng không hợp lệ. Vị trí sát ranh giới cần kèm ảnh bằng chứng.',
   'PlantHealthReview.InvalidGeometry': 'Vị trí/vùng phải nằm trong ranh giới nông trại lúc bay khảo sát.',
   'PlantHealthReview.InvalidAssociation': 'Liên kết với trụ cây hoặc phát hiện không hợp lệ. Phát hiện cần gắn với một trụ có thật trên bản đồ lúc bay.',
-  'PlantHealthReview.CatalogueMismatch': 'Danh mục nhãn bệnh hiện tại không khớp với phiên bản dữ liệu của lần nhận diện. Liên hệ System Admin kiểm tra danh mục.',
-  'PlantHealthReview.VersionConflict': 'Dữ liệu review đã thay đổi. Tải lại danh sách rồi thao tác lại.',
+  'PlantHealthReview.CatalogueMismatch': 'Danh mục nhãn bệnh hiện tại không khớp với phiên bản dữ liệu của lần nhận diện. Liên hệ quản trị viên kiểm tra danh mục.',
+  'PlantHealthReview.VersionConflict': 'Dữ liệu kiểm duyệt đã thay đổi. Tải lại danh sách rồi thao tác lại.',
   'PlantHealthReview.OperationConflict': 'Mã thao tác đã dùng cho một yêu cầu khác. Tải lại trang rồi thao tác lại.',
-  'PlantHealthReview.ResultLocked': 'Kết quả không còn ở trạng thái chờ kiểm duyệt nên không thể review.',
-  'PlantHealthReview.BatchChanged': 'Lô dữ liệu nhận diện vừa được thay mới. Tải lại trước khi review.',
-  'PlantHealthReview.DependencyChanged': 'Review của phát hiện liên quan đã thay đổi. Tải lại rồi chọn lại.',
+  'PlantHealthReview.ResultLocked': 'Kết quả không còn ở trạng thái chờ kiểm duyệt nên không thể cập nhật.',
+  'PlantHealthReview.BatchChanged': 'Lô dữ liệu nhận diện vừa được thay mới. Tải lại trước khi kiểm duyệt.',
+  'PlantHealthReview.DependencyChanged': 'Quyết định của phát hiện liên quan đã thay đổi. Tải lại rồi chọn lại.',
   'PlantHealthReview.GuidanceNotApplicable': 'Hướng dẫn xử lý không còn áp dụng cho loại bệnh đã duyệt.',
   // Giai đoạn 3 (PlantHealthReviewService.Approval/Publication/Comparison.cs).
   'PlantHealthReview.ApprovalBlocked': 'Còn mục chưa xử lý hoặc vị trí/bằng chứng chưa hợp lệ nên chưa phê duyệt được. Tải lại để xem mục còn chặn.',
   'PlantHealthReview.ProvenanceIncomplete': 'Thiếu thông tin nguồn gốc (ảnh đầu vào, người duyệt, lý do hoặc bằng chứng) nên không thể phê duyệt/phát hành.',
-  'PlantHealthReview.SourceContextChanged': 'Dữ liệu chuyến bay, bản đồ hoặc lô nhận diện gốc đã thay đổi so với lúc review. Tải lại để kiểm tra.',
+  'PlantHealthReview.SourceContextChanged': 'Dữ liệu chuyến bay, bản đồ hoặc lô nhận diện gốc đã thay đổi so với lúc kiểm duyệt. Tải lại để kiểm tra.',
   'PlantHealthReview.ApprovalSnapshotChanged': 'Bản phê duyệt không còn khớp dữ liệu hiện tại. Tải lại trước khi phát hành.',
   'PlantHealthReview.PublicationBlocked': 'Một quyết định đã duyệt không còn hiệu lực (ví dụ hướng dẫn xử lý hết hạn) nên chưa phát hành được.',
   'PlantHealthReview.InvalidPublication': 'Nội dung phát hành không hợp lệ. Liên hệ quản trị viên kèm mã tra cứu.',
@@ -30,29 +30,29 @@ export function healthReviewError(error: unknown) {
   if (error instanceof ApiError) {
     if (error.code && errorMessages[error.code]) return errorMessages[error.code]
     if (error.status === 401) return 'Phiên đăng nhập đã hết hạn. Hãy đăng nhập lại.'
-    if (error.status === 403) return 'Bạn không có quyền review đơn khảo sát này.'
+    if (error.status === 403) return 'Bạn không có quyền kiểm duyệt đơn khảo sát này.'
     if (error.status === 404) return errorMessages['PlantHealthReview.NotFound']
     if (error.status === 409) return errorMessages['PlantHealthReview.VersionConflict']
   }
   if (error instanceof TypeError) return 'Không kết nối được máy chủ. Hãy kiểm tra kết nối và thử lại.'
-  return error instanceof Error ? error.message : 'Không thể xử lý yêu cầu review.'
+  return error instanceof Error ? error.message : 'Không thể xử lý yêu cầu kiểm duyệt.'
 }
 export const isReviewVersionConflict = (error: unknown) => error instanceof ApiError &&
   ['PlantHealthReview.VersionConflict', 'PlantHealthReview.BatchChanged', 'PlantHealthReview.DependencyChanged'].includes(error.code ?? '')
 
 export const findingDecisionLabels: Record<string, string> = {
-  Pending: 'Chưa review', Approve: 'Xác nhận bệnh', Correct: 'Đã sửa', Reject: 'Bác bỏ', NonDisease: 'Không phải bệnh', Ambiguous: 'Chưa chắc chắn',
+  Pending: 'Chưa kiểm duyệt', Approve: 'Xác nhận bệnh', Correct: 'Đã sửa', Reject: 'Bác bỏ', NonDisease: 'Không phải bệnh', Ambiguous: 'Chưa chắc chắn',
 }
 export const boundaryDecisionLabels: Record<string, string> = {
   AcceptCorrectedPosition: 'Chấp nhận vị trí', ExcludeEvidence: 'Loại bỏ chứng cứ', NeedsEvidence: 'Cần thêm bằng chứng',
 }
-export const resolutionStateLabels: Record<string, string> = { PENDING_REVIEW: 'Chờ review', NEEDS_REVIEW: 'Cần xử lý', RESOLVED: 'Đã xử lý' }
+export const resolutionStateLabels: Record<string, string> = { PENDING_REVIEW: 'Chờ kiểm duyệt', NEEDS_REVIEW: 'Cần xử lý', RESOLVED: 'Đã xử lý' }
 export const blockingReasonLabels: Record<string, string> = {
-  Unreviewed: 'Chưa review', Ambiguous: 'Đánh dấu chưa chắc chắn', AnnotationRuleChanged: 'Quy tắc gán nhãn đã đổi',
+  Unreviewed: 'Chưa kiểm duyệt', Ambiguous: 'Đánh dấu chưa chắc chắn', AnnotationRuleChanged: 'Quy tắc gán nhãn đã đổi',
   CatalogueChanged: 'Danh mục bệnh đã đổi', PlantAssociationChanged: 'Trụ cây liên kết đã đổi',
-  UnresolvedBoundaryException: 'Chưa có quyết định cuối cùng', StaleBoundaryAssociation: 'Review phát hiện liên quan đã đổi',
+  UnresolvedBoundaryException: 'Chưa có quyết định cuối cùng', StaleBoundaryAssociation: 'Quyết định phát hiện liên quan đã đổi',
   InvalidExclusion: 'Chỉ loại bỏ được khi phát hiện bị bác bỏ', InvalidBoundaryResolution: 'Phát hiện liên quan chưa được xác nhận hợp lệ',
-  UnreviewedZone: 'Vùng chưa review', AmbiguousZone: 'Vùng chưa chắc chắn', UnresolvedZoneMembers: 'Vùng chưa có thành viên',
+  UnreviewedZone: 'Vùng chưa kiểm duyệt', AmbiguousZone: 'Vùng chưa chắc chắn', UnresolvedZoneMembers: 'Vùng chưa có thành viên',
   StaleMemberReview: 'Review thành viên đã đổi', MissingGuidanceDecision: 'Chưa chọn hướng dẫn', GuidanceNotApplicable: 'Hướng dẫn không còn áp dụng',
 }
 
@@ -228,7 +228,7 @@ export function linkedFinding(exception: HealthReviewItem, findings: HealthRevie
 export function boundaryOptions(finding: HealthReviewItem | null): { allowed: BoundaryDecision[]; hint: string | null } {
   if (!finding) return { allowed: ['NeedsEvidence'], hint: 'Không tìm thấy phát hiện tương ứng trong lô hiện tại — chỉ có thể đánh dấu cần thêm bằng chứng.' }
   const decision = finding.review?.decision
-  if (!decision || decision === 'Ambiguous') return { allowed: ['NeedsEvidence'], hint: 'Review phát hiện liên quan trước (Bác bỏ / Không phải bệnh để loại bỏ chứng cứ; Xác nhận / Sửa để chấp nhận vị trí).' }
+  if (!decision || decision === 'Ambiguous') return { allowed: ['NeedsEvidence'], hint: 'Kiểm duyệt phát hiện liên quan trước (Bác bỏ / Không phải bệnh để loại bỏ chứng cứ; Xác nhận / Sửa để chấp nhận vị trí).' }
   if (decision === 'Reject' || decision === 'NonDisease') return { allowed: ['ExcludeEvidence', 'NeedsEvidence'], hint: null }
   if (finding.blockingReasons.length > 0) return { allowed: ['NeedsEvidence'], hint: 'Phát hiện liên quan còn mục chặn — xử lý xong phát hiện đó trước khi chấp nhận vị trí.' }
   return { allowed: ['AcceptCorrectedPosition', 'NeedsEvidence'], hint: null }
@@ -248,7 +248,7 @@ export const boundaryDecisionHints: Record<BoundaryDecision, string> = {
 }
 export function buildBoundaryReview(page: { batchId: string; resultVersion: number }, exception: HealthReviewItem, finding: HealthReviewItem | null, decision: BoundaryDecision, reason: string, operationId: string) {
   const link = decision === 'NeedsEvidence' ? {} : (() => {
-    if (!finding?.review) throw new Error('Phát hiện liên quan chưa được review.')
+    if (!finding?.review) throw new Error('Phát hiện liên quan chưa được kiểm duyệt.')
     return { findingId: finding.id, findingReviewId: finding.review.reviewId }
   })()
   return { operationId, batchId: page.batchId, expectedResultVersion: page.resultVersion, ...boundaryVersions(exception), decision, reason, evidenceMediaIds: [] as string[], ...link }
@@ -256,7 +256,7 @@ export function buildBoundaryReview(page: { batchId: string; resultVersion: numb
 
 // B7 — vùng bệnh theo đơn. Quy tắc lấy từ PlantHealthReviewService.Commands.cs (ReviewZoneAsync/ReviewGuidanceAsync)
 // và .Validation.cs (ZoneIssues).
-export const zoneDecisionLabels: Record<string, string> = { Pending: 'Chưa review', Approve: 'Xác nhận vùng', Correct: 'Đã sửa', Reject: 'Bác bỏ vùng', Ambiguous: 'Chưa chắc chắn' }
+export const zoneDecisionLabels: Record<string, string> = { Pending: 'Chưa kiểm duyệt', Approve: 'Xác nhận vùng', Correct: 'Đã sửa', Reject: 'Bác bỏ vùng', Ambiguous: 'Chưa chắc chắn' }
 export const guidanceDecisionLabels: Record<string, string> = { Select: 'Áp dụng hướng dẫn', RejectAll: 'Không áp dụng hướng dẫn nào', NeedsEvidence: 'Cần thêm bằng chứng' }
 export const isAccepted = (decision: string | null | undefined) => decision === 'Approve' || decision === 'Correct'
 

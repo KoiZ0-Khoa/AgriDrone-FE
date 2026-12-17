@@ -102,7 +102,7 @@ export function ManagerPlantHealthMapPage() {
 
     {mapQuery.isPending ? <CommonState type="loading" title="Đang tải bản đồ sức khỏe cây" />
       : mapQuery.isError ? <CommonState type="error" description={plantHealthMapError(mapQuery.error)} retry={() => mapQuery.refetch()} />
-      : !mapQuery.data.baseMap ? <CommonState type="empty" title="Chưa có bản đồ nền" description="Nông trại này chưa publish bản đồ nền (nhiệm vụ Publish GPS cây) nên chưa thể hiển thị bản đồ sức khỏe." />
+      : !mapQuery.data.baseMap ? <CommonState type="empty" title="Chưa có bản đồ nền" description="Nông trại này chưa phát hành bản đồ nền (nhiệm vụ phát hành tọa độ GPS cây) nên chưa thể hiển thị bản đồ sức khỏe." />
       : <>
         <section className="resource-panel">
           <div className="resource-panel-heading"><div><strong>Thống kê</strong><span>Tổng hợp từ {mapQuery.data.summary.totalPlants} trụ cây</span></div></div>
@@ -118,7 +118,7 @@ export function ManagerPlantHealthMapPage() {
         </section>
 
         <section className="resource-panel workflow-section">
-          <div className="resource-panel-heading"><div><strong>Bản đồ</strong><span>Click vào 1 cây để xem chi tiết vết bệnh/trái.</span></div></div>
+          <div className="resource-panel-heading"><div><strong>Bản đồ</strong><span>Nhấn vào 1 cây để xem chi tiết vết bệnh hoặc trái.</span></div></div>
           <Alert className="workflow-notice" type="info" showIcon title="Màu trụ là kết quả AI, chưa qua kiểm duyệt"
             description="Quyết định Bác bỏ / Không phải bệnh / Sửa ở trang Kiểm duyệt kết quả của đơn khảo sát chưa được phản ánh lên màu trụ trên bản đồ này. Vùng bệnh thì có cập nhật theo kết quả kiểm duyệt." />
           <div style={{ height: 560, marginTop: 12 }}>

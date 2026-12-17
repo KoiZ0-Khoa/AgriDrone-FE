@@ -20,12 +20,12 @@ import { StatusNote } from '../../components/StatusNote'
 // Các việc còn chặn nút Phê duyệt (Giai đoạn 3), theo đúng bộ đếm của review-summary.
 export function reviewBlockers(summary: HealthReviewSummary) {
   return [
-    { key: 'unreviewedFindings', label: 'Phát hiện chưa review', count: summary.unreviewedFindings },
+    { key: 'unreviewedFindings', label: 'Phát hiện chưa kiểm duyệt', count: summary.unreviewedFindings },
     { key: 'ambiguousFindings', label: 'Phát hiện đánh dấu chưa chắc chắn', count: summary.ambiguousFindings },
     { key: 'unresolvedBoundaryExceptions', label: 'Ngoại lệ ranh giới chưa xử lý', count: summary.unresolvedBoundaryExceptions },
-    { key: 'undecidedZones', label: 'Vùng bệnh chưa review', count: summary.undecidedZones },
+    { key: 'undecidedZones', label: 'Vùng bệnh chưa kiểm duyệt', count: summary.undecidedZones },
     { key: 'invalidGuidance', label: 'Vùng bệnh thiếu/sai hướng dẫn xử lý', count: summary.invalidGuidance },
-    { key: 'staleDependencies', label: 'Review cần làm lại do dữ liệu liên quan đã đổi', count: summary.staleDependencies },
+    { key: 'staleDependencies', label: 'Mục cần kiểm duyệt lại do dữ liệu liên quan đã đổi', count: summary.staleDependencies },
   ].filter(item => item.count > 0)
 }
 
@@ -53,7 +53,7 @@ export function ManagerHealthReviewPage() {
   if (context.isError) return <>{back}<CommonState type="error" description={workflowError(context.error)} retry={refresh} /></>
   if (!context.data) return <>{back}<CommonState type="forbidden" description="Đơn không còn thuộc các nông trại bạn đang được phân công." /></>
   const order = context.data
-  if (order.surveyServiceCode !== 'PLANT_HEALTH') return <>{back}<CommonState type="empty" title="Đơn này không phải dịch vụ khảo sát sức khỏe cây" description="Chỉ đơn Plant Health mới có bước kiểm duyệt kết quả bệnh." /></>
+  if (order.surveyServiceCode !== 'PLANT_HEALTH') return <>{back}<CommonState type="empty" title="Đơn này không phải dịch vụ khảo sát sức khỏe cây" description="Chỉ đơn khảo sát sức khỏe cây mới có bước kiểm duyệt kết quả bệnh." /></>
 
   const notFound = summary.error instanceof ApiError && summary.error.status === 404
   const data = summary.data
@@ -70,27 +70,27 @@ export function ManagerHealthReviewPage() {
       </Space>
     </section>
 
-    {order.status !== 'PENDING_REVIEW' ? <StatusNote tone="neutral" title={`Đơn đang ở trạng thái: ${orderStatusLabels[order.status] ?? order.status}`} description="Chỉ review được khi đơn ở trạng thái Chờ duyệt kết quả. Các thao tác review sẽ bị khóa." /> : null}
+    {order.status !== 'PENDING_REVIEW' ? <StatusNote tone="neutral" title={`Đơn đang ở trạng thái: ${orderStatusLabels[order.status] ?? order.status}`} description="Chỉ kiểm duyệt được khi đơn ở trạng thái Chờ duyệt kết quả. Các thao tác kiểm duyệt sẽ bị khóa." /> : null}
 
     {summary.isPending ? <CommonState type="loading" title="Đang tải tiến độ kiểm duyệt" />
-      : notFound ? <CommonState type="empty" title="Chưa có kết quả sơ bộ để kiểm duyệt" description="Cần chạy nhận diện bệnh và gửi kết quả sơ bộ từ Mission dịch vụ của đơn này trước." />
+      : notFound ? <CommonState type="empty" title="Chưa có kết quả sơ bộ để kiểm duyệt" description="Cần chạy nhận diện bệnh và gửi kết quả sơ bộ từ nhiệm vụ bay dịch vụ của đơn này trước." />
       : summary.isError ? <CommonState type="error" description={healthReviewError(summary.error)} retry={() => summary.refetch()} />
       : data ? <section className="resource-panel">
-        <div className="resource-panel-heading"><div><strong>Tiến độ kiểm duyệt</strong><span>Phiên bản kết quả {data.resultVersion} · lượt review {data.reviewRevision}</span></div>
+        <div className="resource-panel-heading"><div><strong>Tiến độ kiểm duyệt</strong><span>Phiên bản kết quả {data.resultVersion} · lượt kiểm duyệt {data.reviewRevision}</span></div>
           {data.readyForApproval ? <Tag color="success">Sẵn sàng phê duyệt</Tag> : <Tag color="warning">Chưa sẵn sàng phê duyệt</Tag>}</div>
         <dl className="detail-list">
           <div><dt>Phát hiện đã xác nhận</dt><dd>{data.acceptedFindings}</dd></div>
           <div><dt>Phát hiện bị bác bỏ</dt><dd>{data.rejectedFindings}</dd></div>
           <div><dt>Không phải bệnh</dt><dd>{data.nonDiseaseFindings}</dd></div>
-          <div><dt>Chưa review</dt><dd>{data.unreviewedFindings}</dd></div>
+          <div><dt>Chưa kiểm duyệt</dt><dd>{data.unreviewedFindings}</dd></div>
           <div><dt>Vùng bệnh đã duyệt / bác bỏ</dt><dd>{data.approvedZones} / {data.rejectedZones}</dd></div>
         </dl>
         {blockers.length > 0 ? <Alert className="workflow-notice" type="warning" showIcon title="Còn việc cần xử lý trước khi phê duyệt"
           description={<ul>{blockers.map(item => <li key={item.key}>{item.label}: <strong>{item.count}</strong></li>)}</ul>} />
           : data.readyForApproval ? <StatusNote tone="success" title="Đã xử lý hết các mục chặn" description="Phê duyệt kết quả ở phần Phê duyệt & phát hành bên dưới." />
-          : approval.data ? <StatusNote tone="success" title="Kết quả đã được phê duyệt" description="Các quyết định review đã bị khóa." />
+          : approval.data ? <StatusNote tone="success" title="Kết quả đã được phê duyệt" description="Các quyết định kiểm duyệt đã bị khóa." />
           : <StatusNote tone="waiting" title="Chưa sẵn sàng phê duyệt" description="Không còn mục chặn được đếm, nhưng kết quả chưa đủ điều kiện (ví dụ danh mục nhãn bệnh chưa khớp, hoặc đơn không ở trạng thái chờ duyệt)." />}
-        {data.undecidedZones > 0 || data.invalidGuidance > 0 ? <p className="form-hint">Review vùng bệnh và chọn hướng dẫn xử lý theo đơn chưa có trên giao diện.</p> : null}
+        {data.undecidedZones > 0 || data.invalidGuidance > 0 ? <p className="form-hint">Kiểm duyệt vùng bệnh và chọn hướng dẫn xử lý theo đơn chưa có trên giao diện.</p> : null}
       </section> : null}
     {data ? approval.isPending ? <CommonState type="loading" title="Đang tải trạng thái phê duyệt" />
       : approval.isError ? <CommonState type="error" description={healthReviewError(approval.error)} retry={() => approval.refetch()} />

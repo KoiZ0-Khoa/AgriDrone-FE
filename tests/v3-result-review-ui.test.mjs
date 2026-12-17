@@ -39,7 +39,7 @@ test('V3 result review page renders MAP count and freeze, COMBO decisions, and t
       return renderToStaticMarkup(h(QueryClientProvider, { client }, h(MemoryRouter, { initialEntries: ['/manager/orders/order/result-review'] }, h(AuthProvider, null, h(Routes, null, h(Route, { path: '/manager/orders/:orderId/result-review', element: h(ManagerResultReviewPage) }))))))
     }
     const map = render(mapReview)
-    assert.match(map, /MAP · Bản đồ và đếm trụ/)
+    assert.match(map, /Bản đồ &amp; đếm trụ/)
     assert.match(map, /1\.234 trụ/)
     assert.match(map, /Chưa chốt/)
     assert.match(map, /Chốt kết quả nội bộ/)

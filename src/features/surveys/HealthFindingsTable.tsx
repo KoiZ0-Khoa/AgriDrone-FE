@@ -83,7 +83,7 @@ export function HealthFindingsTable({ token, orderId, farmId, tenantId, canRevie
   const diseaseLabels = catalogue.data ? catalogue.data.labels.filter(label => label.labelKind === 'SUSPECTED_DISEASE') : null
   function finish(outcome: HealthReviewOutcome) {
     void message.success(outcome.isReplay ? 'Yêu cầu này đã được ghi nhận trước đó; không ghi trùng.' : `Đã lưu quyết định cho ${outcome.reviews.length} phát hiện.`)
-    if (outcome.invalidatedZoneIds.length > 0) void message.warning(`${outcome.invalidatedZoneIds.length} vùng bệnh cần review lại vì thành viên đã thay đổi.`)
+    if (outcome.invalidatedZoneIds.length > 0) void message.warning(`${outcome.invalidatedZoneIds.length} vùng bệnh cần kiểm duyệt lại vì thành viên đã thay đổi.`)
     setReview(null); setCorrecting(null); resetSelection(); void reload()
   }
   function closeDialog(reloadNeeded: boolean) {
@@ -103,7 +103,7 @@ export function HealthFindingsTable({ token, orderId, farmId, tenantId, canRevie
   </Space></div>
 
   const actions = canReview && pageData ? <div className="workflow-toolbar"><Space wrap>
-    <span className="form-hint">{selectedRows.length > 0 ? `Đã chọn ${selectedRows.length} phát hiện` : 'Chọn phát hiện trong trang để review'}</span>
+    <span className="form-hint">{selectedRows.length > 0 ? `Đã chọn ${selectedRows.length} phát hiện` : 'Chọn phát hiện trong trang để kiểm duyệt'}</span>
     {(['Reject', 'NonDisease'] as const).map(value => <Button key={value} disabled={!writable || selectedRows.length === 0} onClick={() => open(value)}>{bulkDecisionCopy[value].button}</Button>)}
     <Tooltip title={cannotApprove.length > 0 ? `${cannotApprove.length} phát hiện chưa được AI gắn trụ — bỏ chọn, hoặc dùng "Sửa" để chọn trụ.` : undefined}>
       <Button danger disabled={!writable || selectedRows.length === 0 || cannotApprove.length > 0} onClick={() => open('Approve')}>{bulkDecisionCopy.Approve.button}</Button>
@@ -115,9 +115,9 @@ export function HealthFindingsTable({ token, orderId, farmId, tenantId, canRevie
   </Space></div> : null
 
   return <section className="resource-panel workflow-section">
-    <div className="resource-panel-heading"><div><strong>Phát hiện cần duyệt</strong><span>{pageData ? decision === 'Pending' && !resolutionState ? `${pageData.totalCount} phát hiện chưa review` : `${pageData.totalCount} phát hiện${resolutionState || decision ? ' khớp bộ lọc' : ''}` : 'Kết quả AI nhận diện theo từng ảnh'}</span></div></div>
+    <div className="resource-panel-heading"><div><strong>Phát hiện cần duyệt</strong><span>{pageData ? decision === 'Pending' && !resolutionState ? `${pageData.totalCount} phát hiện chưa kiểm duyệt` : `${pageData.totalCount} phát hiện${resolutionState || decision ? ' khớp bộ lọc' : ''}` : 'Kết quả AI nhận diện theo từng ảnh'}</span></div></div>
     {filters}
-    {pageData && !pageData.isCurrentBatch ? <Alert className="workflow-notice" type="warning" showIcon title="Đây không phải lô dữ liệu đang hiệu lực" description="Kết quả nhận diện đã được thay bằng lô mới. Tải lại trang để xem lô hiện tại; không review trên lô cũ." /> : null}
+    {pageData && !pageData.isCurrentBatch ? <Alert className="workflow-notice" type="warning" showIcon title="Đây không phải lô dữ liệu đang hiệu lực" description="Kết quả nhận diện đã được thay bằng lô mới. Tải lại trang để xem lô hiện tại; không kiểm duyệt trên lô cũ." /> : null}
     {actions}
     {findings.isError ? <CommonState type="error" description={healthReviewError(findings.error)} retry={() => findings.refetch()} /> : <>
       <Table<FindingRow> rowKey="id" size="small" loading={findings.isFetching} dataSource={rows} pagination={false} scroll={{ x: 1100 }}
@@ -126,7 +126,7 @@ export function HealthFindingsTable({ token, orderId, farmId, tenantId, canRevie
           onSelect: (row, selected) => setSelectedIds(previous => selected ? [...previous.filter(id => id !== row.id), row.id] : previous.filter(id => id !== row.id)),
           onSelectAll: selectAll,
         } : undefined}
-        locale={{ emptyText: decision === 'Pending' && !resolutionState ? 'Đã review hết phát hiện. Chọn "Mọi quyết định" để xem lại hoặc đổi quyết định.'
+        locale={{ emptyText: decision === 'Pending' && !resolutionState ? 'Đã kiểm duyệt hết phát hiện. Chọn "Mọi quyết định" để xem lại hoặc đổi quyết định.'
           : resolutionState || decision ? 'Không có phát hiện khớp bộ lọc.' : 'Không có phát hiện nào trong kết quả này.' }}
         columns={[
           { title: 'Loại nghi ngờ', render: (_, row) => <>
