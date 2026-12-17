@@ -37,7 +37,7 @@ export function ManagerFarmsPage() {
     </section>
 
     {schedule.isSuccess ? (
-      <section className="dw-panel" aria-label="Trạng thái điều phối hiện tại">
+      <section className="dw-panel dw-dispatch-panel" aria-label="Trạng thái điều phối hiện tại">
         {activeAssignment ? (
           <StatusNote
             tone={activeAssignment.assignmentStatus === 'ASSIGNED' ? 'waiting' : activeAssignment.isOverdue ? 'attention' : 'progress'}
@@ -80,7 +80,7 @@ export function ManagerFarmsPage() {
       <section className="dw-panel">
         <DashboardSectionHeading title="Đơn được giao" to="/manager/orders" />
         {!orders.data && orders.isPending ? <DashboardState loading empty="" /> : !orders.data && orders.isError ? <DashboardState empty="" error={workflowError(orders.error)} retry={() => { void orders.refetch() }} /> : !assignedOrders.length ? <DashboardState empty="Chưa có đơn khảo sát"><p>Các đơn được giao sẽ xuất hiện tại đây.</p></DashboardState> : <div className="dw-request-list">{assignedOrders.slice(0, 4).map(order => <Link className="dw-request-row" to={'/manager/orders/' + encodeURIComponent(order.surveyOrderId)} key={order.surveyOrderId}>
-          <span className="dw-row-copy"><span className="dw-row-code">{readableCode(order.orderNumber) ?? dateTime(order.createdAt)}</span><strong>{order.farmName}</strong><small>{order.surveyServiceName}</small><span className={'dw-badge ' + (order.status === 'COMPLETED' ? 'is-green' : order.status === 'CANCELLED' ? 'is-neutral' : 'is-amber')}>{orderStatusLabels[order.status] ?? order.status}</span>{order.assignmentStatus === 'ASSIGNED' ? <span className="dw-badge is-amber">{assignmentStatusLabel('ASSIGNED')}</span> : null}{order.isDeadlineOverdue && order.assignmentStatus !== 'CHECKED_OUT' ? <span className="dw-badge is-red">Quá hạn bay</span> : null}{order.currentAppointmentStatus === 'RESCHEDULE_REQUESTED' ? <span className="dw-badge is-amber">Chủ vườn yêu cầu đổi lịch</span> : null}</span>
+          <span className="dw-row-copy"><span className="dw-row-code">{readableCode(order.orderNumber) ?? dateTime(order.createdAt)}</span><strong>{order.farmName}</strong><small>{order.surveyServiceName}</small><span className="dw-badge-row"><span className={'dw-badge ' + (order.status === 'COMPLETED' ? 'is-green' : order.status === 'CANCELLED' ? 'is-neutral' : 'is-amber')}>{orderStatusLabels[order.status] ?? order.status}</span>{order.assignmentStatus === 'ASSIGNED' ? <span className="dw-badge is-amber">{assignmentStatusLabel('ASSIGNED')}</span> : null}{order.isDeadlineOverdue && order.assignmentStatus !== 'CHECKED_OUT' ? <span className="dw-badge is-red">Quá hạn bay</span> : null}{order.currentAppointmentStatus === 'RESCHEDULE_REQUESTED' ? <span className="dw-badge is-amber">Chủ vườn yêu cầu đổi lịch</span> : null}</span></span>
           <ArrowRightOutlined className="dw-row-arrow" aria-hidden="true" />
         </Link>)}</div>}
       </section>

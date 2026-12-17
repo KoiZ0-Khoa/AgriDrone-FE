@@ -59,6 +59,7 @@
 .workspace-dashboard .dw-badge { display: inline-flex; align-items: center; justify-content: center; max-width: 210px; padding: 4px 8px; border: 1px solid transparent; border-radius: 5px; font-size: 14px; font-weight: 500; line-height: 1.5; text-align: center; }
 .workspace-dashboard .dw-badge.is-green { border-color: #dcebdc; background: #f0f7ee; color: #326239; }
 .workspace-dashboard .dw-badge.is-amber { border-color: #f0e4c7; background: #fcf7e9; color: #85621d; }
+.workspace-dashboard .dw-badge.is-red { border-color: #f3cbc7; background: #fef2f2; color: #b42318; }
 .workspace-dashboard .dw-badge.is-neutral { border-color: #e4e8e3; background: #f4f6f3; color: #627067; }
 .workspace-dashboard .dw-row-arrow { color: #839389; font-size: 14px; }
 .workspace-dashboard .dw-panel-footer { display: flex; justify-content: space-between; align-items: center; gap: 12px; padding: 12px 24px; border-top: 1px solid var(--dw-line); color: var(--dw-muted); font-size: 14px; }
