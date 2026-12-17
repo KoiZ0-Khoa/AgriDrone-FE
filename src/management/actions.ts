@@ -155,4 +155,4 @@ export function farmAction(token: string, farmId: string, farm: api.FarmUpdate):
 export const isActive = (status: api.Status) => status === 0 || status === 'ACTIVE' || status === 'Active'
 export const isOwnerRole = (role?: api.MemberRole) => role === 0 || role === 'OWNER' || role === 'Owner'
 export const isAdminRole = (role?: api.MemberRole) => role === 1 || role === 'TENANT_ADMIN' || role === 'TenantAdmin'
-export const roleLabel = (role?: api.MemberRole) => isOwnerRole(role) ? 'Owner' : isAdminRole(role) ? 'Quản trị viên' : role === 2 || role === 'MEMBER' || role === 'Member' ? 'Thành viên' : 'Chưa xác định'
+export const roleLabel = (role?: api.MemberRole) => isOwnerRole(role) ? 'Chủ đơn vị' : isAdminRole(role) ? 'Quản trị viên' : role === 2 || role === 'MEMBER' || role === 'Member' ? 'Thành viên' : 'Chưa xác định'

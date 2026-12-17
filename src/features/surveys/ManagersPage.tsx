@@ -29,13 +29,13 @@ export function ManagersPage() {
   function filter(key: keyof typeof filters, value: string) { setPage(1); setFilters(previous => ({ ...previous, [key]: value })) }
   function stateAction(manager: Manager): Action {
     const activate = manager.status !== 'ACTIVE'
-    return { title: `${activate ? 'Kích hoạt' : 'Đình chỉ'} · ${manager.fullName}`, description: activate ? 'Sau khi kích hoạt, đặt sẵn sàng nhận việc để được phân công.' : 'Manager sẽ ngừng nhận việc mới. Lịch sử phân công được giữ lại.', fields: [reason], danger: !activate,
+    return { title: `${activate ? 'Kích hoạt' : 'Đình chỉ'} · ${manager.fullName}`, description: activate ? 'Sau khi kích hoạt, đặt sẵn sàng nhận việc để được phân công.' : 'Quản lý vận hành sẽ ngừng nhận việc mới. Lịch sử phân công được giữ lại.', fields: [reason], danger: !activate,
       run: values => api.changeManagerState(token, manager.id, activate ? 'activate' : 'suspend', { reason: text(values, 'reason'), expectedVersion: manager.version }) }
   }
   const manager = detail.data
   return <>
-    <section className="resource-page-heading"><div><span className="page-kicker">Nhân sự vận hành</span><h1>System Manager</h1><p>Quản lý hồ sơ và khả năng nhận công việc khảo sát.</p></div>
-      <Space wrap><Button onClick={() => setAssignmentOpen(true)}>Phân công nông trại</Button><Button onClick={() => setCreateOpen(true)}>Tạo hồ sơ từ tài khoản</Button><Button type="primary" icon={<PlusOutlined />} onClick={() => setAction({ title: 'Mời System Manager', description: 'Gửi lời mời qua email. Người đã có tài khoản sử dụng tài khoản hiện tại để chấp nhận.', fields: [emailField], success: 'Đã tạo lời mời System Manager', run: values => api.inviteManager(token, text(values, 'email')) })}>Mời System Manager</Button></Space>
+    <section className="resource-page-heading"><div><span className="page-kicker">Nhân sự vận hành</span><h1>Quản lý vận hành</h1><p>Quản lý hồ sơ và khả năng nhận công việc khảo sát.</p></div>
+      <Space wrap><Button onClick={() => setAssignmentOpen(true)}>Phân công nông trại</Button><Button onClick={() => setCreateOpen(true)}>Tạo hồ sơ từ tài khoản</Button><Button type="primary" icon={<PlusOutlined />} onClick={() => setAction({ title: 'Mời quản lý vận hành', description: 'Gửi lời mời qua email. Người đã có tài khoản sử dụng tài khoản hiện tại để chấp nhận.', fields: [emailField], success: 'Đã tạo lời mời quản lý vận hành', run: values => api.inviteManager(token, text(values, 'email')) })}>Mời quản lý vận hành</Button></Space>
     </section>
     <section className="resource-panel">
       <div className="workflow-toolbar">
@@ -44,8 +44,8 @@ export function ManagersPage() {
         <Button icon={<ReloadOutlined />} onClick={() => { void query.refetch() }}>Tải lại</Button>
       </div>
       {query.isError ? <CommonState type="error" description={workflowError(query.error)} retry={() => query.refetch()} /> : <>
-        <Table<Manager> rowKey="id" loading={query.isPending} dataSource={query.data?.items ?? []} pagination={false} scroll={{ x: 900 }} locale={{ emptyText: 'Chưa có Manager phù hợp với bộ lọc.' }} columns={[
-          { title: 'Manager', render: (_, item) => <div><strong>{item.fullName}</strong><div className="form-hint">{item.email}</div></div> },
+        <Table<Manager> rowKey="id" loading={query.isPending} dataSource={query.data?.items ?? []} pagination={false} scroll={{ x: 900 }} locale={{ emptyText: 'Chưa có quản lý vận hành phù hợp với bộ lọc.' }} columns={[
+          { title: 'Quản lý vận hành', render: (_, item) => <div><strong>{item.fullName}</strong><div className="form-hint">{item.email}</div></div> },
           { title: 'Số điện thoại', render: (_, item) => item.phone || 'Chưa cập nhật' },
           { title: 'Hồ sơ', render: (_, item) => <Tag color={item.status === 'ACTIVE' ? 'success' : 'default'}>{managerLabels[item.status]}</Tag> },
           { title: 'Nhận việc', render: (_, item) => <Tag color={item.availability === 'AVAILABLE' ? 'green' : item.availability === 'BUSY' ? 'gold' : 'default'}>{managerLabels[item.availability] ?? item.availability}</Tag> },
@@ -54,13 +54,13 @@ export function ManagersPage() {
         <Pagination current={page} pageSize={20} total={query.data?.totalCount ?? 0} showSizeChanger={false} onChange={setPage} />
       </>}
     </section>
-    <Drawer open={Boolean(selectedId)} title="Hồ sơ System Manager" onClose={() => setSelectedId('')} size={560}>
+    <Drawer open={Boolean(selectedId)} title="Hồ sơ quản lý vận hành" onClose={() => setSelectedId('')} size={560}>
       {detail.isPending ? <CommonState type="loading" /> : detail.isError ? <CommonState type="error" description={workflowError(detail.error)} retry={() => detail.refetch()} /> : manager ? <>
         <h2>{manager.fullName}</h2><p>{manager.email}</p>
-        <Alert showIcon type={isEligibleManager(manager) ? 'success' : manager.availability === 'BUSY' ? 'warning' : 'info'} title={isEligibleManager(manager) ? 'Đủ điều kiện nhận phân công' : manager.availability === 'BUSY' ? 'Đang bận với đơn chưa checkout' : 'Chưa đủ điều kiện nhận phân công'} description={manager.availability === 'BUSY' ? 'Trạng thái Đang bận (BUSY) được hệ thống tự quản lý. Manager sẽ trở về Sẵn sàng sau khi checkout đơn hiện tại.' : 'Cần hồ sơ hoạt động và sẵn sàng nhận việc.'} />
+        <Alert showIcon type={isEligibleManager(manager) ? 'success' : manager.availability === 'BUSY' ? 'warning' : 'info'} title={isEligibleManager(manager) ? 'Đủ điều kiện nhận phân công' : manager.availability === 'BUSY' ? 'Đang bận với đơn chưa giải phóng lịch' : 'Chưa đủ điều kiện nhận phân công'} description={manager.availability === 'BUSY' ? 'Trạng thái Đang bận được hệ thống tự quản lý. Quản lý vận hành sẽ trở về Sẵn sàng sau khi giải phóng lịch bay đơn hiện tại.' : 'Cần hồ sơ hoạt động và sẵn sàng nhận việc.'} />
         <dl className="detail-list"><div><dt>Số điện thoại</dt><dd>{manager.phone || 'Chưa cập nhật'}</dd></div><div><dt>Hồ sơ</dt><dd>{managerLabels[manager.status]}</dd></div><div><dt>Nhận việc</dt><dd><Tag color={manager.availability === 'AVAILABLE' ? 'green' : manager.availability === 'BUSY' ? 'gold' : 'default'}>{managerLabels[manager.availability] ?? manager.availability}</Tag></dd></div></dl>
         <Space wrap><Button danger={manager.status === 'ACTIVE'} onClick={() => setAction(stateAction(manager))}>{manager.status === 'ACTIVE' ? 'Đình chỉ hồ sơ' : 'Kích hoạt hồ sơ'}</Button>
-          <Button onClick={() => setAction({ title: `Khả năng nhận việc · ${manager.fullName}`, description: manager.availability === 'BUSY' ? 'Manager đang giữ đơn chưa checkout nên không thể chuyển thủ công sang Sẵn sàng. Chỉ có thể chuyển sang Chưa sẵn sàng khi cần tạm ngừng nhận việc sau checkout.' : undefined, fields: [{ key: 'availability', label: 'Nhận việc', kind: 'select', value: manager.availability === 'BUSY' ? 'UNAVAILABLE' : manager.availability, options: options(['AVAILABLE', 'UNAVAILABLE']) }, reason], run: values => api.changeManagerAvailability(token, manager.id, { availability: values.availability as Manager['availability'], reason: text(values, 'reason'), expectedVersion: manager.version }) })}>Cập nhật nhận việc</Button></Space>
+          <Button onClick={() => setAction({ title: `Khả năng nhận việc · ${manager.fullName}`, description: manager.availability === 'BUSY' ? 'Quản lý vận hành đang giữ đơn chưa giải phóng lịch nên không thể chuyển thủ công sang Sẵn sàng. Chỉ có thể chuyển sang Chưa sẵn sàng khi cần tạm ngừng nhận việc sau khi giải phóng lịch.' : undefined, fields: [{ key: 'availability', label: 'Nhận việc', kind: 'select', value: manager.availability === 'BUSY' ? 'UNAVAILABLE' : manager.availability, options: options(['AVAILABLE', 'UNAVAILABLE']) }, reason], run: values => api.changeManagerAvailability(token, manager.id, { availability: values.availability as Manager['availability'], reason: text(values, 'reason'), expectedVersion: manager.version }) })}>Cập nhật nhận việc</Button></Space>
       </> : null}
     </Drawer>
     {createOpen ? <CreateManager token={token} close={() => setCreateOpen(false)} /> : null}
@@ -75,7 +75,7 @@ function CreateManager({ token, close }: { token: string; close: () => void }) {
   const client = useQueryClient()
   const users = useQuery({ queryKey: ['system-users', page], queryFn: () => getUsers(token, page) })
   const mutation = useMutation({ mutationFn: () => api.createManager(token, userId!), onSuccess: async () => { close(); await client.invalidateQueries({ queryKey: ['system-managers'] }) } })
-  return <Modal open title="Tạo hồ sơ System Manager" okText="Tạo hồ sơ" cancelText="Hủy" confirmLoading={mutation.isPending} okButtonProps={{ disabled: !userId || users.isError }} onOk={() => { if (userId && !mutation.isPending) mutation.mutate() }} onCancel={() => { if (!mutation.isPending) close() }} closable={!mutation.isPending} mask={{ closable: !mutation.isPending }}>
+  return <Modal open title="Tạo hồ sơ quản lý vận hành" okText="Tạo hồ sơ" cancelText="Hủy" confirmLoading={mutation.isPending} okButtonProps={{ disabled: !userId || users.isError }} onOk={() => { if (userId && !mutation.isPending) mutation.mutate() }} onCancel={() => { if (!mutation.isPending) close() }} closable={!mutation.isPending} mask={{ closable: !mutation.isPending }}>
     <p>Chọn tài khoản đã có trên hệ thống. Hồ sơ mới sẽ cần được kích hoạt và đặt sẵn sàng nhận việc.</p>
     <Form layout="vertical" disabled={mutation.isPending} onFinish={() => { if (userId && users.isSuccess && !mutation.isPending) mutation.mutate() }}>
       <FormSubmit disabled={mutation.isPending || !userId || !users.isSuccess} /><Form.Item label="Tài khoản" required><Select showSearch optionFilterProp="label" value={userId} loading={users.isPending} disabled={mutation.isPending} onChange={setUserId} options={users.data?.items.map(user => ({ value: user.id, label: `${user.fullName} · ${user.email}` }))} /></Form.Item></Form>

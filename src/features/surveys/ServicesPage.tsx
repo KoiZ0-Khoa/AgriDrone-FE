@@ -62,7 +62,7 @@ export function ServicesPage() {
       <div>
         <span className="page-kicker">Dịch vụ khảo sát</span>
         <h1>Dịch vụ & đơn giá</h1>
-        <p>Danh mục dịch vụ, nội dung và gói chính sách (bundle) dùng cho trang Đăng ký khảo sát.</p>
+        <p>Danh mục dịch vụ, nội dung và gói chính sách dùng cho trang Đăng ký khảo sát.</p>
       </div>
       <Space wrap>
       <Link to={pricingConfigPath}><Button icon={<ArrowRightOutlined />} iconPlacement="end">Bảng giá & phí di chuyển</Button></Link>
@@ -75,10 +75,10 @@ export function ServicesPage() {
 
     <Alert className="workflow-notice" type="info" showIcon
       title={<>Số tiền thực tế lấy từ <Link to={pricingConfigPath}>Bảng giá & phí di chuyển</Link></>}
-      description="Đơn giá, tiền cọc, hạn khiếu nại và quy tắc hủy ở trang này chỉ dùng để khởi tạo gói chính sách (bundle). Hệ thống vẫn cần một gói đang kích hoạt để nhận yêu cầu, nhưng báo giá, tiền cọc và hóa đơn đều tính theo Bảng giá & phí di chuyển." />
+      description="Đơn giá, tiền cọc, hạn khiếu nại và quy tắc hủy ở trang này chỉ dùng để khởi tạo gói chính sách. Hệ thống vẫn cần một gói đang kích hoạt để nhận yêu cầu, nhưng báo giá, tiền cọc và hóa đơn đều tính theo Bảng giá & phí di chuyển." />
 
     {query.isError ? <CommonState type="error" description={error} retry={() => query.refetch()} /> : <section className="resource-panel">
-      <h2>Dịch vụ MAP và COMBO</h2>
+      <h2>Dịch vụ bản đồ và gói kết hợp</h2>
       <Table rowKey="code" loading={query.isPending} dataSource={data ? rows : []} pagination={false} scroll={{ x: 770 }} columns={[
         { title: 'Dịch vụ', render: (_, { code, service, revisions, prices }) => <>
           <strong>{revisions[0]?.name ?? service?.name ?? serviceNames[code]}</strong>
@@ -152,7 +152,7 @@ function CommercialPolicyPanels({ data, token, now, open }: { data: CommercialPo
 
   return <>
     <section className="resource-panel">
-      <h2>Chính sách dùng chung <Tag>Chỉ dùng khởi tạo bundle</Tag></h2>
+      <h2>Chính sách dùng chung <Tag>Chỉ dùng khởi tạo gói chính sách</Tag></h2>
       <p className="form-hint">Cần đủ 3 chính sách để ban hành gói. Số tiền cọc, hạn khiếu nại và quy tắc hoàn cọc khi hủy đang áp dụng xem tại <Link to={pricingConfigPath}>Bảng giá & phí di chuyển</Link>.</p>
       <Table rowKey="name" dataSource={policyRows} pagination={false} scroll={{ x: 650 }} columns={[
         { title: 'Chính sách', dataIndex: 'name' },

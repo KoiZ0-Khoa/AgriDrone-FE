@@ -39,7 +39,7 @@ export function SystemDashboardPage() {
     <section className="dw-metrics" aria-label="Chỉ số vận hành toàn hệ thống">
       <DashboardMetric label="Yêu cầu cần xử lý" value={requestsToReview} detail="Yêu cầu mới và đang xét duyệt" icon={<FileSearchOutlined />} to="/system/survey-requests" loading={requests.isPending || reviewing.isPending} error={requests.isError || reviewing.isError} />
       <DashboardMetric label="Đơn khảo sát" value={orders.data?.totalCount} detail="Tất cả trạng thái" icon={<FileTextOutlined />} to="/system/survey-orders" loading={orders.isPending} error={orders.isError} />
-      <DashboardMetric label="System Manager" value={managers.data?.totalCount} detail="Hồ sơ nhân sự vận hành" icon={<TeamOutlined />} to="/system/managers" loading={managers.isPending} error={managers.isError} />
+      <DashboardMetric label="Quản lý vận hành" value={managers.data?.totalCount} detail="Hồ sơ nhân sự vận hành" icon={<TeamOutlined />} to="/system/managers" loading={managers.isPending} error={managers.isError} />
       <DashboardMetric label="Đơn vị" value={tenants.data?.totalCount} detail="Phạm vi toàn hệ thống" icon={<BankOutlined />} to="/system/tenants" loading={tenants.isPending} error={tenants.isError} />
     </section>
 
@@ -69,13 +69,13 @@ export function SystemDashboardPage() {
     </section>
 
     <section className="dw-admin-tools" aria-label="Công cụ quản trị">
-      <Link className="dw-shortcut" to="/system/managers"><span className="dw-shortcut-icon"><TeamOutlined aria-hidden="true" /></span><span><strong>Đội ngũ vận hành</strong><small>{managers.data ? dashboardNumber(managers.data.totalCount) + ' hồ sơ System Manager' : 'Quản lý hồ sơ và nhận việc'}</small></span><ArrowRightOutlined aria-hidden="true" /></Link>
+      <Link className="dw-shortcut" to="/system/managers"><span className="dw-shortcut-icon"><TeamOutlined aria-hidden="true" /></span><span><strong>Đội ngũ vận hành</strong><small>{managers.data ? dashboardNumber(managers.data.totalCount) + ' hồ sơ quản lý vận hành' : 'Quản lý hồ sơ và nhận việc'}</small></span><ArrowRightOutlined aria-hidden="true" /></Link>
       <Link className="dw-shortcut" to="/system/pricing-config"><span className="dw-shortcut-icon"><CalculatorOutlined aria-hidden="true" /></span><span><strong>Bảng giá & phí di chuyển</strong>{!price ? <small>Giá dịch vụ, phí di chuyển và tiền cọc</small> : <>
-        <small>Đơn giá {vnd(price.pricePerPole)}/trụ · COMBO ×2</small>
-        <small>Phí sàn MAP {vnd(price.minTripFeeMap)} · COMBO {vnd(price.minTripFeeCombo)}</small>
+        <small>Đơn giá {vnd(price.pricePerPole)}/trụ · Gói kết hợp ×2</small>
+        <small>Phí sàn bản đồ {vnd(price.minTripFeeMap)} · Gói kết hợp {vnd(price.minTripFeeCombo)}</small>
         <small>{price.source === 'DEFAULT_CONFIG' ? 'Đang dùng giá mặc định' : `Bảng giá v${price.versionNumber}`}</small>
       </>}</span><ArrowRightOutlined aria-hidden="true" /></Link>
-      <Link className="dw-shortcut" to="/system/tenants"><span className="dw-shortcut-icon"><BankOutlined aria-hidden="true" /></span><span><strong>Quản lý đơn vị</strong><small>Thông tin, trạng thái và Owner</small></span><ArrowRightOutlined aria-hidden="true" /></Link>
+      <Link className="dw-shortcut" to="/system/tenants"><span className="dw-shortcut-icon"><BankOutlined aria-hidden="true" /></span><span><strong>Quản lý đơn vị</strong><small>Thông tin, trạng thái và chủ đơn vị</small></span><ArrowRightOutlined aria-hidden="true" /></Link>
     </section>
   </div>
 }

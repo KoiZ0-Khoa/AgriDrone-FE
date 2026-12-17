@@ -44,7 +44,7 @@ test('survey screens render real BE response shapes for public, Admin, Owner and
     const managers = render(ManagersPage, 'SYSTEM_ADMIN', [[['system-managers', 1, { status: '', availability: '' }], { items: [manager], totalCount: 1 }]])
     assert.match(managers, /Manager One/)
     assert.doesNotMatch(managers, /Chứng chỉ|chứng chỉ/)
-    assert.match(managers, /Mời System Manager/)
+    assert.match(managers, /Mời quản lý vận hành/)
     assert.match(managers, /Phân công nông trại/)
     const policyKey = ['v3-commercial-policies']
     const emptyPolicy = { services: [], revisions: [], prices: [], deposits: [], claims: [], cancellations: [], bundles: [], activation: null }
@@ -69,7 +69,7 @@ test('survey screens render real BE response shapes for public, Admin, Owner and
     // T5: đơn giá/cọc/hạn cũ chỉ dùng khởi tạo bundle, không hiện như số đang áp dụng; có link sang bảng giá mới.
     assert.match(configured, /Đơn giá khởi tạo/)
     assert.match(configured, /Đã có đơn giá khởi tạo \(v1\)/)
-    assert.match(configured, /Chỉ dùng khởi tạo bundle/)
+    assert.match(configured, /Chỉ dùng khởi tạo gói chính sách/)
     assert.match(configured, /href="\/system\/pricing-config"/)
     assert.doesNotMatch(configured, /500\.000/)
     assert.doesNotMatch(configured, /7 ngày lịch/)

@@ -43,7 +43,7 @@ export function SystemOrdersPage() {
     <section className="resource-panel">
       <div className="workflow-toolbar">
         <Select aria-label="Trạng thái đơn khảo sát" value={filters.status} onChange={value => filter('status', value)} options={[{ value: '', label: 'Tất cả trạng thái' }, ...Object.entries(orderStatusLabels).map(([value, label]) => ({ value, label }))]} />
-        <Select aria-label="Gói dịch vụ" value={filters.serviceCode} onChange={value => filter('serviceCode', value)} options={[{ value: '', label: 'Tất cả gói' }, { value: 'MAP', label: 'MAP' }, { value: 'COMBO', label: 'COMBO' }]} />
+        <Select aria-label="Gói dịch vụ" value={filters.serviceCode} onChange={value => filter('serviceCode', value)} options={[{ value: '', label: 'Tất cả gói' }, { value: 'MAP', label: 'Bản đồ & đếm trụ' }, { value: 'COMBO', label: 'Bản đồ & sàng lọc bệnh' }]} />
         <Select aria-label="Năm tạo đơn" value={created.year ?? ''} onChange={value => filterPeriod(value, orderPeriodValue(created))} options={orderYearOptions(created.year)} />
         {created.year ? <Select aria-label="Tháng hoặc quý tạo đơn" value={orderPeriodValue(created)} onChange={value => filterPeriod(created.year!, value)} options={orderPeriodOptions} /> : null}
         {filters.orderId ? <Tag closable color="blue" onClose={() => filter('orderId', '')}>Đơn đã chọn</Tag> : null}
@@ -57,7 +57,7 @@ export function SystemOrdersPage() {
           { title: 'Gói & đơn giá chốt', width: 260, render: (_, order) => {
             const lines = orderPricingLines(order)
             return <>
-              <div><Tag>{order.serviceCode}</Tag>{order.serviceName}</div>
+              <div><Tag>{order.serviceCode === 'COMBO' ? 'Bản đồ & sàng lọc bệnh' : order.serviceCode === 'MAP' ? 'Bản đồ & đếm trụ' : order.serviceCode}</Tag>{order.serviceName}</div>
               {order.requestKind ? <div className="form-hint">{requestKindLabels[order.requestKind] ?? order.requestKind}</div> : null}
               {lines.length ? lines.map(item => <div key={item.label} className="form-hint">{lines.length > 1 ? `${item.label}: ` : ''}{orderPricingText(item, order.currency)}</div>) : <div className="form-hint">Chưa có đơn giá chốt</div>}
             </>

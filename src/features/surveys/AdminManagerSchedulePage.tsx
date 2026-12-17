@@ -79,8 +79,8 @@ export function AdminManagerSchedulePage() {
     <section className="resource-page-heading">
       <div>
         <span className="page-kicker">Điều phối nhân sự vận hành</span>
-        <h1>Bảng điều phối lịch System Manager</h1>
-        <p>Theo dõi trạng thái Rảnh/Bận, đơn đang giữ chưa checkout, cảnh báo quá hạn bay và khả năng nhận đơn mới.</p>
+        <h1>Bảng điều phối lịch quản lý vận hành</h1>
+        <p>Theo dõi trạng thái rảnh/bận, đơn đang giữ chưa giải phóng lịch, cảnh báo quá hạn bay và khả năng nhận đơn mới.</p>
       </div>
       <Button icon={<ReloadOutlined />} loading={board.isFetching} onClick={() => { void board.refetch() }}>Tải lại</Button>
     </section>
@@ -94,9 +94,9 @@ export function AdminManagerSchedulePage() {
           onChange={value => { setPage(1); setAvailability(value) }}
           options={[
             { value: '', label: 'Tất cả trạng thái' },
-            { value: 'AVAILABLE', label: 'Sẵn sàng (AVAILABLE)' },
-            { value: 'BUSY', label: 'Đang bận (BUSY)' },
-            { value: 'UNAVAILABLE', label: 'Chưa sẵn sàng (UNAVAILABLE)' },
+            { value: 'AVAILABLE', label: 'Sẵn sàng' },
+            { value: 'BUSY', label: 'Đang bận' },
+            { value: 'UNAVAILABLE', label: 'Chưa sẵn sàng' },
           ]} />
         <Checkbox checked={onlyAssignable} onChange={e => { setPage(1); setOnlyAssignable(e.target.checked) }}>Chỉ người nhận được đơn mới</Checkbox>
         <Checkbox checked={hasOverdueDeadline} onChange={e => { setPage(1); setHasOverdueDeadline(e.target.checked) }}>Đang có đơn quá hạn</Checkbox>
@@ -105,9 +105,9 @@ export function AdminManagerSchedulePage() {
       {board.isError ? <CommonState type="error" description={workflowError(board.error)} retry={() => { void board.refetch() }} /> : <>
         <Table<ManagerAvailabilityBoardItem> rowKey="managerProfileId" loading={board.isPending}
           dataSource={board.data?.items ?? []} pagination={false} scroll={{ x: 1150 }}
-          locale={{ emptyText: 'Không có System Manager phù hợp bộ lọc.' }}
+          locale={{ emptyText: 'Không có quản lý vận hành phù hợp bộ lọc.' }}
           columns={[
-            { title: 'System Manager', width: 240, render: (_, item) => <>
+            { title: 'Quản lý vận hành', width: 240, render: (_, item) => <>
               <strong>{item.fullName}</strong>
               <div className="form-hint">{item.email}</div>
               <div className="form-hint">{item.phoneNumber || 'Chưa có SĐT'}</div>
@@ -124,7 +124,7 @@ export function AdminManagerSchedulePage() {
                 <Tag color="default">Chưa thể gán thêm</Tag>
                 {item.assignmentBlockReason ? <div className="form-hint">{assignmentBlockReasonLabels[item.assignmentBlockReason] ?? item.assignmentBlockReason}</div> : null}
               </> },
-            { title: 'Đơn đang giữ (chưa checkout)', width: 320, render: (_, item) => {
+            { title: 'Đơn đang giữ (chưa giải phóng lịch)', width: 320, render: (_, item) => {
               const active = item.activeAssignment
               if (!active) return <span className="form-hint">Không giữ đơn bận nào</span>
               return <>
@@ -135,7 +135,7 @@ export function AdminManagerSchedulePage() {
                   {' · '}{active.farmName}
                 </div>
                 <Space wrap size={4}>
-                  <Tag>{active.serviceCode}</Tag>
+                  <Tag>{active.serviceCode === 'COMBO' ? 'Bản đồ & sàng lọc bệnh' : active.serviceCode === 'MAP' ? 'Bản đồ & đếm trụ' : active.serviceCode}</Tag>
                   <Tag color={assignmentColor(active.assignmentStatus)}>{assignmentStatusLabel(active.assignmentStatus)}</Tag>
                   <Tag>{orderStatusLabels[active.orderStatus] ?? active.orderStatus}</Tag>
                 </Space>
@@ -143,8 +143,8 @@ export function AdminManagerSchedulePage() {
                   Hạn bay: {active.currentFlightDeadlineAt ? dateTime(active.currentFlightDeadlineAt) : '—'}
                   {active.isOverdue ? <> · <Tag color="red">{formatOverdueDuration(active.overdueDurationMinutes)}</Tag></> : active.daysRemaining != null ? ` (còn ${active.daysRemaining} ngày)` : ''}
                 </div>
-                {active.pendingOverrunRequestCount > 0 ? <Tag color="orange">{active.pendingOverrunRequestCount} hồ sơ quá hạn chờ Admin duyệt</Tag> : null}
-                {!active.canCheckout && active.checkoutBlockReason ? <div className="form-hint">Chưa checkout: {checkoutBlockReasonLabels[active.checkoutBlockReason] ?? active.checkoutBlockReason}</div> : null}
+                {active.pendingOverrunRequestCount > 0 ? <Tag color="orange">{active.pendingOverrunRequestCount} hồ sơ quá hạn chờ quản trị viên duyệt</Tag> : null}
+                {!active.canCheckout && active.checkoutBlockReason ? <div className="form-hint">Chưa giải phóng lịch: {checkoutBlockReasonLabels[active.checkoutBlockReason] ?? active.checkoutBlockReason}</div> : null}
               </>
             } },
             { title: 'Thao tác', width: 140, render: (_, item) => (
@@ -155,7 +155,7 @@ export function AdminManagerSchedulePage() {
       </>}
     </section>
 
-    <Drawer open={Boolean(selectedProfileId)} size={720} title="Chi tiết lịch System Manager" onClose={() => setSelectedProfileId('')}>
+    <Drawer open={Boolean(selectedProfileId)} size={720} title="Chi tiết lịch quản lý vận hành" onClose={() => setSelectedProfileId('')}>
       {detail.isPending ? <CommonState type="loading" /> : detail.isError ? <CommonState type="error" description={workflowError(detail.error)} retry={() => { void detail.refetch() }} /> : detail.data ? <>
         <div className="resource-panel-heading">
           <div>
@@ -175,9 +175,9 @@ export function AdminManagerSchedulePage() {
             <div><dt>Trạng thái phân công</dt><dd><Tag color={assignmentColor(detail.data.summary.activeAssignment.assignmentStatus)}>{assignmentStatusLabel(detail.data.summary.activeAssignment.assignmentStatus)}</Tag></dd></div>
             <div><dt>Hạn bay ban đầu</dt><dd>{dateTime(detail.data.summary.activeAssignment.initialFlightDeadlineAt)}</dd></div>
             <div><dt>Hạn bay hiện tại</dt><dd>{dateTime(detail.data.summary.activeAssignment.currentFlightDeadlineAt)} {detail.data.summary.activeAssignment.isOverdue ? <Tag color="red">{formatOverdueDuration(detail.data.summary.activeAssignment.overdueDurationMinutes)}</Tag> : null}</dd></div>
-            <div><dt>Điều kiện Checkout</dt><dd>{detail.data.summary.activeAssignment.canCheckout ? <Tag color="green">Đủ điều kiện</Tag> : checkoutBlockReasonLabels[detail.data.summary.activeAssignment.checkoutBlockReason ?? ''] ?? detail.data.summary.activeAssignment.checkoutBlockReason ?? 'Chưa đủ điều kiện'}</dd></div>
+            <div><dt>Điều kiện giải phóng lịch</dt><dd>{detail.data.summary.activeAssignment.canCheckout ? <Tag color="green">Đủ điều kiện</Tag> : checkoutBlockReasonLabels[detail.data.summary.activeAssignment.checkoutBlockReason ?? ''] ?? detail.data.summary.activeAssignment.checkoutBlockReason ?? 'Chưa đủ điều kiện'}</dd></div>
           </dl>
-        </section> : <Alert type="info" showIcon title="Manager hiện không giữ đơn bận nào." />}
+        </section> : <Alert type="info" showIcon title="Quản lý vận hành hiện không giữ đơn bận nào." />}
 
         {detail.data.summary.upcomingAppointments.length > 0 ? <section className="resource-panel workflow-section">
           <strong>Lịch bay sắp tới ({detail.data.summary.upcomingAppointments.length})</strong>
@@ -205,14 +205,14 @@ export function AdminManagerSchedulePage() {
         </section> : null}
 
         <section className="resource-panel workflow-section">
-          <strong>Lịch sử tối đa 10 đơn đã checkout / đóng gần nhất</strong>
+          <strong>Lịch sử tối đa 10 đơn đã giải phóng lịch / đóng gần nhất</strong>
           <Table<ManagerHistoricalAssignmentItem> rowKey="assignmentId" size="small" pagination={false} scroll={{ x: 620 }}
             dataSource={detail.data.recentCompletedAssignments}
             locale={{ emptyText: 'Chưa có lịch sử đơn hoàn tất.' }}
             columns={[
               { title: 'Đơn', render: (_, item) => <><Link to={`/system/survey-orders/${encodeURIComponent(item.orderId)}`}>{item.orderNumber}</Link><div className="form-hint">{item.farmName}</div></> },
               { title: 'Trạng thái', render: (_, item) => <Tag color={assignmentColor(item.status)}>{assignmentStatusLabel(item.status)}</Tag> },
-              { title: 'Checkout / Đóng', render: (_, item) => dateTime(item.checkedOutAt ?? item.releasedAt) },
+              { title: 'Giải phóng lịch / Đóng', render: (_, item) => dateTime(item.checkedOutAt ?? item.releasedAt) },
               { title: 'Đúng hạn', render: (_, item) => item.wasOverdue ? <Tag color="red">Quá hạn</Tag> : <Tag color="green">Đúng hạn</Tag> },
             ]} />
         </section>

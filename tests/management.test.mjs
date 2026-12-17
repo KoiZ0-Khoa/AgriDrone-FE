@@ -36,7 +36,7 @@ test('uppercase BE enums keep active assignment candidates and protect Owner/Adm
   ], hasNextPage: false })
   assert.deepEqual((await assignmentApi.getAssignableUsers('token', 'OWNER')).map(user => user.id), ['admin', 'member'])
   assert.deepEqual((await assignmentApi.getAssignableUsers('token', 'TENANT_ADMIN')).map(user => user.id), ['member'])
-  assert.equal(actions.roleLabel('OWNER'), 'Owner')
+  assert.equal(actions.roleLabel('OWNER'), 'Chủ đơn vị')
   assert.equal(actions.roleLabel('TENANT_ADMIN'), 'Quản trị viên')
   assert.equal(actions.roleLabel('MEMBER'), 'Thành viên')
   assert.equal(actions.isActive('ACTIVE'), true)

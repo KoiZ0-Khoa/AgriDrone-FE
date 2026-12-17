@@ -60,7 +60,7 @@ function RefundOrderDetail({ token, actor, orderId }: { token: string; actor: st
     const cap = calc?.availableRefundCap ?? null
     setDecision({
       title: approve ? 'Duyệt hoàn tiền' : 'Từ chối hoàn tiền',
-      description: approve ? 'Khi duyệt, hệ thống sẽ thu hồi kết quả Plant Health của đơn và xác định số tiền được hoàn.'
+      description: approve ? 'Khi duyệt, hệ thống sẽ thu hồi kết quả sức khỏe cây trồng của đơn và xác định số tiền được hoàn.'
         + (calc ? ` Gợi ý ${money(calc.suggestedTotalRefund, currency)}, trần hoàn ${money(calc.availableRefundCap, currency)}. Có thể sửa số tiền duyệt trong giới hạn trần.` : ' Để trống số tiền để hệ thống tự xác định.') : undefined,
       fields: approve ? [
         { key: 'approvedAmount', label: 'Số tiền duyệt hoàn (VND)', kind: 'number', optional: !calc, value: defaultApprovedAmount(calc), max: 15 },

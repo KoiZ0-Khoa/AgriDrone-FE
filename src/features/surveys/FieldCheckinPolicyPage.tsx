@@ -55,9 +55,9 @@ export function FieldCheckinPolicyPage() {
   return <>
     <section className="resource-page-heading">
       <div>
-        <span className="page-kicker">Cấu hình vận hành V3</span>
-        <h1>Chính sách xác minh hiện trường (Field Check-in)</h1>
-        <p>Cấu hình bắt buộc chụp ảnh &amp; đối chiếu GPS trên Mobile trước khi cất cánh (theo phiên bản, fail-closed nếu chưa ban hành).</p>
+        <span className="page-kicker">Cấu hình vận hành</span>
+        <h1>Chính sách xác minh hiện trường</h1>
+        <p>Cấu hình bắt buộc chụp ảnh và đối chiếu GPS trên ứng dụng di động trước khi cất cánh (theo phiên bản, tự động chặn nếu chưa ban hành).</p>
       </div>
       <Space wrap>
         <Button icon={<ReloadOutlined />} loading={activeQuery.isFetching || historyQuery.isFetching} onClick={() => { void refresh() }}>Tải lại</Button>
@@ -69,8 +69,8 @@ export function FieldCheckinPolicyPage() {
 
     {!activeQuery.isPending && !activeQuery.isError && !active ? (
       <Alert className="workflow-notice" type="error" showIcon
-        title="Chưa cấu hình chính sách xác minh hiện trường (FieldCheckinPolicy)"
-        description="Hệ thống chạy theo nguyên tắc fail-closed: cả check-in trên Mobile lẫn thao tác Bắt đầu bay (StartFlight) đều bị chặn (409 FIELD_CHECKIN_POLICY_NOT_CONFIGURED) cho tới khi System Admin ban hành phiên bản v1." />
+        title="Chưa cấu hình chính sách xác minh hiện trường"
+        description="Hệ thống áp dụng nguyên tắc an toàn mặc định: cả xác minh hiện trường trên ứng dụng di động lẫn thao tác Bắt đầu bay đều bị tạm chặn cho tới khi quản trị viên ban hành phiên bản v1." />
     ) : null}
 
     {active ? (
@@ -88,17 +88,17 @@ export function FieldCheckinPolicyPage() {
         <StatusNote
           tone={active.requireForStartFlight ? 'success' : 'waiting'}
           title={active.requireForStartFlight
-            ? `Bắt buộc check-in Mobile trước khi cất cánh · Bán kính đệm ${formatMeters(active.farmBufferMeters)}`
-            : 'Đang tắt chốt chặn StartFlight (chỉ ghi nhận check-in nếu Manager gửi)'}
-          description={`Nonce hiệu lực ${active.challengeTtlSeconds} giây (tái dùng khi còn ≥ ${active.challengeReuseMinRemainingSeconds} giây); sai số GPS ≤ ${formatMeters(active.maxGpsAccuracyMeters)}; tuổi ảnh ≤ ${active.maxCaptureAgeSeconds} giây; tối đa ${active.maxEvidencesPerStagePerAttempt} ảnh/lần bay (≤ ${formatFileSize(active.maxFileSizeBytes)}).`}
+            ? `Bắt buộc xác minh trên ứng dụng di động trước khi cất cánh · Bán kính đệm ${formatMeters(active.farmBufferMeters)}`
+            : 'Đang tắt chốt chặn bắt đầu bay (chỉ ghi nhận xác minh nếu quản lý vận hành gửi)'}
+          description={`Mã phiên chụp hiệu lực ${active.challengeTtlSeconds} giây (tái dùng khi còn ≥ ${active.challengeReuseMinRemainingSeconds} giây); sai số GPS ≤ ${formatMeters(active.maxGpsAccuracyMeters)}; tuổi ảnh ≤ ${active.maxCaptureAgeSeconds} giây; tối đa ${active.maxEvidencesPerStagePerAttempt} ảnh/lần bay (≤ ${formatFileSize(active.maxFileSizeBytes)}).`}
         />
         <dl className="detail-list">
-          <div><dt>Bắt buộc trước StartFlight</dt><dd>{active.requireForStartFlight ? 'Có (khóa nút cất cánh)' : 'Không'}</dd></div>
+          <div><dt>Bắt buộc trước khi cất cánh</dt><dd>{active.requireForStartFlight ? 'Có (khóa nút bắt đầu bay)' : 'Không'}</dd></div>
           <div><dt>Xử lý khi ngoài phạm vi</dt><dd><Tag color={outOfRangeModeColors[active.outOfRangeMode]}>{outOfRangeModeLabels[active.outOfRangeMode]}</Tag></dd></div>
           <div><dt>Bán kính đệm nông trại</dt><dd>{formatMeters(active.farmBufferMeters)}</dd></div>
           <div><dt>Sai số GPS tối đa</dt><dd>{formatMeters(active.maxGpsAccuracyMeters)}</dd></div>
-          <div><dt>Hiệu lực Nonce / Tái dùng</dt><dd>{active.challengeTtlSeconds} giây / còn ≥ {active.challengeReuseMinRemainingSeconds} giây</dd></div>
-          <div><dt>Chống ảnh chụp trước Nonce</dt><dd>{active.enforceCapturedAfterChallenge ? 'Bật' : 'Tắt'}</dd></div>
+          <div><dt>Hiệu lực phiên chụp / Tái dùng</dt><dd>{active.challengeTtlSeconds} giây / còn ≥ {active.challengeReuseMinRemainingSeconds} giây</dd></div>
+          <div><dt>Chống ảnh chụp trước phiên</dt><dd>{active.enforceCapturedAfterChallenge ? 'Bật' : 'Tắt'}</dd></div>
           <div><dt>Tuổi ảnh tối đa / Lệch đồng hồ</dt><dd>{active.maxCaptureAgeSeconds} giây / ±{active.maxFutureSkewSeconds} giây</dd></div>
           <div><dt>Giới hạn tệp</dt><dd>Tối đa {active.maxEvidencesPerStagePerAttempt} ảnh/lần bay · ≤ {formatFileSize(active.maxFileSizeBytes)}</dd></div>
           <div><dt>Mã lý do ban hành</dt><dd>{active.reasonCode}</dd></div>
@@ -111,7 +111,7 @@ export function FieldCheckinPolicyPage() {
       <div className="resource-panel-heading">
         <div>
           <strong>Lịch sử phiên bản chính sách</strong>
-          <span>Append-only — ban hành bản mới sẽ tự đóng phiên bản trước</span>
+          <span>Chỉ bổ sung phiên bản mới — ban hành bản mới sẽ tự đóng phiên bản trước</span>
         </div>
       </div>
       {historyQuery.isError ? <CommonState type="error" description={workflowError(historyQuery.error)} retry={() => { void historyQuery.refetch() }} /> : (
@@ -122,7 +122,7 @@ export function FieldCheckinPolicyPage() {
             { title: 'Chặn bay', width: 100, render: (_, item) => item.requireForStartFlight ? <Tag color="green">Bắt buộc</Tag> : <Tag>Tắt</Tag> },
             { title: 'Ngoài phạm vi', width: 200, render: (_, item) => <Tag color={outOfRangeModeColors[item.outOfRangeMode]}>{outOfRangeModeLabels[item.outOfRangeMode]}</Tag> },
             { title: 'Bán kính / GPS', width: 170, render: (_, item) => <><div>Đệm {formatMeters(item.farmBufferMeters)}</div><div className="form-hint">GPS ≤ {formatMeters(item.maxGpsAccuracyMeters)}</div></> },
-            { title: 'Nonce / Tuổi ảnh', width: 170, render: (_, item) => <><div>Nonce {item.challengeTtlSeconds}s</div><div className="form-hint">Ảnh ≤ {item.maxCaptureAgeSeconds}s · {item.maxEvidencesPerStagePerAttempt} ảnh</div></> },
+            { title: 'Phiên chụp / Tuổi ảnh', width: 170, render: (_, item) => <><div>Phiên {item.challengeTtlSeconds}s</div><div className="form-hint">Ảnh ≤ {item.maxCaptureAgeSeconds}s · {item.maxEvidencesPerStagePerAttempt} ảnh</div></> },
             { title: 'Mã lý do', width: 170, dataIndex: 'reasonCode' },
             { title: 'Hiệu lực', width: 210, render: (_, item) => <><div>Từ {dateTime(item.effectiveFrom)}</div>{item.effectiveTo ? <div className="form-hint">Đến {dateTime(item.effectiveTo)}</div> : null}</> },
           ]} />
@@ -218,24 +218,24 @@ function PublishFieldCheckinPolicyModal({
       closable={!mutation.isPending} mask={{ closable: !mutation.isPending }}>
       <p className="form-hint">
         {current
-          ? `Phiên bản mới sẽ tự đóng phiên bản cũ (v${current.versionNumber}) và áp dụng ngay cho các lượt check-in / cất cánh mới.`
-          : 'Ban hành phiên bản v1 để mở khóa luồng check-in trên Mobile và thao tác Bắt đầu bay (StartFlight).'}
+          ? `Phiên bản mới sẽ tự đóng phiên bản cũ (v${current.versionNumber}) và áp dụng ngay cho các lượt xác minh và cất cánh mới.`
+          : 'Ban hành phiên bản v1 để mở khóa luồng xác minh hiện trường trên ứng dụng di động và thao tác Bắt đầu bay.'}
       </p>
       <Form<PublishFormValues> form={form} layout="vertical" disabled={mutation.isPending} initialValues={initialValues}
         onFinish={values => { if (!mutation.isPending) mutation.mutate(values) }}>
         <div className="form-two-columns">
-          <Form.Item name="requireForStartFlight" label="Bắt buộc check-in trước khi bay" valuePropName="checked">
+          <Form.Item name="requireForStartFlight" label="Bắt buộc xác minh trước khi bay" valuePropName="checked">
             <Switch checkedChildren="Bắt buộc" unCheckedChildren="Tắt" />
           </Form.Item>
-          <Form.Item name="enforceCapturedAfterChallenge" label="Chống dùng ảnh chụp trước Nonce" valuePropName="checked">
+          <Form.Item name="enforceCapturedAfterChallenge" label="Chống dùng ảnh chụp trước phiên" valuePropName="checked">
             <Switch checkedChildren="Bật" unCheckedChildren="Tắt" />
           </Form.Item>
         </div>
 
         <Form.Item name="outOfRangeMode" label="Chế độ xử lý khi đứng ngoài phạm vi nông trại" rules={[{ required: true }]}>
           <Select options={[
-            { value: 'STRICT_REJECT', label: `${outOfRangeModeLabels.STRICT_REJECT} (STRICT_REJECT)` },
-            { value: 'FLAG_FOR_REVIEW', label: `${outOfRangeModeLabels.FLAG_FOR_REVIEW} (FLAG_FOR_REVIEW)` },
+            { value: 'STRICT_REJECT', label: outOfRangeModeLabels.STRICT_REJECT },
+            { value: 'FLAG_FOR_REVIEW', label: outOfRangeModeLabels.FLAG_FOR_REVIEW },
           ]} />
         </Form.Item>
 
@@ -249,10 +249,10 @@ function PublishFieldCheckinPolicyModal({
         </div>
 
         <div className="form-two-columns">
-          <Form.Item name="challengeTtlSeconds" label="Thời hạn Nonce (60–1800 giây)" rules={[{ required: true, type: 'integer', min: 60, max: 1800 }]}>
+          <Form.Item name="challengeTtlSeconds" label="Thời hạn phiên chụp (60–1800 giây)" rules={[{ required: true, type: 'integer', min: 60, max: 1800 }]}>
             <InputNumber min={60} max={1800} precision={0} style={{ width: '100%' }} />
           </Form.Item>
-          <Form.Item name="challengeReuseMinRemainingSeconds" label="Ngưỡng tái dùng Nonce (0–TTL giây)" rules={[{ required: true, type: 'integer', min: 0, max: 1800 }]}>
+          <Form.Item name="challengeReuseMinRemainingSeconds" label="Ngưỡng tái dùng phiên (0–thời hạn phiên)" rules={[{ required: true, type: 'integer', min: 0, max: 1800 }]}>
             <InputNumber min={0} max={1800} precision={0} style={{ width: '100%' }} />
           </Form.Item>
         </div>

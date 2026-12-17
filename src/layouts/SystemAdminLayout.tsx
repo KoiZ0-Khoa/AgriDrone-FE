@@ -32,7 +32,7 @@ export function SystemAdminLayout() {
       <div className="workspace-context system-workspace-context">
         <span>Phạm vi quản trị</span>
         <strong>Toàn hệ thống</strong>
-        <small>System Admin</small>
+        <small>Quản trị hệ thống</small>
       </div>
       <SidebarNav groups={systemAdminNavigation} ariaLabel="Điều hướng quản trị hệ thống" onNavigate={closeMenu} />
       <div className="sidebar-footer">

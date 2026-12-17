@@ -132,8 +132,8 @@ export const changedSectionLabels: Record<PricingChangedSection, string> = {
 type FieldKind = 'vnd' | 'rate' | 'km' | 'hours' | 'days' | 'coordinate'
 export const pricingFieldMeta: Record<keyof (ServicePricingFields & TravelFields & OperationalWindowsFields & OperatingCostsFields) | 'rawImageRetentionDays', { label: string; kind: FieldKind }> = {
   pricePerPole: { label: 'Đơn giá mỗi trụ/lượt', kind: 'vnd' },
-  minTripFeeMap: { label: 'Phí sàn MAP', kind: 'vnd' },
-  minTripFeeCombo: { label: 'Phí sàn COMBO', kind: 'vnd' },
+  minTripFeeMap: { label: 'Phí sàn bản đồ', kind: 'vnd' },
+  minTripFeeCombo: { label: 'Phí sàn gói kết hợp', kind: 'vnd' },
   depositRateOnFloor: { label: 'Tỷ lệ cọc trên phí sàn', kind: 'rate' },
   hubLatitude: { label: 'Vĩ độ trạm', kind: 'coordinate' },
   hubLongitude: { label: 'Kinh độ trạm', kind: 'coordinate' },
@@ -147,7 +147,7 @@ export const pricingFieldMeta: Record<keyof (ServicePricingFields & TravelFields
   mapClaimWindowDays: { label: 'Hạn khiếu nại bản đồ', kind: 'days' },
   rawImageRetentionDays: { label: 'Thời gian giữ ảnh RAW', kind: 'days' },
   reflightScheduleWindowDays: { label: 'Hạn xếp lịch bay lại', kind: 'days' },
-  managerCommissionRate: { label: 'Hoa hồng Manager', kind: 'rate' },
+  managerCommissionRate: { label: 'Hoa hồng quản lý vận hành', kind: 'rate' },
   localCarFuelAllowance: { label: 'Hoàn xăng nội khu', kind: 'vnd' },
   monthlyFixedCost: { label: 'Chi phí cố định/tháng', kind: 'vnd' },
   reflightReservePerFlight: { label: 'Dự phòng bay lại/lượt', kind: 'vnd' },
@@ -444,7 +444,7 @@ export function cancellationResultText(result: { refundAmount?: number | null; r
 const pricingMessages: Record<string, string> = {
   'BusinessPolicy.PredecessorMismatch': 'Cấu hình giá vừa được người khác thay đổi. Dữ liệu mới đã được tải lại, hãy kiểm tra rồi lưu lại.',
   'BusinessPolicy.ConcurrentUpdate': 'Cấu hình giá vừa được người khác thay đổi. Dữ liệu mới đã được tải lại, hãy kiểm tra rồi lưu lại.',
-  'BusinessPolicy.CurrentUserRequired': 'Phiên đăng nhập System Admin không hợp lệ. Đăng nhập lại rồi thử tiếp.',
+  'BusinessPolicy.CurrentUserRequired': 'Phiên đăng nhập quản trị viên không hợp lệ. Đăng nhập lại rồi thử tiếp.',
   'SurveyPricingConfig.ConstraintViolation': 'Một hoặc nhiều giá trị vượt giới hạn cho phép. Kiểm tra lại các ô đã nhập.',
   'SurveyRequest.PricingOverrideNotAllowed': 'Chỉ chỉnh được khoảng cách khi yêu cầu đang chờ hoặc đang xét duyệt.',
   'SurveyRequest.VersionConflict': 'Yêu cầu khảo sát vừa được cập nhật. Tải lại rồi thử lại.',

@@ -46,7 +46,7 @@ export function ManagerDeadlinePolicyPage() {
       <div>
         <span className="page-kicker">Cấu hình vận hành V3</span>
         <h1>Chính sách hạn hoàn thành lịch bay</h1>
-        <p>Cấu hình số ngày hạn bay mặc định và khung ghi đè theo từng đơn cho System Manager (theo phiên bản, không ảnh hưởng đơn đã giao trước đó).</p>
+        <p>Cấu hình số ngày hạn bay mặc định và khung ghi đè theo từng đơn cho quản lý vận hành (theo phiên bản, không ảnh hưởng đơn đã giao trước đó).</p>
       </div>
       <Space wrap>
         <Button icon={<ReloadOutlined />} loading={activeQuery.isFetching || historyQuery.isFetching} onClick={() => { void refresh() }}>Tải lại</Button>
@@ -58,8 +58,8 @@ export function ManagerDeadlinePolicyPage() {
 
     {!activeQuery.isPending && !activeQuery.isError && !active ? (
       <Alert className="workflow-notice" type="warning" showIcon
-        title="Chưa cấu hình chính sách hạn bay cho Manager"
-        description="Hệ thống áp dụng nguyên tắc fail-closed: toàn bộ thao tác duyệt yêu cầu khảo sát V3 và gán Manager sẽ bị chặn (MANAGER_FLIGHT_DEADLINE_POLICY_NOT_CONFIGURED) cho tới khi System Admin ban hành ít nhất 1 phiên bản chính sách." />
+        title="Chưa cấu hình chính sách hạn bay cho quản lý vận hành"
+        description="Hệ thống áp dụng nguyên tắc an toàn mặc định: toàn bộ thao tác duyệt yêu cầu khảo sát và phân công quản lý vận hành sẽ bị tạm chặn cho tới khi quản trị viên ban hành ít nhất 1 phiên bản chính sách." />
     ) : null}
 
     {active ? (
@@ -73,11 +73,11 @@ export function ManagerDeadlinePolicyPage() {
         </div>
         <StatusNote tone="success" title={`Mặc định ${active.defaultDeadlineDays} ngày lịch (chốt 23:59:59 theo múi giờ ${active.timeZoneId})`}
           description={active.allowPerOrderOverride
-            ? `Cho phép Admin ghi đè số ngày theo từng đơn trong khoảng ${active.minAllowedDeadlineDays}–${active.maxAllowedDeadlineDays} ngày.`
+            ? `Cho phép quản trị viên ghi đè số ngày theo từng đơn trong khoảng ${active.minAllowedDeadlineDays}–${active.maxAllowedDeadlineDays} ngày.`
             : 'Không cho phép ghi đè số ngày theo từng đơn — mọi đơn mới đều dùng mức mặc định.'} />
         <dl className="detail-list">
           <div><dt>Số ngày mặc định</dt><dd><strong>{active.defaultDeadlineDays} ngày</strong></dd></div>
-          <div><dt>Khoảng cho phép (Min – Max)</dt><dd>{active.minAllowedDeadlineDays} – {active.maxAllowedDeadlineDays} ngày</dd></div>
+          <div><dt>Khoảng cho phép (tối thiểu – tối đa)</dt><dd>{active.minAllowedDeadlineDays} – {active.maxAllowedDeadlineDays} ngày</dd></div>
           <div><dt>Ghi đè theo từng đơn</dt><dd>{active.allowPerOrderOverride ? 'Cho phép' : 'Không cho phép'}</dd></div>
           <div><dt>Múi giờ tính hạn</dt><dd>{active.timeZoneId}</dd></div>
           <div><dt>Mã lý do ban hành</dt><dd>{active.reasonCode}</dd></div>
@@ -90,7 +90,7 @@ export function ManagerDeadlinePolicyPage() {
       <div className="resource-panel-heading">
         <div>
           <strong>Lịch sử phiên bản chính sách</strong>
-          <span>Append-only — thay đổi chính sách chỉ áp dụng cho đơn giao mới</span>
+          <span>Chỉ bổ sung phiên bản mới — thay đổi chính sách chỉ áp dụng cho đơn giao mới</span>
         </div>
       </div>
       {historyQuery.isError ? <CommonState type="error" description={workflowError(historyQuery.error)} retry={() => { void historyQuery.refetch() }} /> : (
@@ -99,7 +99,7 @@ export function ManagerDeadlinePolicyPage() {
           columns={[
             { title: 'Phiên bản', render: (_, item) => <><strong>v{item.versionNumber}</strong>{!item.effectiveTo ? <> <Tag color="green">Hiện hành</Tag></> : null}</> },
             { title: 'Mặc định', render: (_, item) => `${item.defaultDeadlineDays} ngày` },
-            { title: 'Khung Min–Max', render: (_, item) => `${item.minAllowedDeadlineDays}–${item.maxAllowedDeadlineDays} ngày` },
+            { title: 'Tối thiểu – tối đa', render: (_, item) => `${item.minAllowedDeadlineDays}–${item.maxAllowedDeadlineDays} ngày` },
             { title: 'Ghi đè đơn', render: (_, item) => item.allowPerOrderOverride ? 'Có' : 'Không' },
             { title: 'Múi giờ', dataIndex: 'timeZoneId' },
             { title: 'Mã lý do', dataIndex: 'reasonCode' },
@@ -149,7 +149,7 @@ function PublishPolicyModal({
     onSuccess,
   })
 
-  return <Modal open width={600} title="Ban hành chính sách hạn bay Manager" okText="Ban hành" cancelText="Hủy"
+  return <Modal open width={600} title="Ban hành chính sách hạn bay" okText="Ban hành" cancelText="Hủy"
     confirmLoading={mutation.isPending} onOk={() => form.submit()}
     onCancel={() => { if (!mutation.isPending) onClose() }}
     closable={!mutation.isPending} mask={{ closable: !mutation.isPending }}>
@@ -181,7 +181,7 @@ function PublishPolicyModal({
           <InputNumber min={1} max={180} precision={0} style={{ width: '100%' }} />
         </Form.Item>
       </div>
-      <Form.Item name="allowPerOrderOverride" label="Cho phép Admin ghi đè số ngày trên từng đơn" valuePropName="checked">
+      <Form.Item name="allowPerOrderOverride" label="Cho phép quản trị viên ghi đè số ngày trên từng đơn" valuePropName="checked">
         <Switch checkedChildren="Cho phép" unCheckedChildren="Không" />
       </Form.Item>
       <Form.Item name="reasonCode" label="Mã lý do ban hành" rules={[{ required: true, whitespace: true }, { max: 100 }]}>

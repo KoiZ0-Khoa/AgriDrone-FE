@@ -22,7 +22,7 @@ import type { LineMetric } from './revenueWorkflow'
 import './revenue.css'
 
 const CONTEXT_STALE_MS = 5 * 60_000
-const serviceOptions = [{ value: '', label: 'Tất cả' }, { value: 'MAP', label: 'Bản đồ' }, { value: 'COMBO', label: 'Combo' }]
+const serviceOptions = [{ value: '', label: 'Tất cả' }, { value: 'MAP', label: 'Bản đồ' }, { value: 'COMBO', label: 'Gói kết hợp' }]
 const noRetry = (count: number, error: unknown) => !(error instanceof ApiError && [400, 401, 403, 404].includes(error.status)) && count < 2
 
 function downloadBlob(blob: Blob, fileName: string) {
@@ -179,7 +179,7 @@ function ReportBody({ report, metric, onSelectMetric, previous, comparison, mont
         hint="Giá trị dịch vụ của các đơn công bố kết quả trong kỳ, trừ tiền hoàn khiếu nại. Hoàn tiền do hủy đơn, lỗi dịch vụ hay trả thừa không trừ vào đây."
         note={`${revenueCount(report.publishedOrders)} đơn công bố`} />
       <Kpi label={`${costLabel(service)} ước tính`} value={costs?.totalOperatingCosts ?? null} previous={previous?.operatingCosts?.totalOperatingCosts} comparison={comparison} direction="neutral"
-        hint={service ? 'Công Manager, di chuyển và dự phòng bay lại của dịch vụ này. Định phí chung không chia cho từng dịch vụ.' : 'Chi phí ước tính: định phí, công Manager, di chuyển và dự phòng bay lại.'}
+        hint={service ? 'Công quản lý vận hành, di chuyển và dự phòng bay lại của dịch vụ này. Định phí chung không chia cho từng dịch vụ.' : 'Chi phí ước tính: định phí, công quản lý vận hành, di chuyển và dự phòng bay lại.'}
         note={!costs ? 'Máy chủ chưa trả số liệu chi phí' : service ? 'Chưa gồm định phí' : `Định phí ${revenueMoney(costs.monthlyFixedCost)}`} />
       <Kpi label={`${profitLabel(service)} ước tính`} value={costs?.estimatedNetProfit ?? null} previous={previous?.operatingCosts?.estimatedNetProfit} comparison={comparison}
         hint={`Ước tính: doanh thu thuần cộng phí giữ lại do hủy đơn, trừ ${service ? 'chi phí trực tiếp' : 'tổng chi phí'}.`}
@@ -252,7 +252,7 @@ function TechnicalInfo({ report }: { report: MonthlyFinancialReport }) {
       <div><dt>Lập lúc</dt><dd>{vnDateTime(report.generatedAt)}</dd></div>
       <div><dt>Phiên bản công thức</dt><dd>{report.formulaVersion}</dd></div>
       <div><dt>Lưu lịch sử từ</dt><dd>{vnDateTime(report.historyAvailableFrom)}</dd></div>
-      {report.service ? <div><dt>Bộ lọc dịch vụ</dt><dd>Đơn chưa phân loại không thuộc bộ lọc này, nên Bản đồ + Combo có thể nhỏ hơn “Tất cả”.</dd></div> : null}
+      {report.service ? <div><dt>Bộ lọc dịch vụ</dt><dd>Đơn chưa phân loại không thuộc bộ lọc này, nên Bản đồ + Gói kết hợp có thể nhỏ hơn “Tất cả”.</dd></div> : null}
       <div className="rv-tech-wide"><dt>Mã kiểm chứng</dt><dd><Typography.Text copyable={{ text: report.reportFingerprint }} code ellipsis>{report.reportFingerprint}</Typography.Text></dd></div>
     </dl>
   </details>

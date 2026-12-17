@@ -174,7 +174,7 @@ export function costRows(costs: OperatingCostSummary, service: RevenueServiceFil
   const mixed = costs.usesMultipleConfigVersions === true
   const byMonth = 'Theo cấu hình từng tháng'
   const rows: CostRow[] = [
-    { key: 'commission', label: 'Công Manager', value: costs.estimatedManagerCommission,
+    { key: 'commission', label: 'Công quản lý vận hành', value: costs.estimatedManagerCommission,
       detail: mixed ? byMonth : `${compactNumber.format(costs.managerCommissionRate * 100)}% của ${revenueMoney(costs.pureServiceNetRevenue)}, không gồm phí di chuyển` },
     { key: 'travel', label: 'Di chuyển & xăng xe', value: costs.estimatedTravelAndLocalAllowance,
       detail: `Phí di chuyển ${revenueMoney(costs.publishedTravelFees)}, xăng nội khu ${revenueCount(costs.localPublishedOrderCount)} đơn${mixed ? '' : ` × ${revenueMoney(costs.localCarFuelAllowance)}`}` },

@@ -55,7 +55,7 @@ export function DronesPage() {
       {selected ? <>
         <h2>{selected.name}</h2><p className="form-hint">{selected.code}</p>
         <dl className="detail-list">
-          <div><dt>Model</dt><dd>{selected.model ?? 'Chưa có'}</dd></div>
+          <div><dt>Mẫu máy</dt><dd>{selected.model ?? 'Chưa có'}</dd></div>
           <div><dt>Hãng sản xuất</dt><dd>{selected.manufacturer ?? 'Chưa có'}</dd></div>
           <div><dt>Số serial</dt><dd>{selected.serialNumber ?? 'Chưa có'}</dd></div>
           <div><dt>Số đăng ký</dt><dd>{selected.registrationNumber ?? 'Chưa có'}</dd></div>

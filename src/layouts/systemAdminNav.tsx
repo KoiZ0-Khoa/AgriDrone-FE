@@ -15,8 +15,8 @@ import {
 import type { ExtraTitle, NavGroup, NavTab } from './navigation'
 
 export const managerOpsTabs: NavTab[] = [
-  { to: '/system/managers', label: 'Hồ sơ Manager', title: 'System Manager' },
-  { to: '/system/managers/schedule', label: 'Điều phối lịch', title: 'Bảng điều phối lịch System Manager' },
+  { to: '/system/managers', label: 'Hồ sơ quản lý', title: 'Quản lý vận hành' },
+  { to: '/system/managers/schedule', label: 'Điều phối lịch', title: 'Bảng điều phối lịch quản lý vận hành' },
   { to: '/system/managers/deadline-policies', label: 'Chính sách hạn bay', title: 'Chính sách hạn hoàn thành lịch bay' },
   { to: '/system/managers/field-checkin-policies', label: 'Xác minh hiện trường', title: 'Chính sách xác minh hiện trường' },
 ]
@@ -29,7 +29,7 @@ export const surveyOrderTabs: NavTab[] = [
 export const plantAiBase = '/system/plant-ai'
 export const plantAiTabs: NavTab[] = [
   { to: `${plantAiBase}/conditions`, label: 'Tình trạng cây', title: 'Danh mục tình trạng cây' },
-  { to: `${plantAiBase}/labels`, label: 'Nhãn & hướng dẫn', title: 'Nhãn và hướng dẫn Plant Health' },
+  { to: `${plantAiBase}/labels`, label: 'Nhãn & hướng dẫn', title: 'Nhãn và hướng dẫn sức khỏe cây trồng' },
   { to: `${plantAiBase}/ai-config`, label: 'Cấu hình AI', title: 'Cấu hình AI' },
 ]
 
@@ -45,9 +45,9 @@ export const systemAdminNavigation: NavGroup[] = [
     { to: '/system/survey-services', label: 'Dịch vụ & đơn giá', icon: <TagsOutlined aria-hidden="true" /> },
   ] },
   { label: 'Vận hành', items: [
-    { to: '/system/managers', label: 'System Manager', icon: <SolutionOutlined aria-hidden="true" />, tabs: managerOpsTabs },
+    { to: '/system/managers', label: 'Quản lý vận hành', icon: <SolutionOutlined aria-hidden="true" />, tabs: managerOpsTabs },
     { to: '/system/drones', label: 'Drone', title: 'Drone hệ thống', icon: <RocketOutlined aria-hidden="true" /> },
-    { to: '/system/preflight-checklist', label: 'Checklist Preflight', icon: <CheckSquareOutlined aria-hidden="true" /> },
+    { to: '/system/preflight-checklist', label: 'Kiểm tra trước bay', icon: <CheckSquareOutlined aria-hidden="true" /> },
   ] },
   { label: 'AI cây trồng', items: [
     { to: plantAiBase, label: 'Chẩn đoán cây trồng', icon: <ExperimentOutlined aria-hidden="true" />, tabs: plantAiTabs },

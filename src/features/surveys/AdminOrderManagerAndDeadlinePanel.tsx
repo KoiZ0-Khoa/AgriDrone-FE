@@ -77,21 +77,21 @@ export function AdminOrderManagerAndDeadlinePanel({ token, order, onChanged }: P
     <section className="resource-panel workflow-section">
       <div className="resource-panel-heading">
         <div>
-          <strong>Phân công Manager & Hạn hoàn thành lịch bay</strong>
+          <strong>Phân công vận hành &amp; Hạn hoàn thành lịch bay</strong>
           <span>Theo dõi trạng thái nhận đơn, hạn bay và duyệt gia hạn / hậu kiểm quá hạn</span>
         </div>
         <Space wrap>
           {order.assignmentStatus ? <Tag color={assignmentColor(order.assignmentStatus)}>{assignmentStatusLabel(order.assignmentStatus)}</Tag> : null}
           {order.isDeadlineOverdue && order.assignmentStatus !== 'CHECKED_OUT' ? <Tag color="red">Quá hạn bay</Tag> : null}
-          {canReassign ? <Button icon={<SwapOutlined />} onClick={() => setReassignOpen(true)}>{order.assignedManagerProfileId ? 'Đổi Manager' : 'Gán Manager'}</Button> : null}
+          {canReassign ? <Button icon={<SwapOutlined />} onClick={() => setReassignOpen(true)}>{order.assignedManagerProfileId ? 'Đổi người phụ trách' : 'Gán người phụ trách'}</Button> : null}
         </Space>
       </div>
 
       <dl className="detail-list">
-        <div><dt>Manager phụ trách</dt><dd>{order.assignedManagerName ?? (order.assignedManagerProfileId ? 'Đã phân công' : 'Chưa phân công')}</dd></div>
+        <div><dt>Quản lý vận hành phụ trách</dt><dd>{order.assignedManagerName ?? (order.assignedManagerProfileId ? 'Đã phân công' : 'Chưa phân công')}</dd></div>
         <div><dt>Trạng thái phân công</dt><dd>{assignmentStatusLabel(order.assignmentStatus)}</dd></div>
         <div><dt>Thời điểm giao / nhận</dt><dd>{order.assignedAt ? `Giao ${dateTime(order.assignedAt)}` : '—'}{order.acceptedAt ? ` · Nhận ${dateTime(order.acceptedAt)}` : ''}</dd></div>
-        <div><dt>Thời điểm checkout</dt><dd>{order.checkedOutAt ? dateTime(order.checkedOutAt) : 'Chưa checkout'}</dd></div>
+        <div><dt>Thời điểm giải phóng lịch</dt><dd>{order.checkedOutAt ? dateTime(order.checkedOutAt) : 'Chưa giải phóng lịch'}</dd></div>
         <div><dt>Hạn bay ban đầu</dt><dd>{order.initialFlightDeadlineAt ? `${dateTime(order.initialFlightDeadlineAt)}${order.flightDeadlineDays ? ` (${order.flightDeadlineDays} ngày)` : ''}` : '—'}</dd></div>
         <div><dt>Hạn bay hiện tại</dt><dd>{order.currentFlightDeadlineAt ? <><strong>{dateTime(order.currentFlightDeadlineAt)}</strong>{order.deadlineLocalDate ? ` (${order.deadlineLocalDate}, ${order.deadlineTimeZoneId ?? 'Asia/Ho_Chi_Minh'})` : ''}</> : '—'}</dd></div>
       </dl>
@@ -136,7 +136,7 @@ export function AdminOrderManagerAndDeadlinePanel({ token, order, onChanged }: P
       token={token}
       order={order}
       onSuccess={async () => {
-        void message.success('Đã cập nhật Manager phụ trách cho đơn.')
+        void message.success('Đã cập nhật quản lý vận hành phụ trách cho đơn.')
         setReassignOpen(false)
         await refreshAll()
       }}
@@ -199,28 +199,28 @@ function ReassignManagerModal({
   const noPolicy = policyQuery.isSuccess && !policy
   const candidates = boardQuery.data?.items ?? []
 
-  return <Modal open width={600} title={order.assignedManagerProfileId ? 'Đổi Manager phụ trách đơn' : 'Gán Manager phụ trách đơn'}
-    okText="Xác nhận gán Manager" cancelText="Hủy" confirmLoading={mutation.isPending}
+  return <Modal open width={600} title={order.assignedManagerProfileId ? 'Đổi người phụ trách đơn' : 'Gán người phụ trách đơn'}
+    okText="Xác nhận phân công" cancelText="Hủy" confirmLoading={mutation.isPending}
     okButtonProps={{ disabled: noPolicy || !boardQuery.isSuccess }}
     onOk={() => form.submit()} onCancel={() => { if (!mutation.isPending) onClose() }}
     closable={!mutation.isPending} mask={{ closable: !mutation.isPending }}>
-    <p>Chỉ hiển thị System Manager đang ở trạng thái <strong>Sẵn sàng (AVAILABLE)</strong> và không giữ đơn bận nào. Khi gán mới, Manager cũ (nếu đang bận vì đơn này) sẽ tự động được giải phóng về Sẵn sàng.</p>
+    <p>Chỉ hiển thị quản lý vận hành đang ở trạng thái <strong>Sẵn sàng</strong> và không giữ đơn bận nào. Khi phân công mới, người phụ trách cũ (nếu đang bận vì đơn này) sẽ tự động được giải phóng về Sẵn sàng.</p>
     {noPolicy ? <Alert className="workflow-notice" type="warning" showIcon title="Chưa cấu hình chính sách hạn bay"
-      description={<>Cần ban hành chính sách hạn bay trước khi gán Manager. <Link to="/system/managers/deadline-policies">Cấu hình ngay →</Link></>} /> : null}
+      description={<>Cần ban hành chính sách hạn bay trước khi phân công. <Link to="/system/managers/deadline-policies">Cấu hình ngay →</Link></>} /> : null}
     <Form form={form} layout="vertical" disabled={mutation.isPending} onFinish={values => mutation.mutate(values)}>
-      <Form.Item name="managerProfileId" label="Chọn Manager sẵn sàng" rules={[{ required: true, message: 'Chọn Manager phụ trách.' }]}>
-        <Select showSearch optionFilterProp="label" loading={boardQuery.isPending} placeholder="Chọn Manager sẵn sàng nhận đơn"
+      <Form.Item name="managerProfileId" label="Chọn quản lý vận hành sẵn sàng" rules={[{ required: true, message: 'Chọn quản lý vận hành phụ trách.' }]}>
+        <Select showSearch optionFilterProp="label" loading={boardQuery.isPending} placeholder="Chọn người sẵn sàng nhận đơn"
           options={candidates.map(m => ({ value: m.managerProfileId, label: `${m.fullName} · ${m.email}${m.phoneNumber ? ` · ${m.phoneNumber}` : ''}` }))} />
       </Form.Item>
       <Pagination size="small" hideOnSinglePage current={page} pageSize={20} total={boardQuery.data?.totalCount ?? 0} showSizeChanger={false} onChange={next => { form.setFieldValue('managerProfileId', undefined); setPage(next) }} />
-      {boardQuery.isError ? <Alert className="workflow-notice" type="error" title={workflowError(boardQuery.error)} /> : boardQuery.isSuccess && candidates.length === 0 ? <p className="form-hint">Hiện không có Manager nào sẵn sàng nhận đơn ở trang này.</p> : null}
+      {boardQuery.isError ? <Alert className="workflow-notice" type="error" title={workflowError(boardQuery.error)} /> : boardQuery.isSuccess && candidates.length === 0 ? <p className="form-hint">Hiện không có quản lý vận hành nào sẵn sàng nhận đơn ở trang này.</p> : null}
       {policy ? <Form.Item name="flightDeadlineDays"
         label={policy.allowPerOrderOverride ? `Số ngày hạn bay cho lượt giao mới (tùy chọn, ${policy.minAllowedDeadlineDays}–${policy.maxAllowedDeadlineDays} ngày)` : 'Số ngày hạn bay'}
         extra={policy.allowPerOrderOverride ? `Để trống để áp dụng mức mặc định ${policy.defaultDeadlineDays} ngày theo chính sách v${policy.versionNumber}.` : `Chính sách v${policy.versionNumber} áp dụng cố định ${policy.defaultDeadlineDays} ngày (không cho ghi đè).`}
         rules={policy.allowPerOrderOverride ? [{ type: 'integer', min: policy.minAllowedDeadlineDays, max: policy.maxAllowedDeadlineDays, message: `Nhập từ ${policy.minAllowedDeadlineDays} đến ${policy.maxAllowedDeadlineDays} ngày.` }] : []}>
         <InputNumber disabled={!policy.allowPerOrderOverride} min={policy.minAllowedDeadlineDays} max={policy.maxAllowedDeadlineDays} precision={0} style={{ width: '100%' }} placeholder={`Mặc định ${policy.defaultDeadlineDays} ngày`} />
       </Form.Item> : null}
-      <Form.Item name="reason" label="Lý do gán / đổi Manager" rules={[{ required: true, whitespace: true, message: 'Nhập lý do.' }, { max: 500 }]}>
+      <Form.Item name="reason" label="Lý do phân công / thay đổi" rules={[{ required: true, whitespace: true, message: 'Nhập lý do.' }, { max: 500 }]}>
         <Input.TextArea rows={3} maxLength={500} showCount />
       </Form.Item>
     </Form>
@@ -267,16 +267,16 @@ function DecideOverrunModal({
       <strong>{overrunKindLabels[overrun.kind]}</strong> · {overrunReasonCodeLabels[overrun.reasonCode as ManagerDeadlineOverrunReasonCode] ?? overrun.reasonCode}
     </p>
     <p className="workflow-prewrap">{overrun.reasonDescription}</p>
-    {!isExtension ? <p className="form-hint">Hậu kiểm sau Checkout không khóa lại trạng thái Sẵn sàng của Manager.</p> : null}
+    {!isExtension ? <p className="form-hint">Hậu kiểm sau khi giải phóng lịch không khóa lại trạng thái Sẵn sàng của quản lý vận hành.</p> : null}
     <Form form={form} layout="vertical" disabled={mutation.isPending}
       initialValues={{ approvedExtensionDays: overrun.requestedExtensionDays ?? undefined }}
       onFinish={values => mutation.mutate(values)}>
       {approved && isExtension ? <Form.Item name="approvedExtensionDays" label="Số ngày duyệt gia hạn (1–180 ngày)"
-        extra={`Manager đề nghị ${overrun.requestedExtensionDays ?? '—'} ngày. Để trống để dùng đúng số ngày Manager đề nghị.`}
+        extra={`Quản lý vận hành đề nghị ${overrun.requestedExtensionDays ?? '—'} ngày. Để trống để dùng đúng số ngày đã đề nghị.`}
         rules={[{ type: 'integer', min: 1, max: 180, message: 'Nhập số nguyên từ 1 đến 180 ngày.' }]}>
         <InputNumber min={1} max={180} precision={0} style={{ width: '100%' }} />
       </Form.Item> : null}
-      <Form.Item name="reviewNote" label="Ghi chú quyết định của Admin" rules={[{ required: true, whitespace: true, message: 'Nhập ghi chú quyết định.' }, { max: 500 }]}>
+      <Form.Item name="reviewNote" label="Ghi chú quyết định của quản trị viên" rules={[{ required: true, whitespace: true, message: 'Nhập ghi chú quyết định.' }, { max: 500 }]}>
         <Input.TextArea rows={3} maxLength={500} showCount />
       </Form.Item>
     </Form>

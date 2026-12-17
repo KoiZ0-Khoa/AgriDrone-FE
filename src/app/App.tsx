@@ -168,7 +168,7 @@ export function App() {
                         <Route path="/system/plant-health" element={<Navigate to={plantAiTabs[1].to} replace />} />
                         <Route path="/system/combo-inference-policy" element={<Navigate to={plantAiTabs[2].to} replace />} />
                         <Route path="/system/account" element={<AccountPage />} />
-                        <Route element={<SectionTabs tabs={managerOpsTabs} ariaLabel="Quản lý System Manager" />}>
+                        <Route element={<SectionTabs tabs={managerOpsTabs} ariaLabel="Quản lý vận hành" />}>
                           <Route path="/system/managers" element={<ManagersPage />} />
                           <Route path="/system/managers/schedule" element={<AdminManagerSchedulePage />} />
                           <Route path="/system/managers/deadline-policies" element={<ManagerDeadlinePolicyPage />} />

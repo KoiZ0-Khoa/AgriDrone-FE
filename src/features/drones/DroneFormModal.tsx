@@ -30,7 +30,7 @@ export function DroneFormModal({ token, drone, close }: { token: string; drone: 
   const mutation = useMutation({
     mutationFn: async (values: FormValues) => {
       const input = toInput(values)
-      if (input.capabilities.length === 0) throw new Error('Chọn tối thiểu một năng lực (capability) cho drone.')
+      if (input.capabilities.length === 0) throw new Error('Chọn tối thiểu một năng lực cho drone.')
       if (input.registrationDate && input.registrationExpiryDate && input.registrationExpiryDate < input.registrationDate) throw new Error('Hạn đăng ký không được sớm hơn ngày đăng ký.')
       return drone ? api.updateDrone(token, drone.id, { ...input, expectedVersion: drone.version }) : api.registerDrone(token, input)
     },
@@ -54,10 +54,10 @@ export function DroneFormModal({ token, drone, close }: { token: string; drone: 
       <Form.Item name="name" label="Tên drone" rules={[{ required: true, message: 'Nhập tên drone.' }, { max: 100, message: 'Tên drone tối đa 100 ký tự.' }]}>
         <Input maxLength={100} />
       </Form.Item>
-      <Form.Item name="capabilities" label="Năng lực (capabilities)" rules={[{ required: true, message: 'Chọn tối thiểu một năng lực.' }]}>
+      <Form.Item name="capabilities" label="Năng lực bay" rules={[{ required: true, message: 'Chọn tối thiểu một năng lực.' }]}>
         <Select mode="multiple" options={capabilityOptions} placeholder="Chọn năng lực phù hợp với mục đích bay" />
       </Form.Item>
-      <Form.Item name="model" label="Model (không bắt buộc)" rules={[{ max: 100, message: 'Model tối đa 100 ký tự.' }]}><Input maxLength={100} /></Form.Item>
+      <Form.Item name="model" label="Mẫu máy (không bắt buộc)" rules={[{ max: 100, message: 'Mẫu máy tối đa 100 ký tự.' }]}><Input maxLength={100} /></Form.Item>
       <Form.Item name="manufacturer" label="Hãng sản xuất (không bắt buộc)" rules={[{ max: 100, message: 'Hãng sản xuất tối đa 100 ký tự.' }]}><Input maxLength={100} /></Form.Item>
       <Form.Item name="serialNumber" label="Số serial (không bắt buộc)" rules={[{ max: 100, message: 'Số serial tối đa 100 ký tự.' }]}><Input maxLength={100} /></Form.Item>
       <Form.Item name="registrationNumber" label="Số đăng ký (không bắt buộc)" rules={[{ max: 100, message: 'Số đăng ký tối đa 100 ký tự.' }]}><Input maxLength={100} /></Form.Item>

@@ -40,13 +40,13 @@ export function ComboInferencePolicyPage() {
 
   return <section className="resource-panel workflow-section" aria-label="Cấu hình AI">
     <div className="resource-panel-heading">
-      <div><strong>Cấu hình AI phát hiện bệnh (COMBO)</strong><span>Áp dụng cho các lượt nhận diện bệnh mới của đơn V3 COMBO. Manager không cần nhập lại khi chạy AI.</span></div>
+      <div><strong>Cấu hình AI phát hiện bệnh (gói kết hợp)</strong><span>Áp dụng cho các lượt nhận diện bệnh mới của đơn bản đồ &amp; sàng lọc bệnh. Quản lý vận hành không cần nhập lại khi chạy AI.</span></div>
       <Button icon={<ReloadOutlined />} loading={query.isFetching} onClick={() => { setSaved(false); save.reset(); void query.refetch() }}>Tải lại cấu hình</Button>
     </div>
     {query.isPending ? <p>Đang tải cấu hình…</p>
       : query.isError ? <CommonState type="error" description={comboPolicyError(query.error) ?? workflowError(query.error)} retry={() => query.refetch()} />
       : <>
-        <p className="form-hint">Model {query.data.modelName} · {query.data.modelVersion} · cập nhật {dateTime(query.data.updatedAt)}</p>
+        <p className="form-hint">Mô hình {query.data.modelName} · {query.data.modelVersion} · cập nhật {dateTime(query.data.updatedAt)}</p>
         <Form form={form} layout="vertical" disabled={save.isPending} onValuesChange={() => setSaved(false)}
           onFinish={next => save.mutate({ ...current!, ...next })}>
           <div className="mapping-form-grid">

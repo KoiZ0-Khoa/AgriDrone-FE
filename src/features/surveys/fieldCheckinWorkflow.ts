@@ -8,7 +8,7 @@ import type {
 
 export const outOfRangeModeLabels: Record<FieldCheckinOutOfRangeMode, string> = {
   STRICT_REJECT: 'Chặn cứng ngoài phạm vi',
-  FLAG_FOR_REVIEW: 'Lưu kèm cảnh báo Admin hậu kiểm',
+  FLAG_FOR_REVIEW: 'Lưu kèm cảnh báo quản trị viên hậu kiểm',
 }
 
 export const outOfRangeModeColors: Record<FieldCheckinOutOfRangeMode, string> = {
@@ -17,7 +17,7 @@ export const outOfRangeModeColors: Record<FieldCheckinOutOfRangeMode, string> = 
 }
 
 export const fieldEvidenceStageLabels: Record<CaptureFieldEvidenceStage, string> = {
-  PRE_FLIGHT_CHECKIN: 'Check-in trước bay',
+  PRE_FLIGHT_CHECKIN: 'Xác minh trước bay',
   POST_FLIGHT: 'Sau hạ cánh',
   INCIDENT: 'Bằng chứng sự cố',
 }
@@ -79,10 +79,10 @@ export function shortSha256(hash: string): string {
 
 export function validateFieldCheckinPolicyBody(body: PublishFieldCheckinPolicyBody): string | null {
   if (!Number.isInteger(body.challengeTtlSeconds) || body.challengeTtlSeconds < 60 || body.challengeTtlSeconds > 1800) {
-    return 'Thời hạn Nonce phải từ 60 đến 1800 giây.'
+    return 'Thời hạn phiên chụp phải từ 60 đến 1800 giây.'
   }
   if (!Number.isInteger(body.challengeReuseMinRemainingSeconds) || body.challengeReuseMinRemainingSeconds < 0 || body.challengeReuseMinRemainingSeconds > body.challengeTtlSeconds) {
-    return 'Ngưỡng tái dùng Nonce phải từ 0 đến thời hạn Nonce.'
+    return 'Ngưỡng tái dùng phiên chụp phải từ 0 đến thời hạn phiên chụp.'
   }
   if (!Number.isInteger(body.maxCaptureAgeSeconds) || body.maxCaptureAgeSeconds < 30 || body.maxCaptureAgeSeconds > 1800) {
     return 'Tuổi ảnh tối đa phải từ 30 đến 1800 giây.'

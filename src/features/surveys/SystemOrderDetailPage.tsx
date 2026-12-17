@@ -56,7 +56,7 @@ function OrderDetail({ token, orderId, back }: { token: string; orderId: string;
         <span className="page-kicker">Đơn khảo sát · {order.tenantName}</span>
         <h1>{order.farmName}</h1>
         <p><Tag>{orderStatusLabels[order.status] ?? order.status}</Tag></p>
-        <div className="order-meta-line"><Tag>{order.serviceCode}</Tag><strong>{order.serviceName}</strong>
+        <div className="order-meta-line"><Tag>{order.serviceCode === 'COMBO' ? 'Bản đồ & sàng lọc bệnh' : order.serviceCode === 'MAP' ? 'Bản đồ & đếm trụ' : order.serviceCode}</Tag><strong>{order.serviceName}</strong>
           {order.requestKind ? <span>{requestKindLabels[order.requestKind] ?? order.requestKind}</span> : null}
           <span>{order.flightCount} lượt bay</span>
         </div>
@@ -74,7 +74,7 @@ function OrderDetail({ token, orderId, back }: { token: string; orderId: string;
       <dl className="detail-list">
         <div><dt>Đơn vị</dt><dd><Link to={listLink('tenantId', order.tenantId)}>{order.tenantName}</Link></dd></div>
         <div><dt>Nông trại</dt><dd><Link to={listLink('farmId', order.farmId)}>{order.farmName}</Link>{readableCode(order.farmCode) ? <span className="inline-muted"> · {readableCode(order.farmCode)}</span> : null}</dd></div>
-        <div><dt>Manager phụ trách</dt><dd>{order.assignedManagerName ?? (order.assignedManagerProfileId ? 'Đã phân công' : 'Chưa phân công')}</dd></div>
+        <div><dt>Quản lý vận hành phụ trách</dt><dd>{order.assignedManagerName ?? (order.assignedManagerProfileId ? 'Đã phân công' : 'Chưa phân công')}</dd></div>
         <div><dt>Tạo lúc</dt><dd>{dateTime(order.createdAt)}</dd></div>
         <div><dt>Cập nhật</dt><dd>{dateTime(order.updatedAt)}</dd></div>
       </dl>

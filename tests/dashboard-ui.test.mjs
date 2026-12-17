@@ -105,8 +105,8 @@ test('Dashboards render real query shapes, scoped role actions, empty/error/part
     // Lối tắt lấy giá từ Bảng giá V3 (pricing-config), không còn từ đơn giá khởi tạo bundle.
     assert.match(admin, /href="\/system\/pricing-config"/)
     assert.doesNotMatch(admin, /<strong>Dịch vụ &amp; đơn giá<\/strong>/)
-    assert.match(admin, /<small>Đơn giá 8\.500 đ\/trụ · COMBO ×2<\/small>/)
-    assert.match(admin, /<small>Phí sàn MAP 2\.260\.000 đ · COMBO 4\.520\.000 đ<\/small>/)
+    assert.match(admin, /<small>Đơn giá 8\.500 đ\/trụ · Gói kết hợp ×2<\/small>/)
+    assert.match(admin, /<small>Phí sàn bản đồ 2\.260\.000 đ · Gói kết hợp 4\.520\.000 đ<\/small>/)
     assert.match(admin, /<small>Bảng giá v3<\/small>/)
     const defaults = adminData.map(([key, value]) => [key, key[0] === 'v3-pricing-config' ? { ...value, source: 'DEFAULT_CONFIG', versionNumber: 0 } : value])
     assert.match(render(SystemDashboardPage, 'SYSTEM_ADMIN', defaults, true), /Đang dùng giá mặc định/)

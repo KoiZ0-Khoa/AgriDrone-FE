@@ -12,15 +12,15 @@ const conditionTypeOptions: { label: string; value: api.PlantConditionType }[] =
 ]
 
 const conditionTypeLabels = Object.fromEntries(conditionTypeOptions.map(item => [item.value, item.label])) as Record<api.PlantConditionType, string>
-const versionUnavailable = 'BE chưa trả version trong API danh sách nên chưa thể gửi expectedVersion an toàn.'
+const versionUnavailable = 'Máy chủ chưa trả về phiên bản dữ liệu nên tạm khóa thao tác cập nhật an toàn.'
 const metadataFields: Field[] = [
-  { key: 'datasetVersion', label: 'Phiên bản bộ dữ liệu (bắt buộc với nhãn Plant Health)', max: 100, optional: true },
+  { key: 'datasetVersion', label: 'Phiên bản bộ dữ liệu (bắt buộc với nhãn sức khỏe cây trồng)', max: 100, optional: true },
   { key: 'annotationRuleVersion', label: 'Phiên bản quy tắc gán nhãn', max: 100, optional: true },
   { key: 'teamLabelLimitation', label: 'Giới hạn diễn giải của nhãn', max: 1000, optional: true, kind: 'multiline' },
 ]
 function labelMetadata(values: Values, kind?: api.PlantHealthLabelKind | null) {
   const metadata = { datasetVersion: text(values, 'datasetVersion') || null, annotationRuleVersion: text(values, 'annotationRuleVersion') || null, teamLabelLimitation: text(values, 'teamLabelLimitation') || null }
-  if (kind && Object.values(metadata).some(value => !value)) throw new Error('Nhãn Plant Health cần đủ phiên bản bộ dữ liệu, quy tắc gán nhãn và giới hạn diễn giải.')
+  if (kind && Object.values(metadata).some(value => !value)) throw new Error('Nhãn sức khỏe cây trồng cần đủ phiên bản bộ dữ liệu, quy tắc gán nhãn và giới hạn diễn giải.')
   return metadata
 }
 
@@ -47,13 +47,13 @@ function displayOrder(values: Values) {
 function createPlantConditionAction(token: string): Action {
   return {
     title: 'Thêm tình trạng cây',
-    description: 'Tạo mục mới trong danh mục dùng chung. Nếu chọn nhãn Plant Health, cần điền đủ bộ dữ liệu, quy tắc gán nhãn và giới hạn diễn giải.',
+    description: 'Tạo mục mới trong danh mục dùng chung. Nếu chọn nhãn sức khỏe cây trồng, cần điền đủ bộ dữ liệu, quy tắc gán nhãn và giới hạn diễn giải.',
     fields: [
       { key: 'code', label: 'Mã tình trạng', max: 50 },
       { key: 'name', label: 'Tên tình trạng', max: 150 },
       { key: 'scientificName', label: 'Tên khoa học', optional: true, max: 150 },
       { key: 'conditionType', label: 'Loại tình trạng', kind: 'select', value: 'DISEASE', options: conditionTypeOptions },
-      { key: 'plantHealthLabelKind', label: 'Phân loại nhãn Plant Health', kind: 'select', value: 'NONE', options: [{ value: 'NONE', label: 'Không phải nhãn Plant Health' }, { value: 'SUSPECTED_DISEASE', label: 'Nghi ngờ bệnh' }, { value: 'CONFUSING_NON_DISEASE', label: 'Dễ nhầm, không phải bệnh' }] },
+      { key: 'plantHealthLabelKind', label: 'Phân loại nhãn sức khỏe cây trồng', kind: 'select', value: 'NONE', options: [{ value: 'NONE', label: 'Không phải nhãn sức khỏe cây trồng' }, { value: 'SUSPECTED_DISEASE', label: 'Nghi ngờ bệnh' }, { value: 'CONFUSING_NON_DISEASE', label: 'Dễ nhầm, không phải bệnh' }] },
       ...metadataFields,
       { key: 'description', label: 'Mô tả', optional: true, max: 2000, kind: 'multiline' },
     ],
