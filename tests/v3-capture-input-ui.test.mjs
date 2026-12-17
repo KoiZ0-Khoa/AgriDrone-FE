@@ -104,13 +104,13 @@ test('G5 restores capture review and shows the grid from the matching draft or Y
     for (const prefix of ['V3CAP', 'V3R2']) {
       const directLink = render({ missionCode: prefix + '-' + orderHex, orderParam: '' })
       assert.match(directLink, /Chọn tệp/)
-      assert.match(directLink, /Decode &amp; Import Telemetry/)
+      assert.match(directLink, /Giải mã &amp; nhập nhật ký bay/)
       assert.doesNotMatch(directLink, /Mở nhiệm vụ từ đơn khảo sát để tải dữ liệu lần bay/)
     }
 
     const mismatchedAttempt = render({ missionCode: 'V3CAP-' + orderHex, orderParam: '', attempt: { missionId: 'another-mission' } })
     assert.match(mismatchedAttempt, /Nhiệm vụ không thuộc lần bay của đơn này/)
-    assert.doesNotMatch(mismatchedAttempt, /Chọn tệp|Decode &amp; Import Telemetry/)
+    assert.doesNotMatch(mismatchedAttempt, /Chọn tệp|Giải mã &amp; nhập nhật ký bay/)
 
     const review = attempt => render({ orderStatus: 'AWAITING_INPUT_REVIEW', attempt })
     const oldManifest = review({ ...frozen, processingJobId: null })
@@ -190,7 +190,7 @@ test('G5 restores capture review and shows the grid from the matching draft or Y
     assert.doesNotMatch(followUp, /Cần xác nhận ranh giới của đơn khảo sát lần đầu|Xác nhận ranh giới<\/span>/)
     assert.doesNotMatch(followUp, /Đơn khảo sát chưa có ranh giới đã gắn với lần bay/)
     const followUpTiling = render({ ...withYolo, order: followUpOrder, farmContext, noTiling: true })
-    assert.match(followUpTiling, /Ranh giới vườn \+ cắt tiles/)
+    assert.match(followUpTiling, /Ranh giới vườn &amp; chia mảnh ảnh/)
     assert.match(followUpTiling, /không chỉnh sửa ranh giới ở bước này/)
     assert.match(followUpTiling, /📐 4 điểm/)
     assert.match(followUpTiling, /<span>Cắt tiles<\/span>/)
@@ -200,7 +200,7 @@ test('G5 restores capture review and shows the grid from the matching draft or Y
     assert.match(followUp, /<span>Cắt lại theo ranh giới đã duyệt<\/span>/)
     assert.match(followUp, /Kết quả YOLO đang dựa trên vùng cắt khác ranh giới đã duyệt/)
     const firstTiling = render({ ...withYolo, order: { requiresBaselineMapping: true }, farmContext, noTiling: true })
-    assert.match(firstTiling, /Vẽ ranh giới vườn \+ cắt tiles/)
+    assert.match(firstTiling, /Vẽ ranh giới vườn &amp; chia mảnh ảnh/)
     assert.match(firstTiling, /📐 0 điểm/)
     assert.doesNotMatch(firstTiling, /Đang dùng ranh giới đã duyệt của vườn|Dùng lại ranh giới đã duyệt/)
   } finally {

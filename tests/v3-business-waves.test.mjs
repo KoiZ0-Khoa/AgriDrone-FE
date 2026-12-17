@@ -144,7 +144,7 @@ test('Wave 4 & 5: Deadline policy, overrun validation, enum casing normalization
   assert.equal(deadlineWorkflow.normalizeEnumCode('CheckedOut'), 'CHECKED_OUT')
   assert.equal(deadlineWorkflow.normalizeEnumCode('BUSY'), 'BUSY')
   assert.equal(deadlineWorkflow.availabilityLabel('Busy'), 'Đang bận')
-  assert.equal(deadlineWorkflow.assignmentStatusLabel('CheckedOut'), 'Đã checkout')
+  assert.equal(deadlineWorkflow.assignmentStatusLabel('CheckedOut'), 'Đã giải phóng lịch')
 
   assert.equal(deadlineWorkflow.validateOverrunEvidenceFile({ name: 'proof.pdf', type: 'application/pdf', size: 1024 }), null)
   assert.notEqual(deadlineWorkflow.validateOverrunEvidenceFile({ name: 'proof.exe', type: 'application/octet-stream', size: 1024 }), null)

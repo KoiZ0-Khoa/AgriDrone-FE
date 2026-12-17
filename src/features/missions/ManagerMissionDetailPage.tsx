@@ -36,10 +36,10 @@ function gridValue(value: number | null, unit: string) {
   return value === null ? 'Chưa có gợi ý' : `${gridNumber.format(value)}${unit}`
 }
 
-const missionStepTitles = ['Preflight', 'Bay', 'Upload & Telemetry', 'Ghép bản đồ', 'Ranh giới, YOLO & Publish GPS']
-const diseaseCaptureStepTitles = ['Preflight', 'Bay', 'Upload & Telemetry', 'Chốt & duyệt dữ liệu', 'Nhận diện bệnh']
-const v3MissionStepTitles = ['Preflight', 'Bay', 'Upload & Telemetry', 'Chốt & duyệt dữ liệu', 'Ghép bản đồ', 'Ranh giới & YOLO']
-const plantHealthStepTitles = ['Preflight', 'Bay', 'Upload & Telemetry', 'Nhận diện bệnh', 'Chuyển kết quả kiểm duyệt']
+const missionStepTitles = ['Kiểm tra trước bay', 'Thực hiện bay', 'Tải ảnh & nhật ký bay', 'Ghép bản đồ', 'Ranh giới, nhận diện cây & xuất tọa độ']
+const diseaseCaptureStepTitles = ['Kiểm tra trước bay', 'Thực hiện bay', 'Tải ảnh & nhật ký bay', 'Chốt & duyệt dữ liệu', 'Nhận diện bệnh']
+const v3MissionStepTitles = ['Kiểm tra trước bay', 'Thực hiện bay', 'Tải ảnh & nhật ký bay', 'Chốt & duyệt dữ liệu', 'Ghép bản đồ', 'Ranh giới & nhận diện cây']
+const plantHealthStepTitles = ['Kiểm tra trước bay', 'Thực hiện bay', 'Tải ảnh & nhật ký bay', 'Nhận diện bệnh', 'Chuyển kết quả kiểm duyệt']
 function missionStepIndex(status: string, preflightDone: boolean) {
   if (status === 'DRAFT') return 0
   if (status === 'SCHEDULED') return preflightDone ? 1 : 0
@@ -763,7 +763,9 @@ export function ManagerMissionDetailPage() {
     : v3Capture && postFlight ? !diseaseCapture && orthophotoStatusQuery.data?.status === 'COMPLETED' ? 5 : nextCaptureStep
     : missionStepIndex(status ?? mission?.status ?? '', preflightDone)
   const displayStatus = effectiveMissionStatus(status ?? mission?.status ?? '', captureAccepted ? captureAttempt?.status : null)
-  const back = <Link className="back-link" to="/manager/orders"><ArrowLeftOutlined /> Đơn khảo sát được giao</Link>
+  const back = ownerGuid(captureOrderId)
+    ? <Link className="back-link" to={`/manager/orders/${encodeURIComponent(captureOrderId)}`}><ArrowLeftOutlined /> Quay lại đơn khảo sát</Link>
+    : <Link className="back-link" to="/manager/orders"><ArrowLeftOutlined /> Đơn khảo sát được giao</Link>
   if (missionQuery.isPending) return <>{back}<CommonState type="loading" /></>
   if (missionQuery.isError) return <>{back}<CommonState type="error" description={missionError(missionQuery.error)} retry={() => missionQuery.refetch()} /></>
   if (!mission) return <>{back}<CommonState type="forbidden" description="Nhiệm vụ bay không còn trong phạm vi được phân công." /></>
@@ -790,8 +792,8 @@ export function ManagerMissionDetailPage() {
     <Steps className="mission-steps" size="small" current={currentStep} items={stepTitles.map(title => ({ title }))} />
     {!draft && !scheduled && !inFlight && !flightFailed && !postFlight && !orthophotoEligible && !canResetUpload ? <StatusNote title={`Nhiệm vụ đang ở trạng thái "${missionStatusLabel(status ?? mission.status)}"`} description="Không có thao tác nào ở bước này." /> : null}
     {flightFailed ? <Alert className="workflow-notice" type="warning" showIcon message="Chuyến bay trước đã lỗi." description={v3Capture ? 'Xem quyết định bay lại trên đơn khảo sát.' : 'Chỉ lên lịch lại được nếu quyết định khắc phục khi báo lỗi là "Cần lên lịch lại".'} /> : null}
-    {!draft ? <StepSection title="Checklist trước khi bay" status={scheduled && !preflightDone ? 'active' : 'done'} summary={preflightDone ? `Phù hợp để bay: ${preflightSuitable ? 'Có' : 'Không'}.` : undefined}>
-      {preflightDone ? <StatusNote tone={preflightSuitable ? 'success' : 'attention'} title="Đã hoàn tất checklist preflight" description={`Phù hợp để bay: ${preflightSuitable ? 'Có' : 'Không'}.`} />
+    {!draft ? <StepSection title="Kiểm tra trước khi bay" status={scheduled && !preflightDone ? 'active' : 'done'} summary={preflightDone ? `Phù hợp để bay: ${preflightSuitable ? 'Có' : 'Không'}.` : undefined}>
+      {preflightDone ? <StatusNote tone={preflightSuitable ? 'success' : 'attention'} title="Đã hoàn tất kiểm tra trước khi bay" description={`Phù hợp để bay: ${preflightSuitable ? 'Có' : 'Không'}.`} />
         : checklistQuery.isPending ? <CommonState type="loading" />
         : checklistQuery.isError ? <CommonState type="error" description={missionError(checklistQuery.error)} retry={() => checklistQuery.refetch()} />
         : checklistQuery.data ? <div className="preflight-checklist">
@@ -812,10 +814,10 @@ export function ManagerMissionDetailPage() {
             {!allChecklistChecked ? <span className="preflight-checklist-note">Đánh dấu đủ các mục để chọn "Phù hợp để bay".</span> : null}
           </div>
           {preflightMutation.error ? <Alert type="error" showIcon title={missionError(preflightMutation.error)} /> : null}
-          <Button type="primary" disabled={flightDecision === null} loading={preflightMutation.isPending} onClick={() => preflightMutation.mutate()}>Hoàn tất checklist</Button>
+          <Button type="primary" disabled={flightDecision === null} loading={preflightMutation.isPending} onClick={() => preflightMutation.mutate()}>Hoàn tất kiểm tra</Button>
         </div> : null}
     </StepSection> : null}
-    {scheduled && !preflightDone ? <StatusNote tone="waiting" title="Chờ hoàn tất checklist trước khi bay" description="Bước &quot;Bắt đầu bay&quot; mở sau khi checklist hoàn tất." /> : null}
+    {scheduled && !preflightDone ? <StatusNote tone="waiting" title="Chờ hoàn tất kiểm tra trước khi bay" description="Bước &quot;Bắt đầu bay&quot; sẽ mở sau khi hoàn tất kiểm tra trước bay." /> : null}
     {v3Capture && ((scheduled && preflightDone) || inFlight) ? <StepSection title={scheduled ? 'Bắt đầu bay' : 'Kết thúc chuyến bay'} status="active">
       <V3CaptureFlightActions key={`${captureOrderId}:${missionId}`} token={token} orderId={captureOrderId} farmId={farmId} missionId={missionId} missionVersion={version} scheduled={scheduled} preflightSuitable={preflightSuitable}
         refreshMission={async () => { await missionQuery.refetch(); setLatest(null) }} />
@@ -831,14 +833,14 @@ export function ManagerMissionDetailPage() {
       <Button type="primary" loading={completeFlightMutation.isPending} onClick={() => completeFlightMutation.mutate()}>Kết thúc chuyến bay</Button>
     </StepSection> : null}
     {v3Capture && postFlight ? <div ref={uploadAnchor} /> : null}
-    {postFlight ? <StepSection title="Upload ảnh/video" status={v3Capture ? canEditMedia ? 'active' : 'done' : status === 'FLIGHT_COMPLETED' || uploading || status === 'UPLOAD_FAILED' ? 'active' : 'done'} summary={mediaQuery.data ? `${mediaQuery.data.totalCount} file đã upload.` : 'Xem danh sách tệp'}>
+    {postFlight ? <StepSection title="Tải ảnh & video bay" status={v3Capture ? canEditMedia ? 'active' : 'done' : status === 'FLIGHT_COMPLETED' || uploading || status === 'UPLOAD_FAILED' ? 'active' : 'done'} summary={mediaQuery.data ? `${mediaQuery.data.totalCount} tệp đã tải lên.` : 'Xem danh sách tệp'}>
       {v3Capture && !canEditMedia && (orthophotoEligible || diseaseInputApproved) ? <StatusNote tone="success"
         title="Bộ dữ liệu đã duyệt, không thể xoá hoặc thay ảnh trên lần bay này"
         description={canReplaceApprovedInput
-          ? 'Nếu ảnh bị sai, dùng nút "Quay lại Upload" ở bước Chốt & duyệt dữ liệu đầu vào để tải bộ ảnh thay thế.'
+          ? 'Nếu ảnh bị sai, dùng nút "Mở lại để tải ảnh" ở bước Chốt & duyệt dữ liệu đầu vào để tải bộ ảnh thay thế.'
           : canRejectQuality ? 'Nếu ảnh chụp không đạt và cần bay lại, chọn "Từ chối chất lượng" ở đầu trang.' : undefined} /> : null}
       {canEditMedia ? <>
-      <p className="form-hint">Chọn ảnh/video từ drone, hoặc kéo-thả cả thư mục vào đây để lấy toàn bộ file bên trong.</p>
+      <p className="form-hint">Chọn ảnh/video từ drone, hoặc kéo-thả cả thư mục vào đây để lấy toàn bộ tệp bên trong.</p>
       <input ref={mediaInputRef} type="file" multiple accept="image/*,video/*" style={{ display: 'none' }} disabled={uploadMutation.isPending}
         onChange={event => setSelectedFiles(Array.from(event.target.files ?? []))} />
       <div
@@ -854,10 +856,10 @@ export function ManagerMissionDetailPage() {
       >
         <Space>
           <Button disabled={uploadMutation.isPending} onClick={() => mediaInputRef.current?.click()}>Chọn tệp</Button>
-          <span className="form-hint">{selectedFiles.length ? `${selectedFiles.length} file đã chọn` : 'Chưa chọn tệp nào'}</span>
+          <span className="inline-muted">{selectedFiles.length ? `${selectedFiles.length} tệp đã chọn` : 'Chưa chọn tệp nào'}</span>
         </Space>
       </div>
-      <div><Button type="primary" disabled={selectedFiles.length === 0 || (v3Capture && importMutation.isPending)} loading={uploadMutation.isPending} onClick={() => uploadMutation.mutate(selectedFiles)}>Tải lên{selectedFiles.length ? ` (${selectedFiles.length} file)` : ''}</Button></div>
+      <div><Button type="primary" disabled={selectedFiles.length === 0 || (v3Capture && importMutation.isPending)} loading={uploadMutation.isPending} onClick={() => uploadMutation.mutate(selectedFiles)}>Tải lên{selectedFiles.length ? ` (${selectedFiles.length} tệp)` : ''}</Button></div>
       {uploadMutation.error ? <Alert type="error" showIcon message={missionError(uploadMutation.error)} /> : null}
       </> : null}
       {uploadResults ? (() => {
@@ -892,7 +894,7 @@ export function ManagerMissionDetailPage() {
       {deleteMediaMutation.error ? <Alert type="error" showIcon closable message={missionError(deleteMediaMutation.error)} onClose={() => deleteMediaMutation.reset()} /> : null}
       <Divider />
       <div className="resource-panel-heading">
-        <div><strong>Media đã upload</strong>{mediaQuery.data ? <span>{mediaQuery.data.totalCount} file</span> : null}</div>
+        <div><strong>Ảnh & video đã tải lên</strong>{mediaQuery.data ? <span>{mediaQuery.data.totalCount} tệp</span> : null}</div>
         <Space wrap>
           {showAllMedia && canDeleteMedia && selectedMediaIds.length > 0 ? <Popconfirm title={`Xoá ${selectedMediaIds.length} tệp đã chọn?`} description="Tệp sẽ bị xoá vĩnh viễn khỏi nhiệm vụ và không khôi phục được."
             okText="Xoá" cancelText="Huỷ" okButtonProps={{ danger: true }}
@@ -920,25 +922,25 @@ export function ManagerMissionDetailPage() {
         </Space> },
       ]} />) : null}
     </StepSection> : null}
-    {telemetryEligible || orthophotoEligible ? <StepSection title="Decode & Import Telemetry" status={telemetryEligible ? 'active' : 'done'} summary={importResult ? `${importResult.pointCount} điểm đã import.` : undefined}>
-      <p className="form-hint">Giải mã file log bay Blackbox (TXT/BBL), chọn (các) segment hợp lệ rồi import. Import thay toàn bộ dữ liệu telemetry hiện có của nhiệm vụ, không cộng dồn.</p>
+    {telemetryEligible || orthophotoEligible ? <StepSection title="Giải mã & nhập nhật ký bay" status={telemetryEligible ? 'active' : 'done'} summary={importResult ? `${importResult.pointCount} điểm đã nhập.` : undefined}>
+      <p className="form-hint">Giải mã tệp nhật ký bay hộp đen (TXT/BBL), chọn đoạn dữ liệu hợp lệ rồi nhập vào hệ thống. Lần nhập mới sẽ thay thế toàn bộ nhật ký bay hiện có của nhiệm vụ, không cộng dồn.</p>
       <Flex wrap align="center" gap="middle">
         <input type="file" accept=".txt,.bbl,.csv" disabled={normalizeMutation.isPending} onChange={event => setLogFile(event.target.files?.[0] ?? null)} />
-        <Button disabled={!logFile} loading={normalizeMutation.isPending} onClick={() => normalizeMutation.mutate()}>Giải mã (Decode)</Button>
+        <Button disabled={!logFile} loading={normalizeMutation.isPending} onClick={() => normalizeMutation.mutate()}>Giải mã nhật ký bay</Button>
       </Flex>
       {normalizeMutation.error ? <Alert type="error" showIcon message={missionError(normalizeMutation.error)} /> : null}
       {normalized ? <>
         <Table<TelemetrySegment> size="small" rowKey="segmentIndex" dataSource={normalized.segments} pagination={false}
           rowSelection={{ selectedRowKeys: selectedSegmentIndexes, onChange: keys => setSelectedSegmentIndexes(keys as number[]), getCheckboxProps: segment => ({ disabled: !segment.fitsPointCountLimit }) }}
           columns={[
-            { title: 'Segment', dataIndex: 'segmentIndex' },
+            { title: 'Đoạn bay', dataIndex: 'segmentIndex' },
             { title: 'Số điểm', render: (_, segment) => `${segment.pointCount} (gốc ${segment.sourcePointCount}, loại ${segment.rejectedPointCount})` },
             { title: 'Thời gian', render: (_, segment) => segment.firstRecordedAt && segment.lastRecordedAt ? dateTimeRangeLabel(segment.firstRecordedAt, segment.lastRecordedAt) : '—' },
-            { title: 'Hợp lệ để import', render: (_, segment) => <Tag color={segment.fitsPointCountLimit ? 'success' : 'default'}>{segment.fitsPointCountLimit ? 'Đạt' : 'Không đạt (2–50.000 điểm)'}</Tag> },
+            { title: 'Hợp lệ để nhập', render: (_, segment) => <Tag color={segment.fitsPointCountLimit ? 'success' : 'default'}>{segment.fitsPointCountLimit ? 'Đạt' : 'Không đạt (2–50.000 điểm)'}</Tag> },
           ]} />
-        {importResult ? <StatusNote tone="success" title={importResult.reusedOperation ? 'Telemetry đã được ghi nhận từ trước' : 'Đã import telemetry'} description={`${importResult.pointCount} điểm · phiên bản nhiệm vụ mới: v${importResult.missionVersion}.`} /> : null}
+        {importResult ? <StatusNote tone="success" title={importResult.reusedOperation ? 'Nhật ký bay đã được ghi nhận từ trước' : 'Đã nhập nhật ký bay'} description={`${importResult.pointCount} điểm · phiên bản nhiệm vụ mới: v${importResult.missionVersion}.`} /> : null}
         {importMutation.error ? <Alert type="error" showIcon message={missionError(importMutation.error)} /> : null}
-        {!v3Capture || telemetryEligible ? <Button type="primary" disabled={selectedSegmentIndexes.length === 0 || (v3Capture && uploadMutation.isPending)} loading={importMutation.isPending} onClick={() => importMutation.mutate()}>Import telemetry đã chọn</Button> : null}
+        {!v3Capture || telemetryEligible ? <Button type="primary" disabled={selectedSegmentIndexes.length === 0 || (v3Capture && uploadMutation.isPending)} loading={importMutation.isPending} onClick={() => importMutation.mutate()}>Nhập nhật ký bay đã chọn</Button> : null}
       </> : null}
     </StepSection> : null}
     {v3Capture && postFlight ? <StepSection title="Chốt & duyệt dữ liệu đầu vào" status={orthophotoEligible || diseaseInputApproved || captureAccepted ? 'done' : 'active'} summary="Đã duyệt bộ dữ liệu đầu vào."
@@ -969,7 +971,8 @@ export function ManagerMissionDetailPage() {
         : captureFrozen ? <Flex vertical gap="middle">
           <StatusNote tone="success" title="Đã duyệt bộ dữ liệu đầu vào" />
           {captureAccepted ? <StatusNote tone="success" title="Lần bay đã được chấp nhận · Nhiệm vụ hoàn tất"
-            description={diseaseCapture ? 'Kết quả nhận diện bệnh đã được chốt trên đơn khảo sát.' : 'Bản đồ của lần bay đã được duyệt. Xem kết quả trên đơn khảo sát.'} /> : null}
+            description={diseaseCapture ? 'Kết quả nhận diện bệnh đã được chốt trên đơn khảo sát.' : 'Bản đồ của lần bay đã được duyệt. Quay lại đơn khảo sát để chốt kết quả và giải phóng lịch bay.'}
+            extra={ownerGuid(captureOrderId) ? <Link className="workflow-detail-link" to={`/manager/orders/${encodeURIComponent(captureOrderId)}`}>Về đơn khảo sát →</Link> : undefined} /> : null}
           {captureCanProcess && !orthophotoEligible && !diseaseReady ? <>
             <StatusNote tone="waiting" title={diseaseCapture ? 'Chờ nhiệm vụ sẵn sàng nhận diện bệnh' : 'Chờ nhiệm vụ sẵn sàng ghép bản đồ'}
               description={`Trạng thái nhiệm vụ: ${missionStatusLabel(status ?? mission.status)}.`} />
@@ -1044,8 +1047,8 @@ export function ManagerMissionDetailPage() {
         </> : null}
     </StepSection> : null}
     {canResetUpload ? <section className="resource-panel">
-      <div className="resource-panel-heading"><div><strong>Reset upload</strong><span>Xóa toàn bộ ảnh/video đã tải lên và đưa nhiệm vụ về lại "Đang tải lên" để nạp lại từ đầu. Dùng khi lỡ upload nhầm ảnh khiến Geotag/ghép bản đồ lỗi. Không thể hoàn tác.</span></div></div>
-      <Button danger onClick={() => setAction(resetUploadAction())}>Reset upload</Button>
+      <div className="resource-panel-heading"><div><strong>Xóa & tải lại dữ liệu bay</strong><span>Xóa toàn bộ ảnh/video đã tải lên và đưa nhiệm vụ về lại "Đang tải lên" để nạp lại từ đầu. Dùng khi lỡ tải nhầm ảnh khiến gắn tọa độ/ghép bản đồ lỗi. Không thể hoàn tác.</span></div></div>
+      <Button danger onClick={() => setAction(resetUploadAction())}>Xóa & tải lại từ đầu</Button>
     </section> : null}
     {orthophotoEligible ? <StepSection title="Ghép bản đồ trực giao" status={orthophotoStatusQuery.data?.status === 'COMPLETED' ? 'done' : 'active'} summary={orthophotoStatusQuery.data?.previewUrl ? 'Đã ghép xong.' : undefined}>
       {canStartOrthophoto ? <>
@@ -1069,7 +1072,7 @@ export function ManagerMissionDetailPage() {
             {orthophotoStatusQuery.data.status === 'COMPLETED' ? <>
               {orthophotoStatusQuery.data.previewUrl && orthophotoStatusQuery.data.bounds
                 // Có bounds → bản đồ tương tác ở mục "Vẽ ranh giới vườn" bên dưới đã hiển thị chính ảnh này rồi, nên không hiện lại ảnh ở đây nữa (tránh lặp).
-                ? <p className="form-hint">Xem ảnh đầy đủ & chọn ranh giới ở mục "Vẽ ranh giới vườn + cắt tiles" bên dưới.</p>
+                ? <p className="form-hint">Xem ảnh đầy đủ và chọn ranh giới ở mục "Vẽ ranh giới vườn & chia mảnh ảnh" bên dưới.</p>
                 : orthophotoStatusQuery.data.previewUrl ? <p><img src={orthophotoStatusQuery.data.previewUrl} alt="Bản đồ trực giao" style={{ maxWidth: '100%' }} /></p> : null}
               {orthophotoStatusQuery.data.tifUrl ? <div><Button onClick={() => window.open(orthophotoStatusQuery.data!.tifUrl!, '_blank', 'noopener,noreferrer')}>Tải GeoTIFF</Button></div> : null}
               {!orthophotoStatusQuery.data.bounds ? <Alert style={{ marginTop: 12 }} type="warning" showIcon message="Chưa thể vẽ ranh giới" description="Ảnh đã ghép xong nhưng dịch vụ xử lý ảnh không trả về tọa độ góc bản đồ (bounds) — thường do ảnh gốc thiếu dữ liệu GPS/telemetry hợp lệ để định vị. Không thể vẽ ranh giới chính xác nếu thiếu tọa độ thật. Kiểm tra lại telemetry đã import (nhiệm vụ 9), hoặc liên hệ đội BE kiểm tra kết quả xử lý ảnh của nhiệm vụ này." /> : null}
@@ -1077,8 +1080,8 @@ export function ManagerMissionDetailPage() {
           </> : null}
       </> : null}
     </StepSection> : null}
-    {!diseaseCapture && !isPlantHealth && orthophotoStatusQuery.data?.status === 'COMPLETED' && orthophotoStatusQuery.data.previewUrl && orthophotoStatusQuery.data.bounds ? <StepSection title={followUpCapture ? 'Ranh giới vườn + cắt tiles' : 'Vẽ ranh giới vườn + cắt tiles'} status={sliceResult && !followUpTilingStale ? 'done' : 'active'} summary={sliceResult ? `${sliceResult.totalTiles} tile đã cắt.` : undefined}>
-      <p className="form-hint">{followUpCapture ? 'Dùng ranh giới đã duyệt của vườn để cắt tiles. Ranh giới không chỉnh sửa ở bước này.' : 'Click lên ảnh để thêm điểm ranh giới. Từ 3 điểm trở lên tự khép kín. Khóa viền trước khi cắt tiles.'}</p>
+    {!diseaseCapture && !isPlantHealth && orthophotoStatusQuery.data?.status === 'COMPLETED' && orthophotoStatusQuery.data.previewUrl && orthophotoStatusQuery.data.bounds ? <StepSection title={followUpCapture ? 'Ranh giới vườn & chia mảnh ảnh' : 'Vẽ ranh giới vườn & chia mảnh ảnh'} status={sliceResult && !followUpTilingStale ? 'done' : 'active'} summary={sliceResult ? `${sliceResult.totalTiles} mảnh ảnh đã cắt.` : undefined}>
+      <p className="form-hint">{followUpCapture ? 'Dùng ranh giới đã duyệt của vườn để chia mảnh ảnh. Ranh giới không chỉnh sửa ở bước này.' : 'Nhấn lên ảnh để thêm điểm ranh giới. Từ 3 điểm trở lên tự khép kín. Khóa viền trước khi chia mảnh ảnh.'}</p>
       <BoundaryTilingPanel key={`${missionId}:${tilingJob?.jobId ?? 'new'}:${followUpBoundary?.id ?? ''}`} previewUrl={orthophotoStatusQuery.data.previewUrl} bounds={orthophotoStatusQuery.data.bounds}
         job={tilingJob} editing={editingTiling} loading={tilingQuery.isPending}
         submitting={sliceMutation.isPending} submitError={sliceMutation.error}
@@ -1098,7 +1101,7 @@ export function ManagerMissionDetailPage() {
         }} />
       {sliceResult ? <p className="form-hint">Đã sẵn sàng {sliceResult.totalTiles} tile để nhận diện cây ở bước tiếp theo.</p> : null}
     </StepSection> : null}
-    {completedTiling && orthophotoStatusQuery.data?.previewUrl && orthophotoStatusQuery.data.bounds ? <StepSection title={v3Capture ? 'Nhận diện cây YOLO' : 'Nhận diện cây YOLO & Publish GPS'} status={publishResult ? 'done' : 'active'} summary={publishResult ? `Đã gửi yêu cầu publish (${publishResult.status}).` : yoloResult ? `${yoloResult.totalUniqueTrees} cây đã nhận diện.` : undefined}>
+    {completedTiling && orthophotoStatusQuery.data?.previewUrl && orthophotoStatusQuery.data.bounds ? <StepSection title={v3Capture ? 'Nhận diện cây tự động (AI)' : 'Nhận diện cây tự động & xuất tọa độ'} status={publishResult ? 'done' : 'active'} summary={publishResult ? `Đã gửi bản nháp bản đồ (${publishResult.status}).` : yoloResult ? `${yoloResult.totalUniqueTrees} cây đã nhận diện.` : undefined}>
       <p className="form-hint">Chạy nhận diện trong phạm vi ranh giới đã khóa. Có thể chọn lại cây neo (Hàng 1 - Cột 1) từ kết quả lần chạy trước rồi chạy lại để đánh số đúng theo thực địa.</p>
       <YoloDetectionPanel key={completedTiling.jobId} token={token} farmId={farmId} missionId={missionId} tilingJobId={completedTiling.jobId}
         previewUrl={orthophotoStatusQuery.data.previewUrl} bounds={orthophotoStatusQuery.data.bounds}

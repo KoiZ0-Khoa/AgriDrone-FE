@@ -81,7 +81,7 @@ export function ManagerOrderAssignmentPanel({ token, order, consistent, busy, on
       <div className="resource-panel-heading">
         <div>
           <strong>Phân công & Hạn hoàn thành lịch bay</strong>
-          <span>Quản lý nhận đơn, hạn bay và checkout giải phóng lịch</span>
+          <span>Quản lý nhận đơn, hạn bay và giải phóng lịch sau khi bay xong</span>
         </div>
         <Space wrap>
           {status ? <Tag color={assignmentColor(status)}>{assignmentStatusLabel(status)}</Tag> : null}
@@ -94,37 +94,37 @@ export function ManagerOrderAssignmentPanel({ token, order, consistent, busy, on
         <div><dt>Trạng thái phân công</dt><dd>{assignmentStatusLabel(status)}</dd></div>
         <div><dt>Hạn hoàn thành lịch bay</dt><dd>{order.currentFlightDeadlineAt ? <>{dateTime(order.currentFlightDeadlineAt)}{order.flightDeadlineDays ? ` (${order.flightDeadlineDays} ngày)` : ''}</> : 'Chưa áp dụng'}</dd></div>
         {order.acceptedAt ? <div><dt>Thời điểm nhận đơn</dt><dd>{dateTime(order.acceptedAt)}</dd></div> : null}
-        {order.checkedOutAt ? <div><dt>Thời điểm checkout</dt><dd>{dateTime(order.checkedOutAt)}</dd></div> : null}
+        {order.checkedOutAt ? <div><dt>Thời điểm giải phóng lịch</dt><dd>{dateTime(order.checkedOutAt)}</dd></div> : null}
       </dl>
 
       {isAssigned ? <StatusNote tone="waiting" title="Cần xác nhận nhận đơn trước khi đề xuất lịch bay"
-        description="Hệ thống đang đánh dấu bạn ở trạng thái Đang bận (BUSY). Hãy bấm Nhận đơn để bắt đầu đề xuất lịch bay, hoặc Từ chối kèm lý do để giải phóng lịch." /> : null}
+        description="Hệ thống đang đánh dấu bạn ở trạng thái Đang bận. Hãy bấm Nhận đơn để bắt đầu đề xuất lịch bay, hoặc Từ chối kèm lý do để trả đơn và giải phóng lịch." /> : null}
 
       {isAccepted && isOverdue && !hasValidOverrunExplanation ? <Alert className="workflow-notice" type="warning" showIcon
         title="Đơn đã quá hạn hoàn thành lịch bay"
-        description="Nếu cần đặt/đổi lịch bay mới, hãy gửi Yêu cầu gia hạn (chờ Admin duyệt). Nếu đã hoàn tất bay & chốt bộ dữ liệu đầu vào, hãy gửi Giải trình quá hạn kèm minh chứng để mở khóa nút Checkout ngay." /> : null}
+        description="Nếu cần đặt hoặc đổi lịch bay mới, hãy gửi Yêu cầu gia hạn (chờ quản trị viên duyệt). Nếu đã hoàn tất bay và chốt bộ dữ liệu đầu vào, hãy gửi Giải trình quá hạn kèm tệp minh chứng để mở khóa nút Giải phóng lịch ngay." /> : null}
 
-      {isCheckedOut ? <StatusNote tone="success" title="Đã checkout giải phóng lịch bay"
+      {isCheckedOut ? <StatusNote tone="success" title="Đã giải phóng lịch bay"
         description="Bạn đã trở về trạng thái Sẵn sàng nhận lịch bay cho đơn mới và vẫn giữ quyền kiểm duyệt kết quả, chốt hóa đơn cho đơn này." /> : null}
 
       <Space wrap className="workflow-toolbar">
         {isAssigned ? <Button type="primary" icon={<CheckCircleOutlined />} disabled={busy || !consistent} onClick={() => setModal('accept')}>Nhận đơn</Button> : null}
         {canDecline ? <Button danger icon={<CloseCircleOutlined />} disabled={busy || !consistent} onClick={() => setModal('decline')}>Từ chối nhận đơn</Button> : null}
-        {isAccepted ? <Button type={order.canCheckout ? 'primary' : 'default'} icon={<LogoutOutlined />} disabled={busy || !consistent || !order.canCheckout} onClick={() => setModal('checkout')}>Checkout giải phóng lịch</Button> : null}
+        {isAccepted ? <Button type={order.canCheckout ? 'primary' : 'default'} icon={<LogoutOutlined />} disabled={busy || !consistent || !order.canCheckout} onClick={() => setModal('checkout')}>Giải phóng lịch bay</Button> : null}
         {isAccepted ? <Button icon={<ClockCircleOutlined />} disabled={busy} onClick={() => setOverrunKind('EXTENSION_REQUEST')}>Xin gia hạn hạn bay</Button> : null}
         {isAccepted && isOverdue ? <Button type="primary" ghost icon={<UploadOutlined />} disabled={busy} onClick={() => setOverrunKind('OVERRUN_EXPLANATION')}>Gửi giải trình quá hạn</Button> : null}
       </Space>
 
       {isAccepted && !order.canCheckout ? <p className="form-hint">
         {isOverdue && !hasValidOverrunExplanation
-          ? 'Nút Checkout sẽ mở ngay sau khi đơn hoàn tất bay/chốt dữ liệu đầu vào và bạn đã gửi Giải trình quá hạn kèm minh chứng MinIO.'
-          : 'Nút Checkout chỉ mở sau khi hoàn tất bay và chốt bộ dữ liệu đầu vào (không còn chuyến bay đang diễn ra).'}
+          ? 'Nút Giải phóng lịch bay sẽ mở ngay sau khi đơn hoàn tất bay/chốt dữ liệu đầu vào và bạn đã gửi Giải trình quá hạn kèm tệp minh chứng.'
+          : 'Nút Giải phóng lịch bay chỉ mở sau khi hoàn tất bay và chốt bộ dữ liệu đầu vào (không còn chuyến bay đang diễn ra).'}
       </p> : null}
 
       {overruns.isError ? <Alert className="workflow-notice" type="warning" showIcon title="Không tải được lịch sử gia hạn / quá hạn" description={workflowError(overruns.error)} /> : null}
       {overruns.data && overruns.data.length > 0 ? <div className="workflow-section">
         <strong>Hồ sơ gia hạn & giải trình quá hạn ({overruns.data.length})</strong>
-        <Table<ManagerDeadlineOverrunView> rowKey="id" size="small" pagination={false} scroll={{ x: 860 }} dataSource={overruns.data} columns={[
+        <Table<ManagerDeadlineOverrunView> className="manager-schedule-table" rowKey="id" size="small" pagination={false} scroll={{ x: 860 }} dataSource={overruns.data} columns={[
           { title: 'Loại hồ sơ', render: (_, item) => <Tag>{overrunKindLabels[item.kind] ?? item.kind}</Tag> },
           { title: 'Lý do & Minh chứng', render: (_, item) => <>
             <div><strong>{overrunReasonCodeLabels[item.reasonCode as ManagerDeadlineOverrunReasonCode] ?? item.reasonCode}</strong></div>
@@ -139,7 +139,7 @@ export function ManagerOrderAssignmentPanel({ token, order, consistent, busy, on
           </> },
           { title: 'Trạng thái duyệt', render: (_, item) => <>
             <Tag color={overrunReviewStatusColors[item.reviewStatus] ?? 'default'}>{overrunReviewStatusLabels[item.reviewStatus] ?? item.reviewStatus}</Tag>
-            {item.reviewNote ? <div className="form-hint workflow-prewrap">Admin: {item.reviewNote}</div> : null}
+            {item.reviewNote ? <div className="form-hint workflow-prewrap">Quản trị viên: {item.reviewNote}</div> : null}
             {item.reviewedAt ? <div className="form-hint">{dateTime(item.reviewedAt)}</div> : null}
           </> },
           { title: 'Gửi lúc', render: (_, item) => dateTime(item.submittedAt) },
@@ -149,7 +149,7 @@ export function ManagerOrderAssignmentPanel({ token, order, consistent, busy, on
 
     {modal === 'accept' ? <AssignmentActionModal
       title="Xác nhận nhận đơn khảo sát"
-      description="Sau khi nhận đơn, bạn có thể đề xuất lịch bay cho Owner và triển khai khảo sát."
+      description="Sau khi nhận đơn, bạn có thể đề xuất lịch bay cho chủ vườn và triển khai khảo sát."
       okText="Xác nhận nhận đơn"
       fieldLabel="Ghi chú nhận đơn (không bắt buộc)"
       required={false}
@@ -164,7 +164,7 @@ export function ManagerOrderAssignmentPanel({ token, order, consistent, busy, on
 
     {modal === 'decline' ? <AssignmentActionModal
       title="Từ chối nhận đơn khảo sát"
-      description="Đơn sẽ được trả về cho System Admin phân công lại và trạng thái của bạn sẽ trở về Sẵn sàng."
+      description="Đơn sẽ được trả về cho quản trị viên phân công lại và trạng thái của bạn sẽ trở về Sẵn sàng."
       okText="Xác nhận từ chối"
       danger
       fieldLabel="Lý do từ chối"
@@ -183,14 +183,14 @@ export function ManagerOrderAssignmentPanel({ token, order, consistent, busy, on
     /> : null}
 
     {modal === 'checkout' ? <AssignmentActionModal
-      title="Checkout giải phóng lịch bay"
+      title="Giải phóng lịch bay"
       description="Trạng thái của bạn sẽ chuyển về Sẵn sàng để nhận lịch bay cho đơn mới. Bạn vẫn giữ quyền kiểm duyệt kết quả và chốt hóa đơn cho đơn này."
-      okText="Xác nhận Checkout"
+      okText="Xác nhận giải phóng lịch"
       fieldLabel="Ghi chú bàn giao bay (không bắt buộc)"
       required={false}
       onSubmit={(textValue, operationId) => checkoutAssignedOrder(token, order.surveyOrderId, { expectedOrderVersion: order.orderVersion, operationId, note: textValue || null })}
       onSuccess={async () => {
-        void message.success('Đã checkout thành công. Trạng thái của bạn hiện là Sẵn sàng.')
+        void message.success('Đã giải phóng lịch bay thành công. Trạng thái của bạn hiện là Sẵn sàng.')
         setModal(null)
         await refreshAll()
       }}
@@ -203,7 +203,7 @@ export function ManagerOrderAssignmentPanel({ token, order, consistent, busy, on
       initialKind={overrunKind}
       isOverdue={isOverdue}
       onSuccess={async () => {
-        void message.success(overrunKind === 'EXTENSION_REQUEST' ? 'Đã gửi yêu cầu gia hạn hạn bay cho System Admin.' : 'Đã gửi giải trình quá hạn. Bạn có thể bấm Checkout nếu đơn đã đủ điều kiện.')
+        void message.success(overrunKind === 'EXTENSION_REQUEST' ? 'Đã gửi yêu cầu gia hạn hạn bay cho quản trị viên.' : 'Đã gửi giải trình quá hạn. Bạn có thể bấm Giải phóng lịch bay nếu đơn đã đủ điều kiện.')
         setOverrunKind(null)
         await refreshAll()
       }}
@@ -319,8 +319,8 @@ function SubmitOverrunModal({
     onOk={() => form.submit()} onCancel={() => { if (!submit.isPending && !upload.isPending) onClose() }}
     closable={!submit.isPending && !upload.isPending} mask={{ closable: !submit.isPending && !upload.isPending }}>
     <p>{selectedKind === 'EXTENSION_REQUEST'
-      ? 'Yêu cầu gia hạn cần System Admin phê duyệt trước khi bạn có thể đề xuất hoặc đổi lịch bay vượt mốc hạn hiện tại.'
-      : 'Sau khi gửi giải trình quá hạn kèm minh chứng hợp lệ, bạn được mở khóa nút Checkout ngay; hồ sơ sẽ được System Admin hậu kiểm.'}</p>
+      ? 'Yêu cầu gia hạn cần quản trị viên phê duyệt trước khi bạn có thể đề xuất hoặc đổi lịch bay vượt mốc hạn hiện tại.'
+      : 'Sau khi gửi giải trình quá hạn kèm minh chứng hợp lệ, bạn được mở khóa nút Giải phóng lịch bay ngay; hồ sơ sẽ được quản trị viên hậu kiểm.'}</p>
     <Form form={form} layout="vertical" disabled={submit.isPending}
       initialValues={{ kind: initialKind, reasonCode: 'WEATHER_ADVERSE', requestedExtensionDays: initialKind === 'EXTENSION_REQUEST' ? 3 : null }}
       onFinish={values => submit.mutate(values)}>

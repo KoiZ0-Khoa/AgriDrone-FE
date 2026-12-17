@@ -318,7 +318,7 @@ test('survey screens render real BE response shapes for public, Admin, Owner and
     const rescheduleList = render(ManagerOrdersPage, 'SYSTEM_MANAGER', [[['manager-orders', 1, ''], { items: [rescheduleOrder], totalCount: 1 }]])
     assert.match(rescheduleList, /Cần đề xuất lịch mới/)
     const rescheduleDashboard = render(ManagerFarmsPage, 'SYSTEM_MANAGER', [[['api-health'], true], [['manager-assigned-farms'], []], [['manager-orders', 1, ''], { items: [rescheduleOrder], totalCount: 1 }]])
-    assert.match(rescheduleDashboard, /Owner yêu cầu đổi lịch/)
+    assert.match(rescheduleDashboard, /Chủ vườn yêu cầu đổi lịch/)
     assert.match(rescheduleDashboard, /href="\/manager\/orders\/order"/)
     const rescheduleDetail = renderOrder(rescheduleOrder, scope)
     assert.match(rescheduleDetail, /Cần đề xuất lịch bay mới/)

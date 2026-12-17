@@ -132,16 +132,16 @@ export function V3CaptureFlightActions({ token, orderId, farmId, missionId, miss
       hasFieldCheckin ? (
         <StatusNote
           tone={attempt.latestFieldCheckinStatus === 'FLAGGED_OUT_OF_RANGE' ? 'waiting' : 'success'}
-          title={attempt.latestFieldCheckinStatus ? fieldCheckinStatusLabels[attempt.latestFieldCheckinStatus] : 'Đã check-in hiện trường'}
+          title={attempt.latestFieldCheckinStatus ? fieldCheckinStatusLabels[attempt.latestFieldCheckinStatus] : 'Đã xác minh hiện trường'}
           description={attempt.latestFieldCheckinAt
-            ? `Đã ghi nhận ảnh hiện trường trên Mobile lúc ${dateTime(attempt.latestFieldCheckinAt)}.`
-            : 'Đã ghi nhận ảnh hiện trường trên Mobile.'}
-          extra={<Button onClick={() => setCheckinModalOpen(true)}>Xem ảnh check-in</Button>}
+            ? `Đã ghi nhận ảnh hiện trường trên ứng dụng di động lúc ${dateTime(attempt.latestFieldCheckinAt)}.`
+            : 'Đã ghi nhận ảnh hiện trường trên ứng dụng di động.'}
+          extra={<Button onClick={() => setCheckinModalOpen(true)}>Xem ảnh xác minh</Button>}
         />
       ) : (
         <Alert className="workflow-notice" type="warning" showIcon
-          title="Chưa check-in hiện trường trên Mobile"
-          description="Hãy mở ứng dụng Mobile để chụp ảnh check-in tại nông trại kèm vị trí GPS trước khi cất cánh. Trạng thái sẽ tự động cập nhật ngay khi Mobile gửi xong." />
+          title="Chưa xác minh hiện trường trên ứng dụng di động"
+          description="Hãy mở ứng dụng di động để chụp ảnh xác minh tại nông trại kèm vị trí GPS trước khi cất cánh. Trạng thái sẽ tự động cập nhật ngay khi gửi xong." />
       )
     ) : null}
     <div className="flight-action-bar">
@@ -150,7 +150,7 @@ export function V3CaptureFlightActions({ token, orderId, farmId, missionId, miss
         <Button danger disabled={!ready || !canEnd} onClick={() => open('fail')}>{titles.fail}</Button>
       </>}
       {!scheduled && checkinKnown && (hasFieldCheckin || attempt.latestFieldCheckinAt) ? (
-        <Button onClick={() => setCheckinModalOpen(true)}>Xem ảnh check-in</Button>
+        <Button onClick={() => setCheckinModalOpen(true)}>Xem ảnh xác minh</Button>
       ) : null}
       {canPostpone ? <Button disabled={!ready} onClick={openPostponement}>Hoãn lịch bay</Button> : null}
     </div>

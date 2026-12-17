@@ -36,10 +36,10 @@ export function CaptureAttemptHistory({ attempts, error, loading, farmId, orderI
             {typeof attempt.hasValidFieldCheckin === 'boolean' ? (
               attempt.hasValidFieldCheckin ? (
                 <Tag color={attempt.latestFieldCheckinStatus ? fieldCheckinStatusColors[attempt.latestFieldCheckinStatus] : 'green'}>
-                  {attempt.latestFieldCheckinStatus ? fieldCheckinStatusLabels[attempt.latestFieldCheckinStatus] : 'Đã check-in hiện trường'}
+                  {attempt.latestFieldCheckinStatus ? fieldCheckinStatusLabels[attempt.latestFieldCheckinStatus] : 'Đã xác minh hiện trường'}
                 </Tag>
               ) : (
-                <Tag color="default">Chưa check-in hiện trường</Tag>
+                <Tag color="default">Chưa xác minh hiện trường</Tag>
               )
             ) : null}
             {attempt.parentAttemptId ? <span className="form-hint"> · Bay lại từ lần {parent?.attemptIndex ?? '?'}</span> : null}
@@ -49,12 +49,12 @@ export function CaptureAttemptHistory({ attempts, error, loading, farmId, orderI
             <div><dt>Kết thúc / gặp lỗi</dt><dd>{dateTime(attempt.endedAt)}</dd></div>
             {typeof attempt.hasValidFieldCheckin === 'boolean' ? (
               <div>
-                <dt>Check-in hiện trường</dt>
+                <dt>Xác minh hiện trường</dt>
                 <dd className="field-checkin-meta">
                   <Space wrap align="center" size={10}>
-                    <span>{attempt.latestFieldCheckinAt ? `Ghi nhận lúc ${dateTime(attempt.latestFieldCheckinAt)}` : 'Chưa check-in trên Mobile'}</span>
+                    <span>{attempt.latestFieldCheckinAt ? `Ghi nhận lúc ${dateTime(attempt.latestFieldCheckinAt)}` : 'Chưa xác minh trên ứng dụng di động'}</span>
                     {token && (attempt.hasValidFieldCheckin || attempt.latestFieldCheckinAt) ? (
-                      <Button size="small" onClick={() => setViewingAttempt({ id: attempt.captureAttemptId, index: attempt.attemptIndex })}>Xem ảnh check-in</Button>
+                      <Button size="small" onClick={() => setViewingAttempt({ id: attempt.captureAttemptId, index: attempt.attemptIndex })}>Xem ảnh xác minh</Button>
                     ) : null}
                   </Space>
                 </dd>

@@ -34,13 +34,13 @@ export function SystemManagerLayout() {
     <a className="skip-link" href="#main-content">Chuyển đến nội dung chính</a>
     <aside className={`app-sidebar ${menuOpen ? 'is-open' : ''}`} id="manager-sidebar" ref={asideRef} role={menuOpen ? 'dialog' : undefined} aria-modal={menuOpen || undefined}>
       <div className="sidebar-brand"><NavLink to="/" aria-label="AgriDrone - Trang chủ" onClick={closeMenu}><BrandMark /></NavLink><button className="sidebar-close" type="button" aria-label="Đóng menu" onClick={closeMenu}><CloseOutlined aria-hidden="true" /></button></div>
-      <div className="workspace-context"><span>Phạm vi làm việc</span><strong>Nông trại được phân công</strong><small>System Manager</small></div>
-      <SidebarNav groups={managerNavigation} ariaLabel="Điều hướng System Manager" onNavigate={closeMenu} />
+      <div className="workspace-context"><span>Phạm vi làm việc</span><strong>Nông trại được phân công</strong><small>Quản lý vận hành</small></div>
+      <SidebarNav groups={managerNavigation} ariaLabel="Điều hướng Quản lý vận hành" onNavigate={closeMenu} />
       <div className="sidebar-footer">
         <Dropdown menu={{ items: accountMenu }} trigger={['click']} placement="topLeft">
           <button className="account-button" type="button" aria-label="Mở menu tài khoản" aria-haspopup="menu">
             <Avatar shape="square">{session.fullName.slice(0, 1).toUpperCase()}</Avatar>
-            <span className="account-copy"><strong>{session.fullName}</strong><small>System Manager</small></span>
+            <span className="account-copy"><strong>{session.fullName}</strong><small>Quản lý vận hành</small></span>
             <DownOutlined aria-hidden="true" />
           </button>
         </Dropdown>
@@ -49,7 +49,7 @@ export function SystemManagerLayout() {
     {menuOpen ? <button className="sidebar-backdrop" type="button" aria-label="Đóng menu" onClick={closeMenu} /> : null}
     <div className="app-main-column">
       <header className="app-topbar">
-        <div className="app-topbar-heading"><SidebarToggle collapsed={collapsed} onToggle={toggleSidebar} controls="manager-sidebar" /><strong>{resolvePageTitle(managerNavigation, pathname, 'Không gian System Manager', managerExtraTitles)}</strong></div>
+        <div className="app-topbar-heading"><SidebarToggle collapsed={collapsed} onToggle={toggleSidebar} controls="manager-sidebar" /><strong>{resolvePageTitle(managerNavigation, pathname, 'Không gian Quản lý vận hành', managerExtraTitles)}</strong></div>
         <div className="topbar-scope"><span>Phạm vi</span><strong>Nông trại được phân công</strong><NotificationBell /></div>
       </header>
       <header className="mobile-header" inert={menuOpen || undefined}>

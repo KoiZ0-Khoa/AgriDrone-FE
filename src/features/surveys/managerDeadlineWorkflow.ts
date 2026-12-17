@@ -18,11 +18,11 @@ export function normalizeEnumCode(value: string | null | undefined): string {
 }
 
 export const assignmentStatusLabels: Record<string, string> = {
-  ASSIGNED: 'Chờ Manager nhận đơn',
+  ASSIGNED: 'Chờ nhận đơn',
   ACCEPTED: 'Đã nhận đơn',
   REJECTED: 'Đã từ chối',
-  CHECKED_OUT: 'Đã checkout',
-  REASSIGNED: 'Đã chuyển Manager khác',
+  CHECKED_OUT: 'Đã giải phóng lịch',
+  REASSIGNED: 'Đã chuyển người phụ trách',
   CANCELLED: 'Đã hủy',
 }
 
@@ -63,7 +63,7 @@ export const checkoutBlockReasonLabels: Record<string, string> = {
   MANAGER_ACCEPTANCE_REQUIRED: 'Cần bấm Nhận đơn trước khi thực hiện các bước tiếp theo',
   CAPTURE_IN_FLIGHT: 'Đang có chuyến bay chưa hạ cánh',
   ORDER_NOT_IN_POST_FLIGHT_STAGE: 'Đơn chưa hoàn tất bay và chốt bộ dữ liệu đầu vào',
-  MANAGER_DEADLINE_OVERRUN_EVIDENCE_REQUIRED: 'Đơn đã quá hạn — cần gửi giải trình quá hạn kèm minh chứng trước khi checkout',
+  MANAGER_DEADLINE_OVERRUN_EVIDENCE_REQUIRED: 'Đơn đã quá hạn — cần gửi giải trình quá hạn kèm minh chứng trước khi giải phóng lịch',
 }
 
 export const overrunKindLabels: Record<ManagerDeadlineOverrunKind, string> = {
@@ -72,9 +72,9 @@ export const overrunKindLabels: Record<ManagerDeadlineOverrunKind, string> = {
 }
 
 export const overrunReviewStatusLabels: Record<string, string> = {
-  PENDING_ADMIN_REVIEW: 'Chờ Admin xem xét',
+  PENDING_ADMIN_REVIEW: 'Chờ quản trị viên xem xét',
   APPROVED: 'Đã chấp thuận',
-  REJECTED: 'Đã từ chối / Ghi nhận KPI',
+  REJECTED: 'Đã từ chối / Ghi nhận vi phạm hạn',
 }
 
 export const overrunReviewStatusColors: Record<string, string> = {

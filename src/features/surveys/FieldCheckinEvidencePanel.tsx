@@ -42,21 +42,21 @@ function EvidenceImageModal({
   const { message } = App.useApp()
   const item = preview.evidence
   return (
-    <Modal open width={760} title="Ảnh xác minh hiện trường (MinIO)" footer={<Space>
-      <Button icon={<ReloadOutlined />} loading={preview.loading} onClick={onReload}>Tải lại link ảnh</Button>
+    <Modal open width={760} title="Ảnh xác minh hiện trường" footer={<Space>
+      <Button icon={<ReloadOutlined />} loading={preview.loading} onClick={onReload}>Tải lại ảnh</Button>
       <Button type="primary" onClick={onClose}>Đóng</Button>
     </Space>} onCancel={onClose}>
       <Space wrap size={8} style={{ marginBottom: 16 }}>
         <Tag color={fieldCheckinStatusColors[item.verificationStatus]}>{fieldCheckinStatusLabels[item.verificationStatus]}</Tag>
         <Tag>{fieldEvidenceStageLabels[item.stage] ?? item.stage}</Tag>
         <Tag>{item.clientPlatform}{item.deviceModel ? ` · ${item.deviceModel}` : ''}</Tag>
-        {item.isMockLocationDetected ? <Tag color="red">Phát hiện Mock GPS</Tag> : null}
+        {item.isMockLocationDetected ? <Tag color="red">Phát hiện định vị giả lập</Tag> : null}
       </Space>
 
       {item.verificationNote ? <Alert className="workflow-notice" type="warning" showIcon title={item.verificationNote} /> : null}
 
       {preview.error ? (
-        <Alert className="workflow-notice" type="error" showIcon title="Không tải được ảnh từ MinIO" description={preview.error}
+        <Alert className="workflow-notice" type="error" showIcon title="Không tải được ảnh xác minh" description={preview.error}
           action={<Button size="small" onClick={onReload}>Thử lại</Button>} />
       ) : preview.loading && !preview.url ? (
         <p className="form-hint">Đang lấy đường dẫn ảnh tạm thời (hiệu lực 10 phút)…</p>
@@ -96,7 +96,7 @@ function EvidenceImageModal({
             <span className="inline-muted"> · {item.contentType} · {formatFileSize(item.fileSizeBytes)}</span>
           </dd>
         </div>
-        {item.note ? <div><dt>Ghi chú Manager</dt><dd className="workflow-prewrap">{item.note}</dd></div> : null}
+        {item.note ? <div><dt>Ghi chú quản lý vận hành</dt><dd className="workflow-prewrap">{item.note}</dd></div> : null}
       </dl>
     </Modal>
   )
