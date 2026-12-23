@@ -202,15 +202,76 @@ export function reportLineStatus(line: FinancialReportLine) {
   return line.cashReceipts > 0 ? 'Phát sinh trong kỳ' : 'Không phát sinh'
 }
 
-// BE trả mọi đơn tạo trước cuối kỳ, kể cả đơn đã xong từ lâu; phần lớn không liên quan tới kỳ đang xem.
+// Có giao dịch trong kỳ (công bố, thu, hoàn, giữ phí hủy). BE mới trả sẵn cờ; BE cũ thì suy từ các khoản.
 export const lineHasActivity = (line: FinancialReportLine) =>
-  line.publishedInPeriod || line.needsReconciliation || line.unpriced
-  || [line.publishedServiceValue, line.cashReceipts, line.cashRefunds, line.cancellationRetention, line.outstandingBalance, line.depositsHeld, line.refundPayable, line.refundableExcess, line.pendingPayments, lineNetRevenue(line)].some(value => value !== 0)
+  line.hasPeriodActivity ?? (line.publishedInPeriod
+    || [line.publishedServiceValue, line.cashReceipts, line.cashRefunds, line.cancellationRetention, lineNetRevenue(line)].some(value => value !== 0))
+// Còn số dư hoặc cờ cần xử lý tại cuối kỳ: đây là số đếm trên nút "Số dư & Đối soát".
+export const lineHasOpenBalance = (line: FinancialReportLine) =>
+  line.hasOpenBalanceOrFlags ?? (line.unpriced || line.needsReconciliation
+    || [line.depositsHeld, line.outstandingBalance, line.refundPayable, line.refundableExcess, line.pendingPayments].some(value => value !== 0))
 
 export const lineNetCash = (line: Pick<FinancialReportLine, 'cashReceipts' | 'cashRefunds'>) => line.cashReceipts - line.cashRefunds
 
+// Chi phí ước tính theo đơn do BE tính (BE 3e8e433+). Định phí là chi phí chung nên không có ở cấp đơn.
+export function lineCosts(line: FinancialReportLine) {
+  const commission = line.estimatedManagerCommission ?? 0
+  const travel = line.estimatedTravelAndLocalAllowance ?? 0
+  const reflight = line.estimatedReflightReserve ?? 0
+  return { commission, travel, reflight, total: line.estimatedOperatingCosts ?? commission + travel + reflight }
+}
+export const lineContribution = (line: FinancialReportLine) =>
+  line.estimatedContribution ?? lineNetRevenue(line) + line.cancellationRetention - lineCosts(line).total
+export const perOrderCostsAvailable = (report: Pick<MonthlyFinancialReport, 'operatingCosts' | 'lines'>) =>
+  report.operatingCosts?.unallocatedCommissionAdjustment !== undefined || report.lines.some(line => line.estimatedOperatingCosts !== undefined)
+
+// Drawer chi tiết: mỗi tab là một chỉ tiêu trên thẻ KPI, lọc đúng những đơn góp vào chỉ tiêu đó.
+export type RevenuePanel = 'revenue' | 'cost' | 'profit' | 'cash' | 'balances'
+export const revenuePanels: RevenuePanel[] = ['revenue', 'cost', 'profit', 'cash', 'balances']
+export const parseRevenuePanel = (value: string | null): RevenuePanel | null => revenuePanels.find(panel => panel === value) ?? null
+export const panelMatches: Record<RevenuePanel, (line: FinancialReportLine) => boolean> = {
+  revenue: line => line.publishedInPeriod || line.publishedServiceValue !== 0 || totalDeductions(line) !== 0,
+  cost: line => line.publishedInPeriod || lineCosts(line).total !== 0,
+  profit: line => line.publishedInPeriod || line.cancellationRetention !== 0 || totalDeductions(line) !== 0 || lineCosts(line).total !== 0,
+  cash: line => line.cashReceipts !== 0 || line.cashRefunds !== 0,
+  balances: () => true,
+}
+
+// Phần chi phí chung không chia theo đơn, để tổng các đơn cộng ra đúng số trên thẻ KPI:
+// Σ chi phí đơn + điều chỉnh + định phí = tổng chi phí; Σ lãi góp đơn − điều chỉnh − định phí = lợi nhuận.
+export function sharedCosts(report: Pick<MonthlyFinancialReport, 'operatingCosts'>) {
+  const costs = report.operatingCosts
+  return { adjustment: costs?.unallocatedCommissionAdjustment ?? 0, fixed: costs?.monthlyFixedCost ?? 0 }
+}
+
+// Cơ cấu doanh thu theo gói × loại khảo sát, tính trên giá trị công bố nên tỷ trọng luôn trong 0–100%.
+// Màu theo nhóm chứ không theo thứ hạng: lọc gói chỉ ẩn nhóm, không đổi màu nhóm còn lại.
+export type MixGroupKey = 'COMBO_FIRST' | 'MAP_FIRST' | 'COMBO_FOLLOW_UP' | 'MAP_FOLLOW_UP' | 'OTHER'
+export type MixGroup = { key: MixGroupKey; label: string; value: number; orders: number; share: number }
+const mixGroups = [
+  { key: 'COMBO_FIRST', service: 'COMBO', kind: 'FIRST', label: 'Combo · Lần đầu' },
+  { key: 'MAP_FIRST', service: 'MAP', kind: 'FIRST', label: 'Bản đồ · Lần đầu' },
+  { key: 'COMBO_FOLLOW_UP', service: 'COMBO', kind: 'FOLLOW_UP', label: 'Combo · Định kỳ' },
+  { key: 'MAP_FOLLOW_UP', service: 'MAP', kind: 'FOLLOW_UP', label: 'Bản đồ · Định kỳ' },
+] as const
+export function revenueMix(report: Pick<MonthlyFinancialReport, 'lines' | 'service'>): MixGroup[] {
+  const published = report.lines.filter(line => line.publishedInPeriod && line.publishedServiceValue !== 0)
+  const pick = (match: (line: FinancialReportLine) => boolean) => {
+    const lines = published.filter(match)
+    return { value: lines.reduce((sum, line) => sum + line.publishedServiceValue, 0), orders: lines.length }
+  }
+  const inGroup = (line: FinancialReportLine) => mixGroups.some(group => group.service === line.service && group.kind === line.requestKind)
+  const groups = [
+    ...mixGroups.filter(group => !report.service || group.service === report.service)
+      .map(group => ({ key: group.key, label: group.label, ...pick(line => line.service === group.service && line.requestKind === group.kind) })),
+    { key: 'OTHER' as const, label: 'Khác', ...pick(line => !inGroup(line)) },
+  ].filter(group => group.key !== 'OTHER' || group.value !== 0)
+  const total = groups.reduce((sum, group) => sum + group.value, 0)
+  return groups.map(group => ({ ...group, share: total > 0 ? group.value / total * 100 : 0 }))
+}
+
 // Các khoản trong báo cáo truy ngược được về từng đơn. Giá trị mang đúng dấu như trên báo cáo (khoản trừ là số âm),
-// nên tổng các đơn lọc ra luôn bằng con số người dùng đã bấm. Chi phí ước tính không chia theo đơn nên không có ở đây.
+// nên tổng các đơn lọc ra luôn bằng con số người dùng đã bấm. Chi phí có phần chung không chia theo đơn nên không có ở đây.
 export const lineMetrics = {
   published: { label: 'Giá trị dịch vụ công bố', value: line => line.publishedServiceValue },
   complaint: { label: 'Hoàn tiền khiếu nại', value: line => -complaintRefunds(line) },
@@ -232,6 +293,11 @@ export const lineMetrics = {
 export type LineMetric = keyof typeof lineMetrics
 export const parseLineMetric = (value: string | null): LineMetric | null => value && Object.hasOwn(lineMetrics, value) ? value as LineMetric : null
 export const linesOfMetric = (lines: FinancialReportLine[], metric: LineMetric) => lines.filter(line => lineMetrics[metric].value(line) !== 0)
+// Tab của Drawer chứa khoản đó; link cũ chỉ có ?metric= vẫn mở đúng chỗ.
+export const metricPanel = (metric: LineMetric): RevenuePanel =>
+  ['published', 'complaint', 'unclassified', 'net-revenue'].includes(metric) ? 'revenue'
+    : metric === 'retention' ? 'profit'
+      : ['outstanding', 'deposits', 'pending', 'payable', 'excess'].includes(metric) ? 'balances' : 'cash'
 
 // Mã đơn sinh tự động (SO-<hex>) vô nghĩa với người đọc: giữ mã do người đặt, còn lại rút còn 6 ký tự cuối.
 export function shortOrderRef(orderNumber: string) {

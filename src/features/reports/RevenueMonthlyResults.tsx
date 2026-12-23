@@ -20,7 +20,7 @@ export function RevenueMonthlyResults(props: Props) {
   const [mode, setMode] = useState<'chart' | 'table'>('chart')
   const { period, months, loading } = props
   return <section className="rv-card rv-results" aria-label="Kết quả theo tháng">
-    <CardHead title="Kết quả theo tháng" subtitle={`Năm ${period.year} · bấm vào một tháng để xem riêng tháng đó`}
+    <CardHead title="Kết quả theo tháng" subtitle={`${mode === 'table' && period.periodType === 'QUARTER' ? `Quý ${period.quarter}/${period.year}` : `Năm ${period.year}`} · bấm vào một tháng để xem riêng tháng đó`}
       extra={<Segmented aria-label="Cách hiển thị" value={mode} onChange={setMode} options={[
         { value: 'chart', icon: <BarChartOutlined />, label: 'Biểu đồ' },
         { value: 'table', icon: <TableOutlined />, label: 'Bảng' },
@@ -87,12 +87,14 @@ function MonthlyChart({ period, service, months, onSelectMonth }: Props & { mont
 
 function MonthlyTable({ period, service, months, report, onSelectMonth }: Props & { months: MonthlyBreakdownItem[] }) {
   const costs = report.operatingCosts
+  // Xem theo quý: bảng chỉ gồm 3 tháng của quý để dòng tổng cộng đúng bằng các dòng phía trên.
+  const shown = period.periodType === 'QUARTER' ? months.filter(item => periodCoversMonth(period, item.year, item.month)) : months
   return <div className="rv-month-table" role="region" aria-label="Bảng kết quả theo tháng" tabIndex={0}>
     <table>
       <thead><tr><th scope="col">Tháng</th><th scope="col">Đơn</th><th scope="col">Doanh thu thuần</th><th scope="col">{costLabel(service)}</th><th scope="col">{profitLabel(service)}</th><th scope="col">Dòng tiền thuần</th></tr></thead>
-      <tbody>{months.map(item => {
+      <tbody>{shown.map(item => {
         const future = isFutureMonth(item)
-        const selected = period.periodType !== 'YEAR' && periodCoversMonth(period, item.year, item.month)
+        const selected = period.periodType === 'MONTH' && periodCoversMonth(period, item.year, item.month)
         return <tr key={item.month} className={future ? 'is-future' : selected ? 'is-selected' : undefined}>
           <th scope="row">{future ? `Tháng ${item.month}` : <button type="button" aria-current={selected || undefined} onClick={() => onSelectMonth(item.year, item.month)}>Tháng {item.month}</button>}</th>
           {future ? <td colSpan={5}>Chưa tới</td> : <>

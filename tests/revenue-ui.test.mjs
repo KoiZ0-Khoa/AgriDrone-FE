@@ -50,27 +50,59 @@ test('Revenue dashboard renders quarter figures, service wording, empty and erro
     assert.match(quarter, /Đã kết thúc kỳ/)
     assert.match(quarter, /Lợi nhuận ròng ước tính/)
     assert.match(quarter, /Định phí/)
-    assert.match(quarter, /100%/)
     assert.match(quarter, /so với quý 2</)
-    assert.match(quarter, /Hoàn tiền hủy đơn/)
     assert.match(quarter, /aria-label="Tháng 8\/2026: Doanh thu thuần 4\.000\.000/)
-    assert.match(quarter, /DH-0001/)
     assert.doesNotMatch(quarter, /Tháng 0|NaN|undefined/)
+    // Màn hình chính 3 tầng: 4 thẻ KPI mở Drawer, kết quả theo tháng, cơ cấu chi phí + phân bổ doanh thu; không còn bảng cộng trừ và bảng đơn.
+    for (const label of ['Doanh thu thuần', 'Tổng chi phí ước tính', 'Lợi nhuận ròng ước tính', 'Dòng tiền thuần']) assert.match(quarter, new RegExp(`aria-label="Xem đơn: ${label}"`))
+    assert.match(quarter, /Cơ cấu tổng chi phí/)
+    assert.match(quarter, /Công quản lý vận hành/)
+    assert.match(quarter, /Phân bổ doanh thu/)
+    assert.match(quarter, /Bản đồ · Lần đầu.*100,0%/)
+    assert.match(quarter, /Hoàn trừ doanh thu<\/dt><dd><span class="rv-num is-negative">-300\.000/)
+    assert.match(quarter, /Giá trị TB\/đơn <strong>4\.300\.000/)
+    assert.doesNotMatch(quarter, /Lãi và lỗ|Số dư và nghĩa vụ|DH-0001/)
+    assert.match(quarter, /aria-label="Số dư &amp; Đối soát"/)
+    const withDeposit = render('year=2026&quarter=3', { 'year=2026&quarter=3': { ...report, lines: [line, { ...line, orderId: 'b', publishedInPeriod: false, depositsHeld: 1, hasOpenBalanceOrFlags: true }] } })
+    assert.match(withDeposit, /aria-label="Số dư &amp; Đối soát: 1 đơn còn số dư hoặc cần xử lý"/)
 
-    // Bấm được số có đơn đứng sau; chi phí ước tính, lợi nhuận và số 0 thì không.
-    for (const label of ['Giá trị dịch vụ công bố', 'Hoàn tiền khiếu nại', 'Doanh thu thuần', 'Tiền thực thu', 'Hoàn tiền hủy đơn', 'Dòng tiền thuần']) assert.match(quarter, new RegExp(`aria-label="Xem đơn: ${label} `))
-    assert.doesNotMatch(quarter, /aria-label="Xem đơn: (Định phí|Công Manager|Lợi nhuận ròng|Còn phải thu)/)
-
+    // Drawer: mỗi tab lọc đúng các đơn tạo nên chỉ tiêu; số trong bảng cộng trừ bấm được để lọc tiếp.
+    const { PanelBody } = await server.ssrLoadModule('/src/features/reports/RevenueDrawer.tsx')
     const other = { ...line, orderId: 'other', orderNumber: 'DH-0002', complaintRefunds: 0, completedRefunds: 0, serviceRefunds: 0, netRevenue: 4_300_000, cashRefunds: 0 }
-    const drill = (metric, lines = [line, other]) => render(`year=2026&quarter=3&metric=${metric}`, { 'year=2026&quarter=3': { ...report, lines } })
-    const complaint = drill('complaint')
+    const panel = (state, data = { ...report, lines: [line, other] }) => renderToStaticMarkup(h(MemoryRouter, null,
+      h(PanelBody, { report: data, state: { metric: null, reconcile: false, scope: 'all', ...state }, onChange: () => {} })))
+    const revenue = panel({ panel: 'revenue' })
+    for (const label of ['Giá trị dịch vụ công bố', 'Hoàn tiền khiếu nại', 'Doanh thu thuần']) assert.match(revenue, new RegExp(`aria-label="Xem đơn: ${label} `))
+    assert.match(revenue, /Hoàn trừ doanh thu/)
+    assert.match(revenue, /Tổng cộng 2 đơn/)
+    const complaint = panel({ panel: 'revenue', metric: 'complaint' })
     assert.match(complaint, /Hoàn tiền khiếu nại: <strong>-300\.000.₫<\/strong> <span>từ 1 đơn/)
     assert.match(complaint, /DH-0001/)
     assert.doesNotMatch(complaint, /DH-0002/)
     assert.match(complaint, /href="\/system\/survey-orders\/quality-refunds\/order"/)
-    assert.doesNotMatch(drill('complaint', [{ ...line, isLegacy: true }]), /quality-refunds/)
-    // Khoản không còn đơn hoặc tham số sai: hiện danh sách thường.
-    for (const metric of ['excess', 'sai']) { const html = drill(metric); assert.match(html, /DH-0002/); assert.doesNotMatch(html, /Bỏ lọc/) }
+    assert.doesNotMatch(panel({ panel: 'revenue', metric: 'complaint' }, { ...report, lines: [{ ...line, isLegacy: true }] }), /quality-refunds/)
+    // Khoản không còn đơn: hiện cả tab, không lọc.
+    const stale = panel({ panel: 'balances', metric: 'excess' })
+    assert.match(stale, /DH-0002/)
+    assert.doesNotMatch(stale, /Bỏ lọc/)
+    assert.match(panel({ panel: 'cash' }), /aria-label="Xem đơn: Hoàn tiền hủy đơn /)
+    assert.doesNotMatch(panel({ panel: 'cash' }), /aria-label="Xem đơn: (Định phí|Lợi nhuận ròng)/)
+
+    // Tab Chi phí: tổng các đơn + điều chỉnh làm tròn + định phí = thẻ KPI; BE cũ thì báo thiếu dữ liệu.
+    const costed = { ...line, estimatedManagerCommission: 399_999, estimatedTravelAndLocalAllowance: 150_000, estimatedReflightReserve: 30_000, estimatedOperatingCosts: 579_999, estimatedContribution: 3_420_001, flightCount: 1, isLocalOrder: true }
+    const cost = panel({ panel: 'cost' }, { ...report, lines: [costed], operatingCosts: { ...costs, unallocatedCommissionAdjustment: 1 } })
+    assert.match(cost, /Điều chỉnh làm tròn công quản lý/)
+    assert.match(cost, /Định phí \(1 tháng\)/)
+    assert.match(cost, /Tổng chi phí ước tính<\/td>.*2\.520\.000/)
+    assert.match(cost, /Nội khu/)
+    assert.match(panel({ panel: 'cost' }), /Máy chủ chưa trả chi phí theo từng đơn/)
+    const profit = panel({ panel: 'profit' }, { ...report, lines: [costed], operatingCosts: { ...costs, unallocatedCommissionAdjustment: 1 } })
+    assert.match(profit, /Lợi nhuận ròng ước tính<\/td>.*1\.480\.000/)
+    assert.match(profit, /Trừ định phí/)
+    const balances = panel({ panel: 'balances', reconcile: true }, { ...report, lines: [line, { ...other, needsReconciliation: true }], reconciliationOrders: 1 })
+    assert.match(balances, /Cần đối soát: <strong>1 đơn/)
+    assert.match(balances, /DH-0002/)
+    assert.doesNotMatch(balances, /DH-0001/)
 
     const map = render('year=2026&quarter=3&service=MAP', { 'year=2026&quarter=3&service=MAP': { ...report, service: 'MAP', operatingCosts: { ...costs, monthlyFixedCost: 0, periodMonthCount: 0 } } })
     assert.match(map, /Lãi trước định phí ước tính/)
