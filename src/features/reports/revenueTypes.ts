@@ -58,6 +58,19 @@ export interface FinancialReportLine extends RefundBreakdown {
   publishedInPeriod: boolean
   unpriced: boolean
   needsReconciliation: boolean
+  // BE 09fad7e+: mốc công bố và cờ liên quan tới kỳ (BE đã bỏ đơn đóng hẳn từ kỳ trước).
+  publishedAt?: string | null
+  hasPeriodActivity?: boolean
+  hasOpenBalanceOrFlags?: boolean
+  isRelevantToPeriod?: boolean
+  // BE 3e8e433+: chi phí ước tính của đơn trong kỳ = tổng từng tháng, mỗi tháng theo bảng giá của tháng đó.
+  estimatedManagerCommission?: number // âm khi đơn công bố kỳ trước có hoàn khiếu nại trong kỳ
+  estimatedTravelAndLocalAllowance?: number
+  estimatedReflightReserve?: number
+  estimatedOperatingCosts?: number
+  estimatedContribution?: number // netRevenue + cancellationRetention - estimatedOperatingCosts
+  flightCount?: number
+  isLocalOrder?: boolean
 }
 
 // Chi phí ước tính của kỳ = tổng từng tháng. Khi lọc MAP/COMBO, BE không tính định phí và estimatedNetProfit là lãi trước định phí.
@@ -81,6 +94,8 @@ export interface OperatingCostSummary {
   estimatedNetProfit: number
   estimatedNetProfitMarginPercent: number | null
   usesMultipleConfigVersions?: boolean
+  // Công Manager chính thức − Σ công Manager từng đơn (làm tròn và sàn 0 theo tháng).
+  unallocatedCommissionAdjustment?: number
 }
 
 export interface MonthlyBreakdownItem {

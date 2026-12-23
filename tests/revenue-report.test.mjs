@@ -236,12 +236,92 @@ test('Every clickable figure equals the signed sum of the orders it opens', () =
   for (const invalid of [null, '', 'profit', 'toString', '__proto__']) assert.equal(workflow.parseLineMetric(invalid), null)
 })
 
-test('Orders with no movement and no balance are left out of the default order view', () => {
+test('Period activity and open balances follow the BE flags, with the same rules as fallback for older BE', () => {
   const idle = { publishedInPeriod: false, needsReconciliation: false, unpriced: false, publishedServiceValue: 0, serviceRefunds: 0, cashReceipts: 0, cashRefunds: 0, cancellationRetention: 0,
     outstandingBalance: 0, depositsHeld: 0, refundPayable: 0, refundableExcess: 0, pendingPayments: 0 }
   assert.equal(workflow.lineHasActivity(idle), false)
-  for (const change of [{ publishedInPeriod: true }, { needsReconciliation: true }, { unpriced: true }, { cashRefunds: 1 }, { outstandingBalance: 1 }, { depositsHeld: 1 }, { refundPayable: 1 }, { pendingPayments: 1 }, { netRevenue: -1 }])
+  assert.equal(workflow.lineHasOpenBalance(idle), false)
+  for (const change of [{ publishedInPeriod: true }, { cashReceipts: 1 }, { cashRefunds: 1 }, { cancellationRetention: 1 }, { netRevenue: -1 }])
     assert.equal(workflow.lineHasActivity({ ...idle, ...change }), true, JSON.stringify(change))
+  // Chỉ còn số dư không phải là phát sinh trong kỳ.
+  for (const change of [{ needsReconciliation: true }, { unpriced: true }, { outstandingBalance: 1 }, { depositsHeld: 1 }, { refundPayable: 1 }, { refundableExcess: 1 }, { pendingPayments: 1 }]) {
+    assert.equal(workflow.lineHasActivity({ ...idle, ...change }), false, JSON.stringify(change))
+    assert.equal(workflow.lineHasOpenBalance({ ...idle, ...change }), true, JSON.stringify(change))
+  }
+  assert.equal(workflow.lineHasActivity({ ...idle, cashReceipts: 5, hasPeriodActivity: false }), false)
+  assert.equal(workflow.lineHasOpenBalance({ ...idle, hasOpenBalanceOrFlags: true }), true)
+})
+
+// Tháng 12: A công bố tháng 11 nhưng hoàn khiếu nại tháng 12 (công quản lý âm), C và D công bố trong tháng,
+// F hủy đơn giữ phí, B chỉ còn giữ cọc. Công quản lý chính thức lệch 1 đồng so với tổng các đơn do làm tròn theo tháng.
+const zero = { publishedInPeriod: false, needsReconciliation: false, unpriced: false, publishedServiceValue: 0, serviceRefunds: 0, completedRefunds: 0, cashReceipts: 0, cashRefunds: 0,
+  cancellationRetention: 0, outstandingBalance: 0, depositsHeld: 0, refundPayable: 0, refundableExcess: 0, pendingPayments: 0 }
+const costLine = (orderId, fields) => ({ ...zero, orderId, orderNumber: orderId, ...fields })
+const decemberLines = [
+  costLine('A', { service: 'COMBO', requestKind: 'FIRST', completedRefunds: 400_000, complaintRefunds: 400_000, netRevenue: -400_000, cashRefunds: 400_000,
+    estimatedManagerCommission: -40_000, estimatedTravelAndLocalAllowance: 0, estimatedReflightReserve: 0, estimatedOperatingCosts: -40_000, estimatedContribution: -360_000, hasPeriodActivity: true }),
+  costLine('C', { service: 'COMBO', requestKind: 'FIRST', publishedInPeriod: true, publishedServiceValue: 6_850_000, netRevenue: 6_850_000, cashReceipts: 5_094_000,
+    estimatedManagerCommission: 645_000, estimatedTravelAndLocalAllowance: 400_000, estimatedReflightReserve: 60_000, estimatedOperatingCosts: 1_105_000, estimatedContribution: 5_745_000, flightCount: 2 }),
+  costLine('D', { service: 'MAP', requestKind: 'FOLLOW_UP', publishedInPeriod: true, publishedServiceValue: 3_400_000, netRevenue: 3_400_000, cashReceipts: 3_400_000,
+    estimatedManagerCommission: 340_000, estimatedTravelAndLocalAllowance: 150_000, estimatedReflightReserve: 30_000, estimatedOperatingCosts: 520_000, estimatedContribution: 2_880_000, flightCount: 1, isLocalOrder: true }),
+  costLine('F', { service: 'COMBO', requestKind: 'FIRST', cancellationRetention: 1_356_000, cashReceipts: 1_356_000, estimatedManagerCommission: 0, estimatedTravelAndLocalAllowance: 0,
+    estimatedReflightReserve: 0, estimatedOperatingCosts: 0, estimatedContribution: 1_356_000 }),
+  costLine('B', { service: 'MAP', requestKind: 'FIRST', depositsHeld: 1_080_000, estimatedManagerCommission: 0, estimatedTravelAndLocalAllowance: 0, estimatedReflightReserve: 0,
+    estimatedOperatingCosts: 0, estimatedContribution: 0, hasPeriodActivity: false, hasOpenBalanceOrFlags: true }),
+]
+const decemberCosts = { monthlyFixedCost: 1_940_000, estimatedManagerCommission: 945_001, estimatedTravelAndLocalAllowance: 550_000, estimatedReflightReserve: 90_000,
+  totalOperatingCosts: 3_525_001, estimatedNetProfit: 7_680_999, unallocatedCommissionAdjustment: 1, publishedFlightCount: 3 }
+
+test('Cost and profit tabs add up to the KPI to the dong, including cross-month refunds and rounding', () => {
+  const report = { lines: decemberLines, operatingCosts: decemberCosts, service: null }
+  const shared = workflow.sharedCosts(report)
+  assert.deepEqual(shared, { adjustment: 1, fixed: 1_940_000 })
+  assert.equal(workflow.perOrderCostsAvailable(report), true)
+
+  const costLines = decemberLines.filter(workflow.panelMatches.cost)
+  assert.deepEqual(costLines.map(line => line.orderId), ['A', 'C', 'D'], 'đơn công bố kỳ trước có công quản lý âm vẫn nằm trong tab Chi phí')
+  const sum = (lines, value) => lines.reduce((total, line) => total + value(line), 0)
+  assert.equal(sum(costLines, line => workflow.lineCosts(line).total) + shared.adjustment + shared.fixed, decemberCosts.totalOperatingCosts)
+  assert.equal(sum(costLines, line => workflow.lineCosts(line).commission) + shared.adjustment, decemberCosts.estimatedManagerCommission)
+  assert.equal(sum(costLines, line => workflow.lineCosts(line).travel), decemberCosts.estimatedTravelAndLocalAllowance)
+  assert.equal(sum(costLines, line => workflow.lineCosts(line).reflight), decemberCosts.estimatedReflightReserve)
+
+  const profitLines = decemberLines.filter(workflow.panelMatches.profit)
+  assert.deepEqual(profitLines.map(line => line.orderId), ['A', 'C', 'D', 'F'])
+  assert.equal(sum(profitLines, workflow.lineContribution) - shared.adjustment - shared.fixed, decemberCosts.estimatedNetProfit)
+  // BE cũ không trả lãi góp: suy từ doanh thu thuần + phí giữ lại − chi phí.
+  const { estimatedContribution, ...withoutContribution } = decemberLines[1]
+  assert.equal(workflow.lineContribution(withoutContribution), estimatedContribution)
+  assert.equal(workflow.perOrderCostsAvailable({ lines: [zero], operatingCosts: { totalOperatingCosts: 1 } }), false)
+
+  // Tab Doanh thu, Dòng tiền: tổng các đơn của tab bằng đúng số trên thẻ.
+  const revenueLines = decemberLines.filter(workflow.panelMatches.revenue)
+  assert.equal(sum(revenueLines, workflow.lineNetRevenue), 9_850_000)
+  assert.deepEqual(decemberLines.filter(workflow.panelMatches.cash).map(line => line.orderId), ['A', 'C', 'D', 'F'])
+  assert.equal(decemberLines.filter(workflow.lineHasOpenBalance).length, 1, 'badge Số dư & Đối soát')
+})
+
+test('Revenue mix splits published value into service × request kind, always 0–100%, colors stay per group', () => {
+  const legacy = costLine('E', { service: 'UNKNOWN', requestKind: null, isLegacy: true, publishedInPeriod: true, publishedServiceValue: 1_000_000, netRevenue: 1_000_000 })
+  const mix = workflow.revenueMix({ lines: [...decemberLines, legacy], service: null })
+  assert.deepEqual(mix.map(group => [group.key, group.value, group.orders]), [
+    ['COMBO_FIRST', 6_850_000, 1], ['MAP_FIRST', 0, 0], ['COMBO_FOLLOW_UP', 0, 0], ['MAP_FOLLOW_UP', 3_400_000, 1], ['OTHER', 1_000_000, 1]])
+  assert.ok(Math.abs(mix.reduce((total, group) => total + group.share, 0) - 100) < 1e-9)
+  assert.ok(mix.every(group => group.share >= 0 && group.share <= 100), 'đơn A (doanh thu thuần âm) không làm tỷ trọng âm')
+  // Lọc gói: chỉ còn 2 nhóm của gói, nhóm "Khác" ẩn khi bằng 0.
+  const combo = workflow.revenueMix({ lines: decemberLines.filter(line => line.service === 'COMBO'), service: 'COMBO' })
+  assert.deepEqual(combo.map(group => [group.key, group.share]), [['COMBO_FIRST', 100], ['COMBO_FOLLOW_UP', 0]])
+  assert.deepEqual(workflow.revenueMix({ lines: [], service: null }).map(group => group.share), [0, 0, 0, 0])
+})
+
+test('Drawer tabs come from the URL, and old ?metric= links open the tab that holds the figure', () => {
+  assert.equal(workflow.parseRevenuePanel('cost'), 'cost')
+  assert.equal(workflow.parseRevenuePanel('orders'), null)
+  assert.equal(workflow.parseRevenuePanel(null), null)
+  const expected = { published: 'revenue', complaint: 'revenue', unclassified: 'revenue', 'net-revenue': 'revenue', retention: 'profit', receipts: 'cash', cancellation: 'cash',
+    serviceFailure: 'cash', overpayment: 'cash', reversal: 'cash', 'net-cash': 'cash', outstanding: 'balances', deposits: 'balances', pending: 'balances', payable: 'balances', excess: 'balances' }
+  assert.deepEqual(Object.keys(expected).sort(), Object.keys(workflow.lineMetrics).sort())
+  for (const [metric, panel] of Object.entries(expected)) assert.equal(workflow.metricPanel(metric), panel, metric)
 })
 
 test('Order list created-period filter keeps valid values only and never sends month with quarter', () => {
