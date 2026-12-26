@@ -45,7 +45,9 @@ export function SystemOrdersPage() {
         <Select aria-label="Trạng thái đơn khảo sát" value={filters.status} onChange={value => filter('status', value)} options={[{ value: '', label: 'Tất cả trạng thái' }, ...Object.entries(orderStatusLabels).map(([value, label]) => ({ value, label }))]} />
         <Select aria-label="Gói dịch vụ" value={filters.serviceCode} onChange={value => filter('serviceCode', value)} options={[{ value: '', label: 'Tất cả gói' }, { value: 'MAP', label: 'Bản đồ & đếm trụ' }, { value: 'COMBO', label: 'Bản đồ & sàng lọc bệnh' }]} />
         <Select aria-label="Năm tạo đơn" value={created.year ?? ''} onChange={value => filterPeriod(value, orderPeriodValue(created))} options={orderYearOptions(created.year)} />
-        {created.year ? <Select aria-label="Tháng hoặc quý tạo đơn" value={orderPeriodValue(created)} onChange={value => filterPeriod(created.year!, value)} options={orderPeriodOptions} /> : null}
+        {/* Luôn hiện để người dùng biết có lọc theo tháng/quý; chưa chọn năm thì khóa lại. */}
+        <Select aria-label="Tháng hoặc quý tạo đơn" disabled={!created.year} placeholder="Chọn năm trước" popupMatchSelectWidth={false}
+          value={created.year ? orderPeriodValue(created) : undefined} onChange={value => filterPeriod(created.year!, value)} options={orderPeriodOptions} />
         {filters.orderId ? <Tag closable color="blue" onClose={() => filter('orderId', '')}>Đơn đã chọn</Tag> : null}
         {filters.tenantId ? <Tag closable onClose={() => filter('tenantId', '')}>Cùng đơn vị đã chọn</Tag> : null}
         {filters.farmId ? <Tag closable onClose={() => filter('farmId', '')}>Nông trại đã chọn</Tag> : null}

@@ -1,4 +1,4 @@
-import { ArrowDownOutlined, ArrowUpOutlined, InfoCircleOutlined } from '@ant-design/icons'
+import { ArrowDownOutlined, ArrowUpOutlined, InfoCircleOutlined, RightOutlined } from '@ant-design/icons'
 import { Tooltip } from 'antd'
 import type { ReactNode } from 'react'
 import { compactMoney, periodChange, revenueMoney } from './revenueWorkflow'
@@ -25,30 +25,35 @@ function Delta({ current, previous, comparison, direction }: { current: number; 
   </span>
 }
 
-export function Kpi({ label, hint, value, previous, comparison, direction = 'good', note }: {
-  label: string; hint: string; value: number | null; previous?: number; comparison: Comparison; direction?: 'good' | 'neutral'; note: ReactNode
+// `onOpen`: cả thẻ bấm được để xem các đơn tạo nên chỉ tiêu (nút "Xem đơn" phủ cả thẻ, nút giải thích nằm trên).
+export function Kpi({ label, hint, value, previous, comparison, direction = 'good', note, onOpen }: {
+  label: string; hint: string; value: number | null; previous?: number; comparison: Comparison; direction?: 'good' | 'neutral'; note: ReactNode; onOpen?: () => void
 }) {
-  return <section className="rv-card rv-kpi" aria-label={label}>
+  return <section className={'rv-card rv-kpi' + (onOpen ? ' is-link' : '')} aria-label={label}>
     <span className="rv-kpi-label">{label}<Tooltip title={hint} trigger={['hover', 'focus']}><button type="button" className="rv-hint" aria-label={`Giải thích ${label}`}><InfoCircleOutlined aria-hidden="true" /></button></Tooltip></span>
     <strong className={value != null && value < 0 ? 'is-negative' : undefined}>{value == null ? '—' : revenueMoney(value)}</strong>
     {value == null ? null : <Delta current={value} previous={previous} comparison={comparison} direction={direction} />}
     <span className="rv-kpi-note">{note}</span>
+    {onOpen ? <button type="button" className="rv-kpi-open" onClick={onOpen} aria-label={`Xem đơn: ${label}`}>Xem đơn<RightOutlined aria-hidden="true" /></button> : null}
   </section>
 }
 
 export type StatementRow = { key: string; label: string; detail?: string; value: number; kind?: 'total' | 'result'; metric?: LineMetric }
 // Bảng cộng trừ kiểu báo cáo tài chính: khoản trừ mang dấu âm, dòng tổng có kẻ trên.
 // Dòng có `metric` bấm được để xem các đơn tạo nên con số đó.
-export function Statement({ rows, label, onSelect }: { rows: StatementRow[]; label: string; onSelect?: (metric: LineMetric) => void }) {
+// `active`: khoản đang dùng để lọc danh sách đơn bên dưới; bấm lại để bỏ lọc.
+export function Statement({ rows, label, onSelect, active }: { rows: StatementRow[]; label: string; onSelect?: (metric: LineMetric) => void; active?: LineMetric | null }) {
   return <dl className="rv-statement" aria-label={label}>
     {rows.map(row => {
       const { metric } = row
       const amount = <Money value={row.value} muteZero={!row.kind} />
       const selectable = onSelect && metric && row.value !== 0
-      return <div key={row.key} className={[row.kind ? `is-${row.kind}` : '', selectable ? 'is-link' : ''].join(' ').trim() || undefined}>
+      const selected = selectable && active === metric
+      return <div key={row.key} className={[row.kind ? `is-${row.kind}` : '', selectable ? 'is-link' : '', selected ? 'is-active' : ''].join(' ').trim() || undefined}>
         <dt>{row.label}{row.detail ? <small>{row.detail}</small> : null}</dt>
         <dd>{selectable
-          ? <button type="button" title="Xem các đơn tạo nên số này" aria-label={`Xem đơn: ${row.label} ${revenueMoney(row.value)}`} onClick={() => onSelect(metric)}>{amount}</button>
+          ? <button type="button" title={selected ? 'Bỏ lọc' : 'Xem các đơn tạo nên số này'} aria-pressed={active === undefined ? undefined : !!selected}
+            aria-label={`Xem đơn: ${row.label} ${revenueMoney(row.value)}`} onClick={() => onSelect(metric)}>{amount}</button>
           : amount}</dd>
       </div>
     })}
