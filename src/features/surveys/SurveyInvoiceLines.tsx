@@ -41,7 +41,7 @@ export function SurveyInvoiceLines({ invoice }: { invoice: OwnerSurveyInvoice })
   const otherPaid = Math.max(0, (invoice.paidAmount ?? 0) - deposit)
   const overpayment = invoice.overpaymentAmount ?? 0
   const withTravel = (invoice.travelFee ?? 0) > 0
-  return <dl className="detail-list">
+  return <dl className="detail-list is-ledger">
     <div><dt>Phiên bản hóa đơn</dt><dd>{invoice.invoiceRevisionNumber}</dd></div>
     <SurveyInvoiceChargeLines invoice={invoice} />
     <div><dt>{withTravel ? 'Tổng tiền (gồm phí di chuyển)' : 'Tổng tiền dịch vụ'}</dt><dd>{money(invoice.totalAmount, invoice.currency)}</dd></div>

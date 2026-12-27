@@ -1,5 +1,5 @@
 .app-content:has(> .page-container > .workspace-dashboard) { background: #f7f8f6; }
-.page-container:has(> .workspace-dashboard) { width: min(1320px, calc(100% - 64px)); padding: 32px 0 36px; }
+.page-container:has(> .workspace-dashboard) { padding: 32px 0 36px; }
 .workspace-dashboard { --dw-forest: #113e2f; --dw-green: #08764e; --dw-text: #182c22; --dw-muted: #68746c; --dw-line: #e5e9e3; color: var(--dw-text); font-size: 16px; }
 .workspace-dashboard a { text-decoration: none; }
 .workspace-dashboard button { font-family: inherit; }
@@ -148,7 +148,7 @@
   .workspace-dashboard .dw-shortcut { min-height: 80px; }
 }
 @media (max-width: 640px) {
-  .page-container:has(> .workspace-dashboard) { width: calc(100% - 32px); padding-top: 24px; }
+  .page-container:has(> .workspace-dashboard) { padding-top: 24px; }
   .workspace-dashboard .dw-heading-main { flex-direction: column; gap: 16px; }
   .workspace-dashboard .dw-heading h1 { font-size: 28px; letter-spacing: -.8px; }
   .workspace-dashboard .dw-heading-actions { width: 100%; }

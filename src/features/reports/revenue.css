@@ -307,6 +307,10 @@
 .rv-tech-wide { grid-column: 1 / -1; }
 .rv-tech .ant-typography { max-width: 100%; }
 
+@media (min-width: 1600px) {
+  .rv-chart-plot { min-height: 360px; }
+  .rv-bar { flex-basis: 24px; }
+}
 @media (max-width: 1240px) {
   .rv-kpis { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .rv-grid { grid-template-columns: minmax(0, 1fr); }

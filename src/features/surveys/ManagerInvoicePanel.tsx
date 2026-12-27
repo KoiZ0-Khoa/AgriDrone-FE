@@ -67,7 +67,7 @@ export function ManagerInvoicePanel({ token, review, refreshing, reload }: {
       {canFinalize ? <Button type="primary" disabled={refreshing || query.isFetching} onClick={() => setAction(finalizeAction(token, review, reload))}>Chốt hóa đơn</Button> : null}
     </> : null}
     {invoice && !query.isError ? <>
-      <dl className="detail-list">
+      <dl className="detail-list is-ledger">
         <div><dt>Phiên bản hóa đơn</dt><dd>{invoice.invoiceRevisionNumber}</dd></div>
         <SurveyInvoiceChargeLines invoice={invoice} />
         <div><dt>{(invoice.travelFee ?? 0) > 0 ? 'Tổng tiền (gồm phí di chuyển)' : 'Tổng tiền'}</dt><dd>{money(invoice.totalAmount, invoice.currency)}</dd></div>

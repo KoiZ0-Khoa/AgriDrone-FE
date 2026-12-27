@@ -48,10 +48,10 @@ export function createServiceAction(token: string, code: ServiceCode): Action {
   }
 }
 
-export function revisionAction(token: string, service: CommercialService, revision?: Revision, usedByActiveBundle = false): Action {
+export function revisionAction(token: string, service: CommercialService, revision?: Revision): Action {
   return {
     title: `Ban hành nội dung dịch vụ · ${service.code}`,
-    description: usedByActiveBundle ? 'Bản mới sẽ thay thế bản mà gói đang kích hoạt sử dụng. Hãy tạo và kích hoạt gói mới để cập nhật danh mục đăng ký.' : undefined,
+    description: 'Nội dung mới chỉ áp dụng sau khi bạn ban hành và kích hoạt gói chính sách mới. Trước đó, dịch vụ vẫn dùng nội dung của gói đang kích hoạt.',
     fields: [...detailsFields(revision?.name ?? service.name, (revision?.description ?? service.description).slice(0, 2000), 2000), ...auditFields],
     run: v => writeCommercialPolicy('revisions', token, {
       surveyServiceId: service.id,

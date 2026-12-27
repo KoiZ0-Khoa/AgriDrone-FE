@@ -120,7 +120,7 @@ function PricingSection({ order }: { order: SystemOrderDetail }) {
   const lines = orderPricingLines(order)
   return <section className="resource-panel workflow-section">
     <div className="resource-panel-heading"><div><strong>Đơn giá & thanh toán</strong><span>Đơn giá đã chốt khi đặt đơn</span></div></div>
-    <dl className="detail-list">
+    <dl className="detail-list is-ledger">
       {lines.length ? lines.map(item => <div key={item.label}><dt>{item.label}</dt><dd>{orderPricingText(item, order.currency)}{item.subtotal != null ? <> = <strong>{money(item.subtotal, order.currency)}</strong></> : null}</dd></div>)
         : <div><dt>Đơn giá</dt><dd className="form-hint">Chưa có đơn giá chốt</dd></div>}
       <div><dt>Tiền cọc</dt><dd>{order.depositAmount != null ? money(order.depositAmount, order.currency) : '—'}</dd></div>
