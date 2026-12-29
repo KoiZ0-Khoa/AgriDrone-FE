@@ -2,6 +2,7 @@ import { ApiError, apiRequest } from '../../api/client'
 
 const endpoint = '/api/v3/system-admin/commercial-policies'
 export const bundleStream = 'DEFAULT_BUNDLE'
+export const commercialPoliciesKey = ['v3-commercial-policies'] as const
 export const serviceCodes = ['MAP', 'COMBO'] as const
 export type ServiceCode = typeof serviceCodes[number]
 
@@ -18,6 +19,7 @@ type Cancellation = {
   refundableBeforeCapture: boolean
   retainDepositAfterCapture: boolean
   allowedFreeNoShowReschedules: number
+  ownerCancellationCutoffHours: number
   operationalPostponementRefundable: boolean
   serviceFailureRefundable: boolean
 }

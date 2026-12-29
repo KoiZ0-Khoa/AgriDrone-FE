@@ -60,7 +60,6 @@ const AdminManagerSchedulePage = lazy(() => import('../features/surveys/AdminMan
 const ManagerDeadlinePolicyPage = lazy(() => import('../features/surveys/ManagerDeadlinePolicyPage').then(m => ({ default: m.ManagerDeadlinePolicyPage })))
 const FieldCheckinPolicyPage = lazy(() => import('../features/surveys/FieldCheckinPolicyPage').then(m => ({ default: m.FieldCheckinPolicyPage })))
 const ManagerSchedulePage = lazy(() => import('../features/surveys/ManagerSchedulePage').then(m => ({ default: m.ManagerSchedulePage })))
-const ServicesPage = lazy(() => import('../features/surveys/ServicesPage').then(m => ({ default: m.ServicesPage })))
 const PricingConfigPage = lazy(() => import('../features/surveys/PricingConfigPage').then(m => ({ default: m.PricingConfigPage })))
 const RequestsPage = lazy(() => import('../features/surveys/RequestsPage').then(m => ({ default: m.RequestsPage })))
 const RequestDetailPage = lazy(() => import('../features/surveys/RequestsPage').then(m => ({ default: m.RequestDetailPage })))
@@ -176,7 +175,7 @@ export function App() {
                         </Route>
                         <Route path="/system/drones" element={<DronesPage />} />
                         <Route path="/system/preflight-checklist" element={<PreflightChecklistPage />} />
-                        <Route path="/system/survey-services" element={<ServicesPage />} />
+                        <Route path="/system/survey-services" element={<Navigate to="/system/pricing-config?tab=services" replace />} />
                         <Route path="/system/pricing-config" element={<PricingConfigPage />} />
                         <Route path="/system/survey-requests" element={<RequestsPage />} />
                         <Route path="/system/survey-requests/:requestId" element={<RequestDetailPage />} />

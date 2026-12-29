@@ -12,7 +12,7 @@ test('survey screens render real BE response shapes for public, Admin, Owner and
   try {
     const { AuthProvider } = await server.ssrLoadModule('/src/features/auth/AuthContext.tsx')
     const { ManagersPage } = await server.ssrLoadModule('/src/features/surveys/ManagersPage.tsx')
-    const { ServicesPage } = await server.ssrLoadModule('/src/features/surveys/ServicesPage.tsx')
+    const { PricingConfigPage } = await server.ssrLoadModule('/src/features/surveys/PricingConfigPage.tsx')
     const { SurveyIntakePage } = await server.ssrLoadModule('/src/features/surveys/SurveyIntakePage.tsx')
     const { SurveyReceiptQuote } = await server.ssrLoadModule('/src/features/surveys/SurveyReceiptQuote.tsx')
     const { RequestsPage, RequestDetailPage } = await server.ssrLoadModule('/src/features/surveys/RequestsPage.tsx')
@@ -47,8 +47,20 @@ test('survey screens render real BE response shapes for public, Admin, Owner and
     assert.match(managers, /Mời quản lý vận hành/)
     assert.match(managers, /Phân công nông trại/)
     const policyKey = ['v3-commercial-policies']
+    const pricingDefaults = [
+      [['v3-pricing-config', 'service-pricing'], {
+        configId: null, versionNumber: 0, source: 'DEFAULT_CONFIG', pricePerPole: 8500, minTripFeeMap: 2_260_000, minTripFeeCombo: 4_520_000, depositRateOnFloor: 0.3,
+        currency: 'VND', effectiveFrom: null, reasonCode: null, evidenceReference: null,
+      }],
+      [['v3-pricing-config', 'operational-windows'], {
+        configId: null, versionNumber: 0, source: 'DEFAULT_CONFIG', cancellationCutoffHours: 24, healthClaimWindowDays: 7, mapClaimWindowDays: 14, reflightScheduleWindowDays: 10,
+        rawImageRetentionDays: 14, effectiveFrom: null, reasonCode: null, evidenceReference: null,
+      }],
+    ]
     const emptyPolicy = { services: [], revisions: [], prices: [], deposits: [], claims: [], cancellations: [], bundles: [], activation: null }
-    const emptyCatalogue = render(ServicesPage, 'SYSTEM_ADMIN', [[policyKey, emptyPolicy]])
+    const emptyCatalogue = render(PricingConfigPage, 'SYSTEM_ADMIN', [...pricingDefaults, [policyKey, emptyPolicy]], {}, '/system/pricing-config?tab=services')
+    assert.match(emptyCatalogue, /Dịch vụ &amp; bảng giá/)
+    assert.match(emptyCatalogue, /Khởi tạo nhanh gói hệ thống/)
     assert.match(emptyCatalogue, /Tạo dịch vụ MAP/)
     assert.match(emptyCatalogue, /Tạo dịch vụ COMBO/)
     assert.match(emptyCatalogue, /Đăng ký công khai đang đóng/)
@@ -56,43 +68,55 @@ test('survey screens render real BE response shapes for public, Admin, Owner and
     const version = { versionNumber: 1, effectiveFrom: '2020-10-16T00:00:00Z', effectiveTo: null }
     const commercial = {
       services: [{ id: 'v3-map', code: 'MAP', name: 'Bản đồ', description: 'Mô tả', status: 'ACTIVE' }],
-      revisions: [{ ...version, id: 'revision', surveyServiceId: 'v3-map', name: 'Bản đồ nền đang cung cấp', description: 'Mô tả', mapsPoles: true, screensDisease: false }],
+      revisions: [{ ...version, id: 'revision', surveyServiceId: 'v3-map', name: 'Bản đồ nền đang cung cấp', description: 'Mô tả dịch vụ bản đồ', mapsPoles: true, screensDisease: false }],
       prices: [{ ...version, id: 'price', surveyServiceId: 'v3-map', pricePerPole: 1500, currency: 'VND' }],
       deposits: [{ ...version, id: 'deposit', amount: 500000, currency: 'VND' }],
       claims: [{ ...version, id: 'claim', calendarWindowDays: 7, excludeNoticeDate: true, timeZoneId: 'Asia/Ho_Chi_Minh' }],
-      cancellations: [{ ...version, id: 'cancel', refundableBeforeCapture: true, retainDepositAfterCapture: true, allowedFreeNoShowReschedules: 1, operationalPostponementRefundable: true, serviceFailureRefundable: true }],
+      cancellations: [{ ...version, id: 'cancel', refundableBeforeCapture: true, retainDepositAfterCapture: true, allowedFreeNoShowReschedules: 1, ownerCancellationCutoffHours: 24, operationalPostponementRefundable: true, serviceFailureRefundable: true }],
       bundles: [{ ...version, id: 'bundle', serviceRevisionIds: ['revision'], surveyDepositPolicyId: 'deposit', claimPolicyId: 'claim', cancellationPolicyId: 'cancel' }],
       activation: { activeBusinessPolicyVersionId: 'bundle', lastDecisionId: 'decision', publicIntakeEnabled: true, captureEnabled: true, releaseEnabled: true },
     }
-    const configured = render(ServicesPage, 'SYSTEM_ADMIN', [[policyKey, commercial]])
+    const configured = render(PricingConfigPage, 'SYSTEM_ADMIN', [...pricingDefaults, [policyKey, commercial]], {}, '/system/pricing-config?tab=services')
     assert.match(configured, /Bản đồ nền đang cung cấp/)
-    // T5: đơn giá/cọc/hạn cũ chỉ dùng khởi tạo bundle, không hiện như số đang áp dụng; có link sang bảng giá mới.
-    assert.match(configured, /Đơn giá khởi tạo/)
-    assert.match(configured, /Đã có đơn giá khởi tạo \(v1\)/)
-    assert.match(configured, /Chỉ dùng khởi tạo gói chính sách/)
-    assert.match(configured, /href="\/system\/pricing-config"/)
+    assert.match(configured, /Mô tả dịch vụ bản đồ/)
+    assert.match(configured, /Sửa tên &amp; mô tả/)
+    assert.match(configured, /Thiết lập gói hệ thống/)
+    assert.match(configured, /Đã sẵn sàng · Gói v1/)
+    assert.doesNotMatch(configured, /Khởi tạo nhanh gói hệ thống/)
     assert.doesNotMatch(configured, /500\.000/)
     assert.doesNotMatch(configured, /7 ngày lịch/)
     assert.doesNotMatch(configured, /Đơn giá hiện hành/)
     assert.match(configured, /Đăng ký công khai đang mở/)
     assert.match(configured, /Cập nhật trạng thái hoạt động/)
+    const pendingSyncPolicy = {
+      ...commercial,
+      revisions: [
+        { ...version, versionNumber: 2, id: 'revision-v2', surveyServiceId: 'v3-map', name: 'Bản đồ mới v2', description: 'Mô tả v2', mapsPoles: true, screensDisease: false },
+        ...commercial.revisions,
+      ],
+    }
+    const pendingSyncView = render(PricingConfigPage, 'SYSTEM_ADMIN', [...pricingDefaults, [policyKey, pendingSyncPolicy]], {}, '/system/pricing-config?tab=services')
+    assert.match(pendingSyncView, /Nội dung dịch vụ mới chưa áp dụng ra trang đăng ký/)
+    assert.match(pendingSyncView, /Áp dụng ngay \(Ban hành &amp; kích hoạt gói v2\)/)
+    assert.match(pendingSyncView, /Mới lưu · chờ kích hoạt gói/)
     const comboPolicy = {
       ...commercial,
-      services: [...commercial.services, { id: 'v3-combo', code: 'COMBO', name: 'COMBO', status: 'ACTIVE' }],
+      services: [...commercial.services, { id: 'v3-combo', code: 'COMBO', name: 'COMBO', description: 'Gói combo', status: 'ACTIVE' }],
       prices: [...commercial.prices, { ...version, id: 'combo-price', surveyServiceId: 'v3-combo', pricePerPole: 1100, currency: 'VND' }],
     }
-    const comboPrices = render(ServicesPage, 'SYSTEM_ADMIN', [
+    const comboPrices = render(PricingConfigPage, 'SYSTEM_ADMIN', [
+      ...pricingDefaults,
       [policyKey, comboPolicy],
       [['combo-price-history', 'v3-combo'], [
         { priceVersionId: 'old-combo-price', mappingPricePerPole: 100, plantHealthPricePerPole: 500 },
         { priceVersionId: 'combo-price', mappingPricePerPole: 800, plantHealthPricePerPole: 300 },
       ]],
-    ])
+    ], {}, '/system/pricing-config?tab=services')
     assert.doesNotMatch(comboPrices, /Tổng 1\.100/)
     assert.doesNotMatch(comboPrices, /Bản đồ · 800/)
     const expiredBundle = { ...commercial, bundles: [{ ...commercial.bundles[0], effectiveTo: '2020-10-17T00:00:00Z' }] }
-    assert.match(render(ServicesPage, 'SYSTEM_ADMIN', [[policyKey, expiredBundle]]), /Đăng ký công khai đang đóng/)
-    const policyError = render(ServicesPage, 'SYSTEM_ADMIN', [[policyKey, new ApiError(405, 'Method Not Allowed')]])
+    assert.match(render(PricingConfigPage, 'SYSTEM_ADMIN', [...pricingDefaults, [policyKey, expiredBundle]], {}, '/system/pricing-config?tab=services'), /Đăng ký công khai đang đóng/)
+    const policyError = render(PricingConfigPage, 'SYSTEM_ADMIN', [...pricingDefaults, [policyKey, new ApiError(405, 'Method Not Allowed')]], {}, '/system/pricing-config?tab=services')
     assert.match(policyError, /Máy chủ chưa cung cấp API đọc chính sách thương mại V3/)
     assert.doesNotMatch(policyError, /Tạo dịch vụ MAP/)
     const intakeCatalogue = { pricingConfig: null, services: [{ surveyServiceId: 'v3-map', code: 'MAP', name: 'Chỉ bay bản đồ', description: 'Bản đồ và đếm trụ', pricePerPole: 1500, currency: 'VND', minimumTripFee: 2_260_000, preliminaryLimitations: [] }] }

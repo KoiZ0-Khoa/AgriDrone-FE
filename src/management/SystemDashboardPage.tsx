@@ -70,7 +70,7 @@ export function SystemDashboardPage() {
 
     <section className="dw-admin-tools" aria-label="Công cụ quản trị">
       <Link className="dw-shortcut" to="/system/managers"><span className="dw-shortcut-icon"><TeamOutlined aria-hidden="true" /></span><span><strong>Đội ngũ vận hành</strong><small>{managers.data ? dashboardNumber(managers.data.totalCount) + ' hồ sơ quản lý vận hành' : 'Quản lý hồ sơ và nhận việc'}</small></span><ArrowRightOutlined aria-hidden="true" /></Link>
-      <Link className="dw-shortcut" to="/system/pricing-config"><span className="dw-shortcut-icon"><CalculatorOutlined aria-hidden="true" /></span><span><strong>Bảng giá & phí di chuyển</strong>{!price ? <small>Giá dịch vụ, phí di chuyển và tiền cọc</small> : <>
+      <Link className="dw-shortcut" to="/system/pricing-config"><span className="dw-shortcut-icon"><CalculatorOutlined aria-hidden="true" /></span><span><strong>Dịch vụ & bảng giá</strong>{!price ? <small>Giá dịch vụ, phí di chuyển và tiền cọc</small> : <>
         <small>Đơn giá {vnd(price.pricePerPole)}/trụ · Gói kết hợp ×2</small>
         <small>Phí sàn bản đồ {vnd(price.minTripFeeMap)} · Gói kết hợp {vnd(price.minTripFeeCombo)}</small>
         <small>{price.source === 'DEFAULT_CONFIG' ? 'Đang dùng giá mặc định' : `Bảng giá v${price.versionNumber}`}</small>

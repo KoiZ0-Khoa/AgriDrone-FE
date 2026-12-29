@@ -61,3 +61,27 @@
 
 /* Gợi ý hoàn tiền khiếu nại chất lượng */
 .refund-suggestion { display: grid; gap: 8px; margin-top: 12px; }
+
+/* Tab Dịch vụ & vận hành (gộp vào trang Dịch vụ & bảng giá) */
+.pricing-tab-label { display: inline-flex; align-items: center; gap: 8px; }
+.pricing-tab-label .ant-tag { margin-inline-end: 0; }
+.pricing-inline-link { padding-inline: 2px; height: auto; }
+.services-ops-stack { display: grid; gap: 20px; }
+.services-ops-stack .workflow-notice { margin: 0; }
+.services-gates-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; margin-top: 16px; }
+.services-gate-card { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 12px 16px; border: 1px solid var(--mist); border-radius: 8px; background: #fafafa; }
+.services-gate-card > div { display: grid; gap: 2px; }
+.services-gate-card strong { color: var(--ink); font-size: 13px; font-weight: 600; }
+.services-gate-card span { color: var(--muted); font-size: 12px; }
+.services-meta-row { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-top: 6px; color: var(--muted); font-size: 12px; }
+.services-meta-row .ant-tag { margin-inline-end: 0; }
+.services-description { color: var(--muted); font-size: 13px; line-height: 1.5; }
+.services-tech-collapse { background: #fff; border-radius: 16px; overflow: hidden; }
+.services-tech-header { font-size: 14px; }
+.services-tech-body { display: grid; gap: 20px; }
+.services-tech-note { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px; }
+.services-tech-note .form-hint { flex: 1 1 320px; }
+.services-tech-section { display: grid; gap: 10px; }
+.services-tech-section h3 { margin: 0; font-size: 14px; font-weight: 600; color: var(--ink); }
+.services-tech-bundle { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 16px; padding-top: 12px; border-top: 1px solid var(--mist); }
+@media (max-width: 900px) { .services-gates-grid { grid-template-columns: 1fr; } }

@@ -1,11 +1,23 @@
 import { text, type Action, type Field, type Values } from '../../management/actions'
 
 import {
-  bundleStream, serviceCodes, writeCommercialPolicy,
+  bundleStream, getCommercialPolicies, serviceCodes, writeCommercialPolicy,
   type Bundle, type CommercialPolicies, type CommercialService, type Price, type Revision, type ServiceCode, type Version,
 } from './commercialPoliciesApi'
+import type { OperationalWindowsFields, ServicePricingFields } from './pricingApi'
 
 export const serviceNames: Record<ServiceCode, string> = { MAP: 'Bản đồ nền', COMBO: 'Bản đồ nền và sàng lọc sức khỏe cây' }
+const ZERO_GUID = '00000000-0000-0000-0000-000000000000'
+const BOOTSTRAP_SERVICES: Record<ServiceCode, { name: string; description: string }> = {
+  MAP: {
+    name: 'Bản đồ nền (MAP)',
+    description: 'Bay drone đo vẽ ranh giới vườn, đếm trụ và tạo bản đồ trực ảnh độ phân giải cao.',
+  },
+  COMBO: {
+    name: 'Bản đồ nền & sàng lọc sức khỏe cây (COMBO)',
+    description: 'Gói trọn gói lập bản đồ số hóa trụ kết hợp phân tích AI phát hiện sớm bệnh trên cây.',
+  },
+}
 
 const auditFields: Field[] = [
   { key: 'reason', label: 'Lý do thay đổi', max: 100 },
@@ -93,7 +105,12 @@ export function priceAction(token: string, service: CommercialService, price?: P
 export const bundleOnlyNote = 'Chỉ dùng để khởi tạo gói chính sách (bundle). Số tiền thực tế lấy từ Bảng giá & phí di chuyển.'
 const policyDescription = `${bundleOnlyNote} Phiên bản mới cần được đưa vào một gói chính sách mới và kích hoạt.`
 
-export function policyActions(token: string, { deposits: [deposit], claims: [claim], cancellations: [cancellation] }: CommercialPolicies) {
+export function policyActions(
+  token: string,
+  { deposits: [deposit], claims: [claim], cancellations: [cancellation] }: CommercialPolicies,
+  cancellationCutoffHours = 24,
+) {
+  const cutoffHours = Math.min(168, Math.max(0, Math.round(cancellation?.ownerCancellationCutoffHours ?? cancellationCutoffHours)))
   return {
     deposit: {
       title: 'Ban hành chính sách cọc',
@@ -124,11 +141,12 @@ export function policyActions(token: string, { deposits: [deposit], claims: [cla
         integerField('noShow', 'Số lần đổi lịch miễn phí khi khách vắng mặt', cancellation?.allowedFreeNoShowReschedules),
         ...auditFields,
       ],
-      // BE vẫn yêu cầu đủ các cờ. Các cờ hoàn tiền ở đây chỉ để khởi tạo bundle: khi hủy, BE tính số giữ/hoàn theo
-      // CancellationSettlementCalculator (hủy trước hạn hoàn T(d), lỗi AgriDrone hoàn 100%) và tự cho phép hoàn bất kể cờ này.
+      // BE vẫn yêu cầu đủ các cờ và mốc giờ hủy (OwnerCancellationCutoffHours). Các trường này chỉ để khởi tạo bundle;
+      // khi hủy đơn thực tế, BE tính số giữ/hoàn theo Bảng giá & phí di chuyển.
       run: v => writeCommercialPolicy('cancellation-policies', token, {
         refundableBeforeCapture: false, retainDepositAfterCapture: true,
         allowedFreeNoShowReschedules: integer(v, 'noShow', 'Số lần đổi lịch', 0, 100),
+        ownerCancellationCutoffHours: cutoffHours,
         operationalPostponementRefundable: false, serviceFailureRefundable: false,
         expectedLatestVersion: cancellation?.versionNumber ?? 0, ...audit(v),
       }),
@@ -179,8 +197,324 @@ export function activationAction(token: string, bundle: Bundle, current: Commerc
     run: v => writeCommercialPolicy('activations', token, {
       targetPolicyVersionId: bundle.id,
       publicIntakeEnabled: checked(v, 'intake'), captureEnabled: checked(v, 'capture'), releaseEnabled: checked(v, 'release'),
-      expectedLastDecisionId: current?.lastDecisionId ?? '00000000-0000-0000-0000-000000000000',
+      expectedLastDecisionId: current?.lastDecisionId ?? ZERO_GUID,
       decisionReasonCode: text(v, 'reason'), decisionEvidenceReference: text(v, 'evidence') || null,
     }),
+  }
+}
+
+export function evaluateCommercialState(data: CommercialPolicies | undefined, now: number) {
+  if (!data) {
+    return {
+      latestBundle: undefined,
+      activeBundle: undefined,
+      activeServiceCodes: [] as ServiceCode[],
+      usable: false,
+      bookingOpen: false,
+      unsyncedCodes: [] as ServiceCode[],
+      pendingSync: false,
+      canSyncNow: false,
+    }
+  }
+  const latestBundle = data.bundles[0]
+  const activeBundle = data.bundles.find(item => item.id === data.activation?.activeBusinessPolicyVersionId)
+  const bundleServices = (bundle: Bundle) => bundle.serviceRevisionIds.flatMap(id => {
+    const revision = data.revisions.find(item => item.id === id && isEffective(item, now))
+    const service = data.services.find(item => item.id === revision?.surveyServiceId && item.status === 'ACTIVE')
+    const price = data.prices.find(item => item.surveyServiceId === service?.id && isEffective(item, now))
+    return service && price ? [service.code as ServiceCode] : []
+  })
+  const activeServiceCodes = activeBundle ? bundleServices(activeBundle) : []
+  const usable = activeBundle != null && isEffective(activeBundle, now)
+    && activeServiceCodes.length > 0
+    && isEffective(data.deposits.find(item => item.id === activeBundle.surveyDepositPolicyId), now)
+    && isEffective(data.claims.find(item => item.id === activeBundle.claimPolicyId), now)
+    && isEffective(data.cancellations.find(item => item.id === activeBundle.cancellationPolicyId), now)
+  const bookingOpen = Boolean(usable && data.activation?.publicIntakeEnabled && data.activation.captureEnabled && data.activation.releaseEnabled)
+
+  const readyRevisions = serviceCodes.flatMap(code => {
+    const service = data.services.find(item => item.code === code && item.status === 'ACTIVE')
+    const revision = data.revisions.find(item => item.surveyServiceId === service?.id && isEffective(item, now))
+    const price = data.prices.find(item => item.surveyServiceId === service?.id && isEffective(item, now))
+    return revision && price ? [{ code, revision }] : []
+  })
+  const unsyncedCodes = activeBundle
+    ? serviceCodes.filter(code => {
+      const service = data.services.find(item => item.code === code && item.status === 'ACTIVE')
+      const latestRevision = data.revisions.find(item => item.surveyServiceId === service?.id && isEffective(item, now))
+      return latestRevision != null && !activeBundle.serviceRevisionIds.includes(latestRevision.id)
+    })
+    : []
+  const hasEffectivePolicies = data.deposits.some(item => isEffective(item, now))
+    && data.claims.some(item => isEffective(item, now))
+    && data.cancellations.some(item => isEffective(item, now))
+  const pendingSync = activeBundle != null && unsyncedCodes.length > 0
+  const canSyncNow = Boolean(pendingSync && data.activation && readyRevisions.length > 0 && hasEffectivePolicies)
+
+  return { latestBundle, activeBundle, activeServiceCodes, usable, bookingOpen, unsyncedCodes, pendingSync, canSyncNow }
+}
+
+export async function syncServiceContentBundle(token: string, data: CommercialPolicies, now = Date.now()) {
+  const activation = data.activation
+  if (!activation) throw new Error('Chưa có gói chính sách đang kích hoạt để đồng bộ.')
+  const deposit = data.deposits.find(item => isEffective(item, now))
+  const claim = data.claims.find(item => isEffective(item, now))
+  const cancellation = data.cancellations.find(item => isEffective(item, now))
+  if (!deposit || !claim || !cancellation) {
+    throw new Error('Thiếu chính sách dùng chung còn hiệu lực để ban hành gói mới.')
+  }
+  const serviceRevisionIds = serviceCodes.flatMap(code => {
+    const service = data.services.find(item => item.code === code && item.status === 'ACTIVE')
+    const revision = data.revisions.find(item => item.surveyServiceId === service?.id && isEffective(item, now))
+    const price = data.prices.find(item => item.surveyServiceId === service?.id && isEffective(item, now))
+    return revision && price ? [revision.id] : []
+  })
+  if (!serviceRevisionIds.length) {
+    throw new Error('Chưa có dịch vụ nào đủ nội dung và đơn giá khởi tạo để ban hành gói mới.')
+  }
+
+  await writeCommercialPolicy('bundle-versions', token, {
+    streamKey: bundleStream,
+    serviceRevisionIds,
+    depositPolicyId: deposit.id,
+    claimPolicyId: claim.id,
+    cancellationPolicyId: cancellation.id,
+    pricingCurrency: 'VND',
+    expectedLatestVersion: data.bundles[0]?.versionNumber ?? 0,
+    reasonCode: 'SYNC_SERVICE_METADATA',
+    evidenceReference: null,
+  })
+
+  const refreshed = await getCommercialPolicies(token, new AbortController().signal)
+  const latestBundle = refreshed.bundles[0]
+  const latestActivation = refreshed.activation ?? activation
+  if (!latestBundle) throw new Error('Không tìm thấy gói chính sách vừa ban hành.')
+
+  await writeCommercialPolicy('activations', token, {
+    targetPolicyVersionId: latestBundle.id,
+    publicIntakeEnabled: latestActivation.publicIntakeEnabled,
+    captureEnabled: latestActivation.captureEnabled,
+    releaseEnabled: latestActivation.releaseEnabled,
+    expectedLastDecisionId: latestActivation.lastDecisionId,
+    decisionReasonCode: 'ACTIVATE_UPDATED_SERVICE_CONTENT',
+    decisionEvidenceReference: null,
+  })
+}
+
+export type QuickBootstrapPreview = {
+  mapPricePerPole: number
+  comboPricePerPole: number
+  depositAmount: number
+  claimWindowDays: number
+  cancellationCutoffHours: number
+}
+
+export function computeQuickBootstrapPreview(
+  servicePricing: Pick<ServicePricingFields, 'pricePerPole' | 'minTripFeeMap' | 'depositRateOnFloor'>,
+  operationalWindows: Pick<OperationalWindowsFields, 'healthClaimWindowDays' | 'mapClaimWindowDays' | 'cancellationCutoffHours'>,
+): QuickBootstrapPreview {
+  const mapPricePerPole = Math.min(500_000_000, Math.max(1, Math.round(servicePricing.pricePerPole)))
+  return {
+    mapPricePerPole,
+    comboPricePerPole: mapPricePerPole * 2,
+    depositAmount: Math.min(1_000_000_000, Math.max(1, Math.round(servicePricing.minTripFeeMap * servicePricing.depositRateOnFloor))),
+    claimWindowDays: Math.min(365, Math.max(1, Math.round(Math.max(operationalWindows.healthClaimWindowDays, operationalWindows.mapClaimWindowDays)))),
+    cancellationCutoffHours: Math.min(168, Math.max(0, Math.round(operationalWindows.cancellationCutoffHours))),
+  }
+}
+
+type ActivationWriteResponse = {
+  lastDecisionId?: string
+  publicIntakeEnabled?: boolean
+  captureEnabled?: boolean
+  releaseEnabled?: boolean
+}
+
+export async function quickBootstrapCommercialPolicies(
+  token: string,
+  preview: QuickBootstrapPreview,
+  onProgress?: (label: string) => void,
+) {
+  const fetchFresh = () => getCommercialPolicies(token, new AbortController().signal)
+  const runStep = async <T>(stepLabel: string, fn: () => Promise<T>): Promise<T> => {
+    onProgress?.(stepLabel)
+    try {
+      return await fn()
+    } catch (error) {
+      const detail = error instanceof Error ? error.message : 'Không thể xử lý yêu cầu.'
+      throw new Error(`${stepLabel} thất bại: ${detail}`)
+    }
+  }
+
+  let current = await fetchFresh()
+  let createdAnyService = false
+
+  for (const code of serviceCodes) {
+    if (!current.services.find(item => item.code === code)) {
+      await runStep(`Tạo dịch vụ ${code}`, () => writeCommercialPolicy('services', token, {
+        code,
+        name: BOOTSTRAP_SERVICES[code].name,
+        description: BOOTSTRAP_SERVICES[code].description,
+        activateImmediately: true,
+      }))
+      createdAnyService = true
+    }
+  }
+
+  if (createdAnyService) current = await fetchFresh()
+
+  for (const code of serviceCodes) {
+    const service = current.services.find(item => item.code === code)
+    if (!service) throw new Error(`Không tìm thấy dịch vụ ${code} sau khi khởi tạo.`)
+    const now = Date.now()
+    const revisions = current.revisions.filter(item => item.surveyServiceId === service.id)
+    if (!revisions.some(item => isEffective(item, now))) {
+      await runStep(`Ban hành nội dung dịch vụ ${code}`, () => writeCommercialPolicy('revisions', token, {
+        surveyServiceId: service.id,
+        name: service.name || BOOTSTRAP_SERVICES[code].name,
+        description: (service.description || BOOTSTRAP_SERVICES[code].description).slice(0, 2000),
+        mapsPoles: true,
+        screensDisease: code === 'COMBO',
+        expectedLatestVersionNumber: revisions[0]?.versionNumber ?? 0,
+        reasonCode: 'QUICK_BOOTSTRAP',
+        evidenceReference: null,
+      }))
+    }
+    const prices = current.prices.filter(item => item.surveyServiceId === service.id)
+    if (!prices.some(item => isEffective(item, now))) {
+      await runStep(`Thiết lập đơn giá khởi tạo ${code}`, () => writeCommercialPolicy('prices', token, code === 'COMBO'
+        ? {
+          surveyServiceId: service.id,
+          mappingPricePerPole: preview.mapPricePerPole,
+          plantHealthPricePerPole: preview.mapPricePerPole,
+          pricePerPole: preview.comboPricePerPole,
+          currency: 'VND',
+          expectedLatestPriceVersion: prices[0]?.versionNumber ?? 0,
+          reasonCode: 'QUICK_BOOTSTRAP',
+          evidenceReference: null,
+        }
+        : {
+          surveyServiceId: service.id,
+          pricePerPole: preview.mapPricePerPole,
+          currency: 'VND',
+          expectedLatestPriceVersion: prices[0]?.versionNumber ?? 0,
+          reasonCode: 'QUICK_BOOTSTRAP',
+          evidenceReference: null,
+        }))
+    }
+  }
+
+  const nowPolicies = Date.now()
+  if (!current.deposits.some(item => isEffective(item, nowPolicies))) {
+    await runStep('Khởi tạo chính sách tiền cọc', () => writeCommercialPolicy('deposit-policies', token, {
+      amount: preview.depositAmount,
+      currency: 'VND',
+      expectedLatestVersion: current.deposits[0]?.versionNumber ?? 0,
+      reasonCode: 'QUICK_BOOTSTRAP',
+      evidenceReference: null,
+    }))
+  }
+  if (!current.claims.some(item => isEffective(item, nowPolicies))) {
+    await runStep('Khởi tạo chính sách khiếu nại', () => writeCommercialPolicy('claim-policies', token, {
+      calendarWindowDays: preview.claimWindowDays,
+      timeZoneId: 'Asia/Ho_Chi_Minh',
+      excludeNoticeDate: true,
+      expectedLatestVersion: current.claims[0]?.versionNumber ?? 0,
+      reasonCode: 'QUICK_BOOTSTRAP',
+      evidenceReference: null,
+    }))
+  }
+  if (!current.cancellations.some(item => isEffective(item, nowPolicies))) {
+    await runStep('Khởi tạo chính sách hủy đơn', () => writeCommercialPolicy('cancellation-policies', token, {
+      refundableBeforeCapture: false,
+      retainDepositAfterCapture: true,
+      allowedFreeNoShowReschedules: 1,
+      ownerCancellationCutoffHours: preview.cancellationCutoffHours,
+      operationalPostponementRefundable: false,
+      serviceFailureRefundable: false,
+      expectedLatestVersion: current.cancellations[0]?.versionNumber ?? 0,
+      reasonCode: 'QUICK_BOOTSTRAP',
+      evidenceReference: null,
+    }))
+  }
+
+  current = await fetchFresh()
+  const nowBundle = Date.now()
+  const deposit = current.deposits.find(item => isEffective(item, nowBundle))
+  const claim = current.claims.find(item => isEffective(item, nowBundle))
+  const cancellation = current.cancellations.find(item => isEffective(item, nowBundle))
+  if (!deposit || !claim || !cancellation) {
+    throw new Error('Chưa đủ 3 chính sách dùng chung còn hiệu lực để ban hành gói.')
+  }
+  const revisionIds = serviceCodes.flatMap(code => {
+    const service = current.services.find(item => item.code === code && item.status === 'ACTIVE')
+    const revision = current.revisions.find(item => item.surveyServiceId === service?.id && isEffective(item, nowBundle))
+    return revision ? [revision.id] : []
+  })
+  if (!revisionIds.length) {
+    throw new Error('Chưa có dịch vụ MAP/COMBO hợp lệ để đưa vào gói chính sách.')
+  }
+
+  const existingLatestBundle = current.bundles[0]
+  const latestBundleCoversAll = existingLatestBundle != null
+    && isEffective(existingLatestBundle, nowBundle)
+    && existingLatestBundle.surveyDepositPolicyId === deposit.id
+    && existingLatestBundle.claimPolicyId === claim.id
+    && existingLatestBundle.cancellationPolicyId === cancellation.id
+    && revisionIds.every(id => existingLatestBundle.serviceRevisionIds.includes(id))
+
+  if (!latestBundleCoversAll) {
+    await runStep('Ban hành gói chính sách', () => writeCommercialPolicy('bundle-versions', token, {
+      streamKey: bundleStream,
+      serviceRevisionIds: revisionIds,
+      depositPolicyId: deposit.id,
+      claimPolicyId: claim.id,
+      cancellationPolicyId: cancellation.id,
+      pricingCurrency: 'VND',
+      expectedLatestVersion: existingLatestBundle?.versionNumber ?? 0,
+      reasonCode: 'QUICK_BOOTSTRAP',
+      evidenceReference: null,
+    }))
+    current = await fetchFresh()
+  }
+
+  const targetBundle = current.bundles[0]
+  if (!targetBundle) throw new Error('Không tìm thấy gói chính sách để kích hoạt.')
+
+  const firstActivation = await runStep('Kích hoạt gói chính sách', () => writeCommercialPolicy('activations', token, {
+    targetPolicyVersionId: targetBundle.id,
+    publicIntakeEnabled: true,
+    captureEnabled: true,
+    releaseEnabled: true,
+    expectedLastDecisionId: current.activation?.lastDecisionId ?? ZERO_GUID,
+    decisionReasonCode: 'QUICK_BOOTSTRAP',
+    decisionEvidenceReference: null,
+  })) as ActivationWriteResponse | null | undefined
+
+  // BE CreateInitial luôn khởi tạo 3 cờ ở trạng thái false khi DB chưa có bản ghi activation.
+  // Gọi chuyển trạng thái lần 2 với lastDecisionId mới để mở thực sự cả 3 công tắc vận hành.
+  const allEnabled = Boolean(
+    firstActivation?.publicIntakeEnabled && firstActivation?.captureEnabled && firstActivation?.releaseEnabled,
+  )
+  if (!current.activation && !allEnabled) {
+    let nextDecisionId = firstActivation?.lastDecisionId
+    if (!nextDecisionId) {
+      const afterInit = await fetchFresh()
+      if (afterInit.activation?.publicIntakeEnabled && afterInit.activation.captureEnabled && afterInit.activation.releaseEnabled) {
+        return
+      }
+      nextDecisionId = afterInit.activation?.lastDecisionId
+    }
+    if (nextDecisionId) {
+      await runStep('Mở 3 công tắc vận hành & đăng ký công khai', () => writeCommercialPolicy('activations', token, {
+        targetPolicyVersionId: targetBundle.id,
+        publicIntakeEnabled: true,
+        captureEnabled: true,
+        releaseEnabled: true,
+        expectedLastDecisionId: nextDecisionId,
+        decisionReasonCode: 'QUICK_BOOTSTRAP',
+        decisionEvidenceReference: null,
+      }))
+    }
   }
 }
