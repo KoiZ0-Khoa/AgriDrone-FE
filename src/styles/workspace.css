@@ -1,7 +1,14 @@
 /* Only the authenticated application uses this theme; public pages keep their styles. */
+/* Page width lives here only: data pages use --page-max, form pages use --page-form-max. */
+.app-shell { --page-max: 1760px; --page-form-max: 960px; --page-gutter: 32px; }
 .app-shell { --mint: #08764e; --mint-soft: #eff6ef; --ink: #182c22; --muted: #68746c; --cloud: #dce3dc; --mist: #e5e9e3; color: var(--ink); font-size: 16px; line-height: 1.6; }
 .app-shell .app-content { background: #f7f8f6; }
-.app-shell .page-container { width: min(1320px, calc(100% - 64px)); padding: 32px 0 48px; }
+.app-shell .page-container { width: min(var(--page-max), calc(100% - 2 * var(--page-gutter))); padding: 32px 0 48px; }
+.app-shell .page-container:has(> .is-form-page) { width: min(var(--page-form-max), calc(100% - 2 * var(--page-gutter))); }
+/* Forms placed directly on a data page keep a readable field width. */
+.app-shell .resource-panel .ant-form-vertical { max-width: var(--page-form-max); }
+/* Keep the top bar on the same left and right edges as the page content. */
+.app-shell .app-topbar { padding: 0 max(var(--page-gutter), calc((100% - var(--page-max)) / 2)); }
 .app-shell .resource-page-heading { align-items: center; gap: 24px; margin-bottom: 28px; }
 .app-shell .resource-page-heading > div { min-width: 0; }
 .app-shell .resource-page-heading h1 { font-size: clamp(28px, 2.4vw, 34px); line-height: 1.25; letter-spacing: -.8px; overflow-wrap: anywhere; }
@@ -145,7 +152,8 @@
   .mapping-form-grid { grid-template-columns: minmax(0, 1fr); }
   .app-shell .payment-summary { align-items: stretch; flex-direction: column; }
   .app-shell .payment-summary .ant-btn { width: 100%; }
-  .app-shell .page-container { width: calc(100% - 32px); padding: 25px 0 40px; }
+  .app-shell { --page-gutter: 16px; }
+  .app-shell .page-container { padding: 25px 0 40px; }
   .app-shell .resource-page-heading { align-items: flex-start; flex-direction: column; gap: 18px; }
   .app-shell .resource-page-heading h1 { font-size: 28px; }
   .app-shell .resource-page-heading .ant-space { width: 100%; }
@@ -160,6 +168,19 @@
   .app-shell .dw-manager .dw-metric-value { font-size: 32px; }
   .app-shell .dw-manager .dw-dispatch-panel { padding: 16px; }
   .app-shell .dw-manager .dw-dispatch-panel .status-note { flex-wrap: wrap; }
+}
+/* Wide screens: use the extra room for more columns instead of stretching each card or row. */
+@media (min-width: 1600px) {
+  .app-shell .resource-grid { grid-template-columns: repeat(auto-fill, minmax(340px, 1fr)); }
+  .app-shell .farm-picker-grid { grid-template-columns: repeat(auto-fill, minmax(400px, 1fr)); }
+  .app-shell .zone-list { grid-template-columns: repeat(auto-fill, minmax(min(100%, 560px), 1fr)); }
+  /* Every row keeps its divider; the clip hides the one under the last row, whatever the column count. */
+  .app-shell .detail-list { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 560px), 1fr)); column-gap: 48px; clip-path: inset(-8px -8px 2px); }
+  .app-shell .detail-list > div:last-child { border-bottom: 1px solid var(--mist); }
+  /* Amounts that add up to a total are read top to bottom, so they stay in one column. */
+  .app-shell .detail-list.is-ledger { grid-template-columns: minmax(0, 1fr); max-width: var(--page-form-max); }
+  .app-shell .farm-overview-map { height: 440px; }
+  .app-shell .status-note-copy span { max-width: 110ch; }
 }
 @media (prefers-reduced-motion: reduce) {
   .app-shell *, .app-shell *::before, .app-shell *::after { transition: none !important; animation: none !important; }

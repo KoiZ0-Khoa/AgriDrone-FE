@@ -20,8 +20,11 @@ export const changeManagerState = (token: string, profileId: string, state: 'act
 export const changeManagerAvailability = (token: string, profileId: string, body: { availability: Manager['availability']; reason: string; expectedVersion: number }) => apiRequest<Manager>(`/api/system/managers/${id(profileId)}/availability`, { method: 'PUT', token, body })
 export const getServices = (token: string, signal?: AbortSignal) => apiRequest<SurveyService[]>(adminServices, { token, signal })
 
+// BE khởi tạo dịch vụ bằng nội dung tiếng Anh (`seeded`). Khi Admin chưa đổi thì hiện bản tiếng Việt ở đây;
+// khi đã đổi tên/mô tả thì hiện đúng nội dung Admin ban hành.
 const intakeServiceCopy = {
   MAP: {
+    seeded: { name: 'Orthophoto Mapping', description: 'High-resolution orthophoto and pole mapping for dragon fruit farms.' },
     name: 'Chỉ bay bản đồ',
     description: 'Lập bản đồ trực giao độ phân giải cao và xác định vị trí các trụ thanh long.',
     preliminaryLimitations: [
@@ -30,6 +33,7 @@ const intakeServiceCopy = {
     ],
   },
   COMBO: {
+    seeded: { name: 'Comprehensive Health & Mapping', description: 'Integrated orthophoto pole mapping with multi-spectral disease screening.' },
     name: 'Gói bản đồ và khảo sát sức khỏe cây',
     description: 'Lập bản đồ trực giao, xác định vị trí các trụ và sàng lọc dấu hiệu bệnh bằng ảnh đa phổ.',
     preliminaryLimitations: [
@@ -48,7 +52,12 @@ export async function getSurveyIntakeCatalogue(signal?: AbortSignal): Promise<Su
     pricingConfig: v3.pricingConfig ?? null,
     services: v3.services.flatMap(service => {
       if (service.code !== 'MAP' && service.code !== 'COMBO') return []
-      return [{ ...service, code: service.code, ...intakeServiceCopy[service.code] }]
+      const { seeded, name, description, preliminaryLimitations } = intakeServiceCopy[service.code]
+      return [{
+        ...service, code: service.code, preliminaryLimitations,
+        name: service.name === seeded.name ? name : service.name,
+        description: service.description === seeded.description ? description : service.description,
+      }]
     }),
   }
 }

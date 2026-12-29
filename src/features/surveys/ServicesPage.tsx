@@ -36,8 +36,6 @@ export function ServicesPage() {
   })
   const comboRates = new Map(comboHistory.data?.map(price => [price.priceVersionId, price]))
   const now = Date.now()
-  const active = data?.activation
-  const activeBundle = data?.bundles.find(bundle => bundle.id === active?.activeBusinessPolicyVersionId)
   const rows = serviceCodes.map(code => {
     const service = data?.services.find(item => item.code === code)
     const revisions = data?.revisions.filter(item => item.surveyServiceId === service?.id) ?? []
@@ -90,7 +88,7 @@ export function ServicesPage() {
         { title: 'Thao tác', render: (_, { code, service, revisions, prices }) => service ? <Space wrap>
           <Button disabled={!prices.length} onClick={() => setHistory(code)}>Lịch sử đơn giá khởi tạo</Button>
           {service.status === 'ACTIVE' ? <>
-            <Button onClick={() => setAction(revisionAction(token, service, revisions[0], activeBundle?.serviceRevisionIds.includes(revisions[0]?.id)))}>Ban hành nội dung</Button>
+            <Button onClick={() => setAction(revisionAction(token, service, revisions[0]))}>Ban hành nội dung</Button>
             <Button loading={code === 'COMBO' && comboHistory.isFetching} onClick={() => setAction(priceAction(token, service, prices[0]))}>Đơn giá khởi tạo</Button>
           </> : null}
         </Space> : <Button onClick={() => setAction(createServiceAction(token, code))}>Tạo dịch vụ {code}</Button> },
@@ -173,7 +171,7 @@ function CommercialPolicyPanels({ data, token, now, open }: { data: CommercialPo
         </> : null}
       </Space>
       {activation && !usable ? <Alert type="warning" showIcon title="Gói đang áp dụng thiếu cấu hình còn hiệu lực. Hãy kiểm tra các phiên bản và kích hoạt gói hợp lệ." /> : null}
-      {!publishBundle ? <p className="form-hint">Cần ít nhất một dịch vụ đã có nội dung và giá cùng đủ ba chính sách dùng chung để ban hành gói.</p> : <p className="form-hint">Sau khi ban hành, kích hoạt gói mới để áp dụng. Ban hành gói mới kết thúc hiệu lực của gói trước.</p>}
+      {!publishBundle ? <p className="form-hint">Cần ít nhất một dịch vụ đã có nội dung và giá cùng đủ ba chính sách dùng chung để ban hành gói.</p> : <p className="form-hint">Sau khi ban hành, kích hoạt gói mới để áp dụng. Gói đang áp dụng giữ nguyên cho đến lúc đó.</p>}
       <Space wrap>
         <Button disabled={!publishBundle} onClick={() => { if (publishBundle) open(publishBundle) }}>Ban hành gói chính sách</Button>
         {latestBundle && isEffective(latestBundle, now) ?

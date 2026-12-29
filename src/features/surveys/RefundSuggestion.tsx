@@ -20,7 +20,7 @@ export function RefundSuggestion({ calc, currency }: { calc: RefundCalculation; 
         <td><strong>{money(part.suggestedRefund, currency)}</strong></td>
       </tr>)}</tbody>
     </table>
-    <dl className="detail-list">
+    <dl className="detail-list is-ledger">
       <div><dt>Phí di chuyển</dt><dd>{calc.entireOrderInvalidated
         ? <>Hoàn <strong>{money(calc.suggestedTravelRefund, currency)}</strong> <Tag color="red">Toàn bộ đơn vô hiệu</Tag></>
         : <>{money(calc.travelFee, currency)} · <span className="form-hint">Không hoàn, chỉ hoàn khi toàn bộ đơn vô hiệu ở mức 3</span></>}</dd></div>
