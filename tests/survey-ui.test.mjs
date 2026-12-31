@@ -64,7 +64,9 @@ test('survey screens render real BE response shapes for public, Admin, Owner and
     assert.match(emptyCatalogue, /Tạo dịch vụ MAP/)
     assert.match(emptyCatalogue, /Tạo dịch vụ COMBO/)
     assert.match(emptyCatalogue, /Đăng ký công khai đang đóng/)
-    assert.match(emptyCatalogue, /<button[^>]*disabled[^>]*>\s*<span>Ban hành gói chính sách<\/span><\/button>/)
+    assert.doesNotMatch(emptyCatalogue, /Thiết lập gói hệ thống/)
+    assert.doesNotMatch(emptyCatalogue, /Ban hành gói chính sách/)
+    assert.doesNotMatch(emptyCatalogue, /Đơn giá khởi tạo/)
     const version = { versionNumber: 1, effectiveFrom: '2020-10-16T00:00:00Z', effectiveTo: null }
     const commercial = {
       services: [{ id: 'v3-map', code: 'MAP', name: 'Bản đồ', description: 'Mô tả', status: 'ACTIVE' }],
@@ -80,8 +82,10 @@ test('survey screens render real BE response shapes for public, Admin, Owner and
     assert.match(configured, /Bản đồ nền đang cung cấp/)
     assert.match(configured, /Mô tả dịch vụ bản đồ/)
     assert.match(configured, /Sửa tên &amp; mô tả/)
-    assert.match(configured, /Thiết lập gói hệ thống/)
-    assert.match(configured, /Đã sẵn sàng · Gói v1/)
+    assert.match(configured, /Gói đang áp dụng: v1 · MAP/)
+    assert.doesNotMatch(configured, /Thiết lập gói hệ thống/)
+    assert.doesNotMatch(configured, /Đơn giá khởi tạo/)
+    assert.doesNotMatch(configured, /Tiền cọc cố định/)
     assert.doesNotMatch(configured, /Khởi tạo nhanh gói hệ thống/)
     assert.doesNotMatch(configured, /500\.000/)
     assert.doesNotMatch(configured, /7 ngày lịch/)
