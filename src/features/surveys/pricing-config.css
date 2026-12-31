@@ -42,8 +42,16 @@
 .pricing-snapshot dt { color: var(--muted); }
 .pricing-snapshot dd { margin: 0; color: var(--ink); font-variant-numeric: tabular-nums; }
 
-/* Khung dự toán trên trang đăng ký khảo sát */
+/* Khung dự toán trên trang đăng ký khảo sát (bố cục checkout 2 cột trên desktop) */
+.survey-intake-layout { display: grid; grid-template-columns: minmax(0, 1fr) 380px; gap: 24px; align-items: start; }
+.survey-intake-summary { position: sticky; top: 24px; }
 .pricing-estimate-box { display: grid; gap: 8px; margin: 8px 0 24px; padding: 20px; border: 1px solid var(--cloud); border-radius: 8px; background: #fff; }
+.survey-intake-summary .pricing-estimate-box { margin: 0; }
+.app-shell .survey-intake-summary .pricing-estimate-box { border-color: var(--mist); border-radius: 13px; }
+@media (max-width: 1023px) {
+  .survey-intake-layout { grid-template-columns: 1fr; }
+  .survey-intake-summary { position: static; }
+}
 .pricing-estimate-box.is-updating .pricing-lines, .pricing-estimate-box.is-updating .pricing-headline { opacity: .6; }
 .pricing-estimate-heading { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
 .pricing-estimate-heading span { display: inline-flex; align-items: center; gap: 6px; color: var(--muted); font-size: 12px; }

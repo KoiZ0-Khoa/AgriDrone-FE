@@ -1,16 +1,26 @@
 import type { FarmLocation } from './FarmLocationPicker'
 
-export type AddressSuggestion = {
-  id: string
-  label: string
-  subtitle?: string
+export type GeocodeSearchItem = {
+  displayName?: string
+  addressLine1?: string
+  addressLine2?: string
   latitude: number
   longitude: number
-  bounds: [[number, number], [number, number]] | null
+  city?: string
+  state?: string
+  country?: string
+  resultType?: string
 }
 
-// Bounding box phủ trọn Việt Nam (minLon, minLat, maxLon, maxLat) cho Photon autocomplete.
-const VIETNAM_BBOX = '102.14,8.17,109.47,23.40'
+export type AddressSuggestion = {
+  id: string
+  displayName: string
+  primary: string
+  secondary?: string
+  latitude: number
+  longitude: number
+  zoom: number
+}
 
 function validLatLng(latitude: number, longitude: number): FarmLocation | null {
   if (!Number.isFinite(latitude) || !Number.isFinite(longitude)) return null
@@ -35,179 +45,73 @@ export function parseCoordinateInput(raw: string): FarmLocation | null {
   return null
 }
 
-export function photonAutocompleteUrl(query: string): string {
-  const params = new URLSearchParams({
-    q: query.trim(),
-    limit: '5',
-    bbox: VIETNAM_BBOX,
-  })
-  return `https://photon.komoot.io/api/?${params.toString()}`
-}
-
-export function nominatimSearchUrl(query: string): string {
-  const params = new URLSearchParams({
-    format: 'jsonv2',
-    countrycodes: 'vn',
-    'accept-language': 'vi',
-    limit: '5',
-    q: query.trim(),
-  })
-  return `https://nominatim.openstreetmap.org/search?${params.toString()}`
-}
-
-function splitDisplayName(full: string): { label: string; subtitle?: string } {
-  const comma = full.indexOf(',')
-  if (comma <= 0) return { label: full }
-  const label = full.slice(0, comma).trim()
-  const subtitle = full.slice(comma + 1).trim()
-  return subtitle ? { label, subtitle } : { label }
-}
-
-export function parsePhotonResults(payload: unknown): AddressSuggestion[] {
-  const features = payload && typeof payload === 'object' ? (payload as { features?: unknown }).features : null
-  if (!Array.isArray(features)) return []
-  const items: AddressSuggestion[] = []
-  const seen = new Set<string>()
-
-  for (let i = 0; i < features.length; i++) {
-    const feature = features[i] as { geometry?: { coordinates?: unknown }; properties?: Record<string, unknown> } | null
-    const rawCoords = feature?.geometry?.coordinates
-    if (!Array.isArray(rawCoords) || rawCoords.length < 2) continue
-    const coords = validLatLng(Number(rawCoords[1]), Number(rawCoords[0]))
-    if (!coords) continue
-
-    const props = feature?.properties ?? {}
-    const str = (key: string) => (typeof props[key] === 'string' ? (props[key] as string).trim() : '')
-    const streetLine = [str('housenumber'), str('street')].filter(Boolean).join(' ')
-    const rawParts = [str('name'), streetLine, str('district'), str('locality'), str('city'), str('county'), str('state'), str('country')]
-    const parts: string[] = []
-    for (const part of rawParts) {
-      if (part && !parts.some(existing => existing.toLowerCase() === part.toLowerCase())) parts.push(part)
-    }
-    if (parts.length === 0) continue
-
-    const label = parts[0]
-    const subtitle = parts.slice(1).join(', ') || undefined
-    const dedupeKey = `${label.toLowerCase()}|${(subtitle ?? '').toLowerCase()}`
-    if (seen.has(dedupeKey)) continue
-    seen.add(dedupeKey)
-
-    let bounds: [[number, number], [number, number]] | null = null
-    if (Array.isArray(props.extent) && props.extent.length === 4) {
-      const [lon1, lat1, lon2, lat2] = props.extent.map(Number)
-      if ([lon1, lat1, lon2, lat2].every(Number.isFinite)) {
-        bounds = [[Math.min(lat1, lat2), Math.min(lon1, lon2)], [Math.max(lat1, lat2), Math.max(lon1, lon2)]]
-      }
-    }
-
-    const osmKey = props.osm_id != null ? `${str('osm_type') || 'P'}-${String(props.osm_id)}` : `photon-${i}`
-    items.push({
-      id: `${osmKey}-${i}`,
-      label,
-      subtitle,
-      latitude: coords.latitude,
-      longitude: coords.longitude,
-      bounds,
-    })
+/** Map BE Geoapify `resultType` to an appropriate Leaflet zoom level. */
+export function zoomForResultType(resultType?: string | null): number {
+  switch ((resultType ?? '').trim().toLowerCase()) {
+    case 'building':
+    case 'street':
+    case 'amenity':
+      return 16
+    case 'suburb':
+    case 'village':
+    case 'postcode':
+      return 14
+    case 'city':
+    case 'county':
+    case 'state':
+      return 12
+    default:
+      return 14
   }
-  return items
 }
 
-export function parseNominatimResults(payload: unknown): AddressSuggestion[] {
+/** Build BE geocode search path when query has at least 2 characters. */
+export function geocodeSearchPath(query: string, limit = 5): string | null {
+  const trimmed = query.trim()
+  if (trimmed.length < 2) return null
+  const clampedLimit = Math.min(8, Math.max(1, Math.trunc(limit)))
+  const params = new URLSearchParams({ q: trimmed, limit: String(clampedLimit) })
+  return `/api/v3/catalog/geocode-search?${params.toString()}`
+}
+
+export function directCoordinateSuggestion(raw: string): AddressSuggestion | null {
+  const direct = parseCoordinateInput(raw)
+  if (!direct) return null
+  const text = `${direct.latitude.toFixed(6)}, ${direct.longitude.toFixed(6)}`
+  return {
+    id: `coord:${text}`,
+    displayName: text,
+    primary: `Tọa độ ${text}`,
+    secondary: 'Nhảy thẳng tới tọa độ đã dán',
+    latitude: direct.latitude,
+    longitude: direct.longitude,
+    zoom: 16,
+  }
+}
+
+export function normalizeGeocodeResults(payload: unknown): AddressSuggestion[] {
   if (!Array.isArray(payload)) return []
   const items: AddressSuggestion[] = []
   for (let i = 0; i < payload.length; i++) {
-    const row = payload[i] as Record<string, unknown> | null
+    const row = payload[i] as Partial<GeocodeSearchItem> | null
     if (!row || typeof row !== 'object') continue
-    const coords = validLatLng(Number(row.lat), Number(row.lon))
-    const displayName = typeof row.display_name === 'string' ? row.display_name.trim() : ''
-    if (!coords || !displayName) continue
-
-    let bounds: [[number, number], [number, number]] | null = null
-    if (Array.isArray(row.boundingbox) && row.boundingbox.length === 4) {
-      const [south, north, west, east] = row.boundingbox.map(Number)
-      if ([south, north, west, east].every(Number.isFinite) && south <= north && west <= east) {
-        bounds = [[south, west], [north, east]]
-      }
-    }
-
-    const { label, subtitle } = splitDisplayName(displayName)
+    const coords = validLatLng(Number(row.latitude), Number(row.longitude))
+    if (!coords) continue
+    const displayName = typeof row.displayName === 'string' ? row.displayName.trim() : ''
+    const line1 = typeof row.addressLine1 === 'string' ? row.addressLine1.trim() : ''
+    const line2 = typeof row.addressLine2 === 'string' ? row.addressLine2.trim() : ''
+    const primary = line1 || displayName
+    if (!primary) continue
+    const secondary = line2 && line2.toLowerCase() !== primary.toLowerCase() ? line2 : undefined
     items.push({
-      id: row.place_id != null ? String(row.place_id) : `result-${i}`,
-      label,
-      subtitle,
+      id: `${coords.latitude.toFixed(6)},${coords.longitude.toFixed(6)}:${i}`,
+      displayName: displayName || (secondary ? `${primary}, ${secondary}` : primary),
+      primary,
+      secondary,
       latitude: coords.latitude,
       longitude: coords.longitude,
-      bounds,
+      zoom: zoomForResultType(row.resultType),
     })
   }
   return items
-}
-
-function directCoordinateSuggestion(raw: string): AddressSuggestion[] | null {
-  const direct = parseCoordinateInput(raw)
-  if (!direct) return null
-  return [{
-    id: 'direct-coordinate',
-    label: `Tọa độ ${direct.latitude.toFixed(6)}, ${direct.longitude.toFixed(6)}`,
-    subtitle: 'Nhảy thẳng tới tọa độ đã dán',
-    latitude: direct.latitude,
-    longitude: direct.longitude,
-    bounds: null,
-  }]
-}
-
-/** Gợi ý nhanh khi đang gõ (dùng Photon - hỗ trợ search-as-you-type trên dữ liệu OSM). */
-export async function suggestFarmAddresses(
-  query: string,
-  signal?: AbortSignal,
-  fetcher: typeof fetch = fetch,
-): Promise<AddressSuggestion[]> {
-  const trimmed = query.trim()
-  if (!trimmed) return []
-
-  const direct = directCoordinateSuggestion(trimmed)
-  if (direct) return direct
-  if (trimmed.length < 2) return []
-
-  const response = await fetcher(photonAutocompleteUrl(trimmed), {
-    signal,
-    headers: { Accept: 'application/json' },
-  })
-  if (!response.ok) return []
-  return parsePhotonResults(await response.json())
-}
-
-/** Tìm chính xác khi bấm Tìm / Enter: ưu tiên Nominatim (địa giới hành chính VN), tự dự phòng Photon cho địa điểm / gõ không dấu. */
-export async function searchFarmAddress(
-  query: string,
-  signal?: AbortSignal,
-  fetcher: typeof fetch = fetch,
-): Promise<AddressSuggestion[]> {
-  const trimmed = query.trim()
-  if (!trimmed) return []
-
-  const direct = directCoordinateSuggestion(trimmed)
-  if (direct) return direct
-
-  let nominatimRateLimited = false
-  try {
-    const response = await fetcher(nominatimSearchUrl(trimmed), {
-      signal,
-      headers: { Accept: 'application/json' },
-    })
-    if (response.ok) {
-      const results = parseNominatimResults(await response.json())
-      if (results.length > 0) return results
-    } else if (response.status === 429) {
-      nominatimRateLimited = true
-    }
-  } catch (error) {
-    if (signal?.aborted) throw error
-  }
-
-  const fallback = await suggestFarmAddresses(trimmed, signal, fetcher)
-  if (fallback.length > 0) return fallback
-  if (nominatimRateLimited) throw new Error('Tìm kiếm quá nhanh, vui lòng thử lại sau vài giây.')
-  return []
 }

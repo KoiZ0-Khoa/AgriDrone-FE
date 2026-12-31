@@ -84,9 +84,12 @@ export function SurveyIntakePage({ owner = false }: { owner?: boolean }) {
         <Button onClick={() => { mutation.reset(); operation.current = null; form.resetFields() }}>Gửi yêu cầu khác</Button>
         <Link className="workflow-detail-link" to={owner ? '/farms' : '/login'}>{owner ? 'Về nông trại' : 'Đến trang đăng nhập'} <ArrowRightOutlined /></Link>
       </div>
-    </section> : <section className="resource-panel">
-      {catalogue.isPending ? <CommonState type="loading" title="Đang tải dịch vụ" /> : catalogue.isError ? <CommonState type="error" description={workflowError(catalogue.error)} retry={() => catalogue.refetch()} /> : catalogue.data.services.length === 0 ? <CommonState type="empty" title="Chưa có dịch vụ nhận yêu cầu" description="Vui lòng quay lại khi dịch vụ được mở đăng ký." /> : <>
-        {owner ? <Radio.Group className="workflow-mode" value={mode} disabled={mutation.isPending} onChange={event => { setMode(event.target.value); mutation.reset() }} options={[{ value: 'new', label: 'Nông trại mới' }, { value: 'existing', label: 'Nông trại hiện có' }]} /> : null}
+    </section> : catalogue.isPending ? <section className="resource-panel"><CommonState type="loading" title="Đang tải dịch vụ" /></section>
+      : catalogue.isError ? <section className="resource-panel"><CommonState type="error" description={workflowError(catalogue.error)} retry={() => catalogue.refetch()} /></section>
+      : catalogue.data.services.length === 0 ? <section className="resource-panel"><CommonState type="empty" title="Chưa có dịch vụ nhận yêu cầu" description="Vui lòng quay lại khi dịch vụ được mở đăng ký." /></section>
+      : <div className="survey-intake-layout">
+        <section className="resource-panel survey-intake-main">
+          {owner ? <Radio.Group className="workflow-mode" value={mode} disabled={mutation.isPending} onChange={event => { setMode(event.target.value); mutation.reset() }} options={[{ value: 'new', label: 'Nông trại mới' }, { value: 'existing', label: 'Nông trại hiện có' }]} /> : null}
         <Form form={form} layout="vertical" initialValues={{ farmId: params.get('farmId') ?? undefined }} disabled={mutation.isPending} onFinish={values => { if (!mutation.isPending && !estimateBlocked) mutation.mutate(values) }}
           onValuesChange={changed => { if (outOfRange && ('latitude' in changed || 'longitude' in changed || 'farmId' in changed)) mutation.reset() }}>
           {!owner ? <><h2 className="workflow-form-heading">Đơn vị đăng ký</h2><Form.Item name="tenantName" label="Tên đơn vị / Doanh nghiệp" extra="Mã đơn vị (TEN-...) sẽ được hệ thống tự động sinh sau khi yêu cầu được phê duyệt." rules={[{ required: true, whitespace: true, message: 'Vui lòng nhập tên đơn vị.' }, { max: 150, message: 'Tên đơn vị tối đa 150 ký tự.' }]}><Input maxLength={150} autoComplete="organization" placeholder="Ví dụ: HTX Thanh Long Hàm Thuận Nam" /></Form.Item></> : null}
@@ -128,9 +131,6 @@ export function SurveyIntakePage({ owner = false }: { owner?: boolean }) {
               <InputNumber min={1} max={maxPoleCount} precision={0} />
             </Form.Item>
           </>}
-          <PricingEstimateBox packageKind={selectedService?.code ?? null} latitude={estimateLocation.latitude} longitude={estimateLocation.longitude}
-            estimatedPoleCount={typeof watchedPoles === 'number' ? watchedPoles : null} pricingConfig={catalogue.data.pricingConfig}
-            emptyHint={estimateHint} onBlockedChange={onBlockedChange} />
           <h2 className="workflow-form-heading">Thời gian mong muốn</h2>
           <p className="form-hint">Có thể để trống. Lịch khảo sát chính thức sẽ được xác nhận sau.</p>
           <Form.Item name="preferredDate" label="Ngày mong muốn (không bắt buộc)"><Input type="date" /></Form.Item>
@@ -145,8 +145,13 @@ export function SurveyIntakePage({ owner = false }: { owner?: boolean }) {
           <Button type="primary" htmlType="submit" loading={mutation.isPending} disabled={(owner && mode === 'existing' && !farms.isSuccess) || estimateBlocked}>Gửi yêu cầu khảo sát</Button>
           {estimateBlocked ? <p className="form-hint">Chưa gửi được vì vị trí nằm ngoài phạm vi phục vụ.</p> : null}
         </Form>
-      </>}
-    </section>}
+        </section>
+        <aside className="survey-intake-summary" aria-label="Dự toán tiền cọc">
+          <PricingEstimateBox packageKind={selectedService?.code ?? null} latitude={estimateLocation.latitude} longitude={estimateLocation.longitude}
+            estimatedPoleCount={typeof watchedPoles === 'number' ? watchedPoles : null} pricingConfig={catalogue.data.pricingConfig}
+            emptyHint={estimateHint} onBlockedChange={onBlockedChange} />
+        </aside>
+      </div>}
   </>
   if (owner) return content
   return <main className="survey-public-page"><header><Link to="/" aria-label="AgriDrone - Trang chủ"><BrandMark /></Link><Link to="/login">Đăng nhập</Link></header><div className="survey-public-content"><Link className="back-link" to="/"><ArrowLeftOutlined /> Trang chủ</Link>{content}</div></main>

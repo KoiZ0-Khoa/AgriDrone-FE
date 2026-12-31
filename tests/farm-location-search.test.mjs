@@ -9,12 +9,10 @@ const source = ts.transpileModule(
 ).outputText
 const {
   parseCoordinateInput,
-  photonAutocompleteUrl,
-  nominatimSearchUrl,
-  parsePhotonResults,
-  parseNominatimResults,
-  suggestFarmAddresses,
-  searchFarmAddress,
+  zoomForResultType,
+  geocodeSearchPath,
+  directCoordinateSuggestion,
+  normalizeGeocodeResults,
 } = await import(`data:text/javascript;base64,${Buffer.from(source).toString('base64')}`)
 
 test('parseCoordinateInput recognizes lat/lng pairs and Google Maps URLs while ignoring addresses', () => {
@@ -31,146 +29,91 @@ test('parseCoordinateInput recognizes lat/lng pairs and Google Maps URLs while i
   assert.equal(parseCoordinateInput('   '), null)
 })
 
-test('photonAutocompleteUrl and nominatimSearchUrl target Vietnam with bounded limits', () => {
-  const photon = new URL(photonAutocompleteUrl('  Đai hoc FPT  '))
-  assert.equal(photon.origin, 'https://photon.komoot.io')
-  assert.equal(photon.pathname, '/api/')
-  assert.equal(photon.searchParams.get('q'), 'Đai hoc FPT')
-  assert.equal(photon.searchParams.get('limit'), '5')
-  assert.equal(photon.searchParams.get('bbox'), '102.14,8.17,109.47,23.40')
-  assert.equal(photon.searchParams.get('lang'), null)
-
-  const nominatim = new URL(nominatimSearchUrl('  Hàm Thuận Nam, Bình Thuận  '))
-  assert.equal(nominatim.origin, 'https://nominatim.openstreetmap.org')
-  assert.equal(nominatim.pathname, '/search')
-  assert.equal(nominatim.searchParams.get('format'), 'jsonv2')
-  assert.equal(nominatim.searchParams.get('countrycodes'), 'vn')
-  assert.equal(nominatim.searchParams.get('accept-language'), 'vi')
-  assert.equal(nominatim.searchParams.get('limit'), '5')
-  assert.equal(nominatim.searchParams.get('q'), 'Hàm Thuận Nam, Bình Thuận')
+test('zoomForResultType maps BE geocode result types to expected map zoom levels', () => {
+  for (const kind of ['building', 'street', 'amenity']) assert.equal(zoomForResultType(kind), 16)
+  for (const kind of ['suburb', 'village', 'postcode']) assert.equal(zoomForResultType(kind), 14)
+  for (const kind of ['city', 'county', 'state']) assert.equal(zoomForResultType(kind), 12)
+  assert.equal(zoomForResultType(undefined), 14)
+  assert.equal(zoomForResultType('unknown'), 14)
 })
 
-test('parsePhotonResults maps GeoJSON coordinates, deduplicates labels, and normalizes extent bounds', () => {
-  const parsed = parsePhotonResults({
-    type: 'FeatureCollection',
-    features: [
-      {
-        geometry: { type: 'Point', coordinates: [106.80988, 10.84113] },
-        properties: {
-          osm_type: 'W',
-          osm_id: 555,
-          name: 'Trường Đại học FPT TP.HCM',
-          street: 'Đường D1',
-          district: 'Phường Long Thạnh Mỹ',
-          city: 'Thành phố Thủ Đức',
-          state: 'Thành phố Hồ Chí Minh',
-          country: 'Việt Nam',
-          extent: [106.808, 10.843, 106.812, 10.839],
-        },
-      },
-      {
-        geometry: { type: 'Point', coordinates: [106.80988, 10.84113] },
-        properties: {
-          osm_type: 'W',
-          osm_id: 555,
-          name: 'Trường Đại học FPT TP.HCM',
-          street: 'Đường D1',
-          district: 'Phường Long Thạnh Mỹ',
-          city: 'Thành phố Thủ Đức',
-          state: 'Thành phố Hồ Chí Minh',
-          country: 'Việt Nam',
-        },
-      },
-      { geometry: { type: 'Point', coordinates: [999, 10] }, properties: { name: 'Invalid' } },
-    ],
-  })
-  assert.deepEqual(parsed, [
+test('geocodeSearchPath requires at least 2 characters and clamps limit to [1, 8]', () => {
+  assert.equal(geocodeSearchPath(''), null)
+  assert.equal(geocodeSearchPath(' a '), null)
+  assert.equal(geocodeSearchPath('Cu Chi'), '/api/v3/catalog/geocode-search?q=Cu+Chi&limit=5')
+  assert.equal(geocodeSearchPath('Ham Thuan Nam', 20), '/api/v3/catalog/geocode-search?q=Ham+Thuan+Nam&limit=8')
+  assert.equal(geocodeSearchPath('Đà Lạt', 0), '/api/v3/catalog/geocode-search?q=%C4%90%C3%A0+L%E1%BA%A1t&limit=1')
+})
+
+test('normalizeGeocodeResults maps BE geocode-search items and drops invalid coordinates', () => {
+  const parsed = normalizeGeocodeResults([
     {
-      id: 'W-555-0',
-      label: 'Trường Đại học FPT TP.HCM',
-      subtitle: 'Đường D1, Phường Long Thạnh Mỹ, Thành phố Thủ Đức, Thành phố Hồ Chí Minh, Việt Nam',
+      displayName: 'Hàm Thuận Nam, Bình Thuận, Việt Nam',
+      addressLine1: 'Hàm Thuận Nam',
+      addressLine2: 'Bình Thuận, Việt Nam',
+      latitude: 10.9036,
+      longitude: 107.9814,
+      city: 'Huyện Hàm Thuận Nam',
+      state: 'Tỉnh Bình Thuận',
+      country: 'Việt Nam',
+      resultType: 'county',
+    },
+    {
+      displayName: 'Trường Đại học FPT',
+      addressLine1: 'Trường Đại học FPT',
+      addressLine2: 'Trường Đại học FPT',
       latitude: 10.84113,
       longitude: 106.80988,
-      bounds: [[10.839, 106.808], [10.843, 106.812]],
+      resultType: 'amenity',
     },
-  ])
-})
-
-test('parseNominatimResults splits label/subtitle, converts boundingbox, and skips invalid items', () => {
-  const parsed = parseNominatimResults([
-    {
-      place_id: 12345,
-      display_name: 'Hàm Thuận Nam, Tỉnh Bình Thuận, Việt Nam',
-      lat: '10.9287',
-      lon: '108.1021',
-      boundingbox: ['10.7', '11.1', '107.8', '108.3'],
-    },
-    { place_id: 99, display_name: '', lat: '10.0', lon: '108.0' },
-    { place_id: 100, display_name: 'Bad coord', lat: '200', lon: '108.0' },
+    { displayName: 'Invalid lat', latitude: 200, longitude: 108 },
+    { displayName: '', addressLine1: '', latitude: 10.5, longitude: 107.5 },
   ])
   assert.deepEqual(parsed, [
     {
-      id: '12345',
-      label: 'Hàm Thuận Nam',
-      subtitle: 'Tỉnh Bình Thuận, Việt Nam',
-      latitude: 10.9287,
-      longitude: 108.1021,
-      bounds: [[10.7, 107.8], [11.1, 108.3]],
+      id: '10.903600,107.981400:0',
+      displayName: 'Hàm Thuận Nam, Bình Thuận, Việt Nam',
+      primary: 'Hàm Thuận Nam',
+      secondary: 'Bình Thuận, Việt Nam',
+      latitude: 10.9036,
+      longitude: 107.9814,
+      zoom: 12,
+    },
+    {
+      id: '10.841130,106.809880:1',
+      displayName: 'Trường Đại học FPT',
+      primary: 'Trường Đại học FPT',
+      secondary: undefined,
+      latitude: 10.84113,
+      longitude: 106.80988,
+      zoom: 16,
     },
   ])
+
+  const direct = directCoordinateSuggestion('10.9036, 107.9814')
+  assert.equal(direct?.latitude, 10.9036)
+  assert.equal(direct?.longitude, 107.9814)
+  assert.equal(direct?.zoom, 16)
 })
 
-test('suggestFarmAddresses handles short text, direct coordinates, and Photon live suggestions', async () => {
-  let calls = 0
-  assert.deepEqual(await suggestFarmAddresses('a', undefined, async () => { calls++; return new Response('[]') }), [])
-  assert.equal(calls, 0)
-
-  const coord = await suggestFarmAddresses('10.84113, 106.80988', undefined, async () => {
-    calls++
-    throw new Error('should not fetch')
-  })
-  assert.equal(calls, 0)
-  assert.equal(coord[0].latitude, 10.84113)
-
-  const suggestions = await suggestFarmAddresses('Đai hoc FPT', undefined, async url => {
-    assert.match(String(url), /photon\.komoot\.io\/api/)
-    return new Response(JSON.stringify({
-      features: [{ geometry: { coordinates: [106.80988, 10.84113] }, properties: { name: 'Đại học FPT', city: 'TP.HCM' } }],
-    }), { status: 200 })
-  })
-  assert.equal(suggestions.length, 1)
-  assert.equal(suggestions[0].label, 'Đại học FPT')
-  assert.equal(suggestions[0].subtitle, 'TP.HCM')
-
-  assert.deepEqual(await suggestFarmAddresses('FPT', undefined, async () => new Response('', { status: 503 })), [])
-})
-
-test('searchFarmAddress falls back to Photon when Nominatim has no match and reports rate limit when both fail', async () => {
-  const seenUrls = []
-  const fallback = await searchFarmAddress('Đai hoc FPT', undefined, async url => {
-    seenUrls.push(String(url))
-    if (String(url).includes('nominatim')) return new Response('[]', { status: 200 })
-    return new Response(JSON.stringify({
-      features: [{ geometry: { coordinates: [105.525, 21.013] }, properties: { name: 'Đại học FPT Hà Nội', state: 'Hà Nội' } }],
-    }), { status: 200 })
-  })
-  assert.equal(seenUrls.length, 2)
-  assert.match(seenUrls[0], /nominatim\.openstreetmap\.org\/search/)
-  assert.match(seenUrls[1], /photon\.komoot\.io\/api/)
-  assert.equal(fallback[0].label, 'Đại học FPT Hà Nội')
-
-  await assert.rejects(
-    () => searchFarmAddress('Đà Lạt', undefined, async url =>
-      String(url).includes('nominatim') ? new Response('', { status: 429 }) : new Response('{"features":[]}', { status: 200 })),
-    /Tìm kiếm quá nhanh/,
-  )
-})
-
-test('FarmLocationMap enables scroll-wheel zoom, live address autocomplete, and satellite layer toggle', () => {
+test('FarmLocationMap uses BE geocode-search autocomplete, scroll zoom, and OSM/Satellite Segmented toggle', () => {
   const mapSource = readFileSync(new URL('../src/features/surveys/FarmLocationMap.tsx', import.meta.url), 'utf8')
   assert.doesNotMatch(mapSource, /scrollWheelZoom=\{false\}/)
   assert.match(mapSource, /scrollWheelZoom/)
-  assert.match(mapSource, /suggestFarmAddresses/)
-  assert.match(mapSource, /searchFarmAddress/)
-  assert.match(mapSource, /name="Vệ tinh"/)
+  assert.match(mapSource, /geocodeSearchPath/)
+  assert.match(mapSource, /normalizeGeocodeResults/)
+  assert.match(mapSource, /AutoComplete/)
+  assert.match(mapSource, /Segmented/)
+  assert.match(mapSource, /World_Imagery/)
+  assert.match(mapSource, /World_Boundaries_and_Places/)
+})
+
+test('SurveyIntakePage places PricingEstimateBox in a sticky right column on desktop', () => {
+  const intakeSource = readFileSync(new URL('../src/features/surveys/SurveyIntakePage.tsx', import.meta.url), 'utf8')
+  const pricingCss = readFileSync(new URL('../src/features/surveys/pricing-config.css', import.meta.url), 'utf8')
+  assert.match(intakeSource, /className="survey-intake-layout"/)
+  assert.match(intakeSource, /className="survey-intake-summary"/)
+  assert.match(pricingCss, /\.survey-intake-layout\s*\{[^}]*grid-template-columns:\s*minmax\(0,\s*1fr\)\s*380px/)
+  assert.match(pricingCss, /\.survey-intake-summary\s*\{[^}]*position:\s*sticky/)
+  assert.match(pricingCss, /@media\s*\(max-width:\s*1023px\)/)
 })

@@ -5,6 +5,7 @@
 .app-shell .app-content { background: #f7f8f6; }
 .app-shell .page-container { width: min(var(--page-max), calc(100% - 2 * var(--page-gutter))); padding: 32px 0 48px; }
 .app-shell .page-container:has(> .is-form-page) { width: min(var(--page-form-max), calc(100% - 2 * var(--page-gutter))); }
+.app-shell .page-container:has(> .survey-intake-layout) { width: min(1160px, calc(100% - 2 * var(--page-gutter))); }
 /* Forms placed directly on a data page keep a readable field width. */
 .app-shell .resource-panel .ant-form-vertical { max-width: var(--page-form-max); }
 /* Keep the top bar on the same left and right edges as the page content. */

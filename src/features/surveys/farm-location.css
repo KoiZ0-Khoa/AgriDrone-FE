@@ -1,17 +1,14 @@
 .farm-location-picker { margin: 12px 0 20px; }
 .farm-location-picker .form-hint { margin: 10px 0; }
 .farm-location-picker .ant-btn { min-height: 44px; }
-.farm-location-search { position: relative; margin-top: 12px; }
-.farm-location-search-status { margin: 8px 0 0; font-size: 13px; color: #526058; }
-.farm-location-search-status.is-error { color: #b45309; }
-.farm-location-results { position: absolute; left: 0; right: 0; top: calc(100% + 4px); z-index: 1200; list-style: none; margin: 0; padding: 4px; border: 1px solid #dce3dc; border-radius: 8px; background: #fff; box-shadow: 0 10px 24px rgba(15, 23, 42, 0.14); max-height: 240px; overflow-y: auto; }
-.farm-location-results li + li { border-top: 1px solid #eef2ec; }
-.farm-location-results button { width: 100%; display: flex; align-items: flex-start; gap: 10px; text-align: left; background: none; border: none; padding: 8px 10px; border-radius: 6px; cursor: pointer; font: inherit; color: #1f2937; }
-.farm-location-results button:hover, .farm-location-results button:focus-visible, .farm-location-results button.is-active { background: #f0f7f3; outline: none; }
+.farm-location-toolbar { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; margin-top: 12px; }
+.farm-location-autocomplete { flex: 1 1 320px; min-width: 0; }
+.farm-location-option { display: flex; align-items: flex-start; gap: 10px; padding: 2px 0; white-space: normal; }
 .farm-location-result-icon { margin-top: 3px; color: #08764e; font-size: 15px; flex-shrink: 0; }
 .farm-location-result-text { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
-.farm-location-result-text strong { font-weight: 600; font-size: 13.5px; color: #111827; }
+.farm-location-result-text strong { font-weight: 600; font-size: 13.5px; color: #111827; line-height: 1.35; }
 .farm-location-result-text small { color: #64748b; font-size: 12px; line-height: 1.35; }
+.farm-location-search-empty { display: flex; align-items: center; gap: 8px; padding: 8px 12px; color: #64748b; font-size: 13px; }
 .farm-location-map { margin-top: 12px; border: 1px solid #dce3dc; border-radius: 8px; overflow: hidden; }
 .farm-location-map .leaflet-container { width: 100%; height: min(420px, 50vh); min-height: 240px; background: #eef2ec; }
 .farm-location-map .leaflet-control-attribution { font-size: 11px; }
