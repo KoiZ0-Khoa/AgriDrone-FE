@@ -1,10 +1,10 @@
-import { SearchOutlined } from '@ant-design/icons'
+import { EnvironmentOutlined, SearchOutlined } from '@ant-design/icons'
 import { Alert, Button, Input, Modal, Space } from 'antd'
 import { divIcon, type Map as LeafletMap, type Marker as LeafletMarker } from 'leaflet'
 import { useEffect, useRef, useState } from 'react'
 import { LayersControl, MapContainer, Marker, TileLayer, ZoomControl, useMap, useMapEvents } from 'react-leaflet'
 import type { FarmLocation } from './FarmLocationPicker'
-import { searchFarmAddress, type AddressSuggestion } from './farmLocationSearch'
+import { searchFarmAddress, suggestFarmAddresses, type AddressSuggestion } from './farmLocationSearch'
 import 'leaflet/dist/leaflet.css'
 
 const pin = divIcon({ className: 'farm-location-pin', html: '<span></span>', iconSize: [28, 36], iconAnchor: [14, 36] })
@@ -16,8 +16,18 @@ type FocusTarget = {
   bounds: [[number, number], [number, number]] | null
 }
 
-function MapSelection({ location, select }: { location: FarmLocation | null; select: (location: FarmLocation) => void }) {
-  useMapEvents({ click(event) { const point = event.latlng.wrap(); select({ longitude: point.lng, latitude: point.lat }) } })
+function MapSelection({ location, select, onInteract }: {
+  location: FarmLocation | null
+  select: (location: FarmLocation) => void
+  onInteract: () => void
+}) {
+  useMapEvents({
+    click(event) {
+      onInteract()
+      const point = event.latlng.wrap()
+      select({ longitude: point.lng, latitude: point.lat })
+    },
+  })
   return location ? <Marker position={[location.latitude, location.longitude]} icon={pin} draggable title="Vị trí nông trại: kéo ghim để điều chỉnh" eventHandlers={{ dragend(event) {
     const point = (event.target as LeafletMarker).getLatLng().wrap()
     select({ longitude: point.lng, latitude: point.lat })
@@ -52,22 +62,34 @@ export default function FarmLocationMap({ initial, initialAddress = '', close, s
   const [searching, setSearching] = useState(false)
   const [searchError, setSearchError] = useState('')
   const [results, setResults] = useState<AddressSuggestion[]>([])
+  const [activeIndex, setActiveIndex] = useState(-1)
   const [focusTarget, setFocusTarget] = useState<FocusTarget | null>(null)
   const [tileError, setTileError] = useState(false)
   const [tileAttempt, setTileAttempt] = useState(0)
   const map = useRef<LeafletMap | null>(null)
   const abortRef = useRef<AbortController | null>(null)
   const focusSeq = useRef(0)
+  const skipNextSuggestRef = useRef(Boolean(initialAddress))
 
   function moveToSuggestion(item: AddressSuggestion, dropPin: boolean) {
     setFocusTarget({ id: ++focusSeq.current, latitude: item.latitude, longitude: item.longitude, bounds: item.bounds })
     if (dropPin) setLocation({ latitude: item.latitude, longitude: item.longitude })
   }
 
+  function pickSuggestion(item: AddressSuggestion) {
+    skipNextSuggestRef.current = true
+    setQuery(item.subtitle ? `${item.label}, ${item.subtitle}` : item.label)
+    setResults([])
+    setActiveIndex(-1)
+    setSearchError('')
+    moveToSuggestion(item, true)
+  }
+
   async function runSearch(rawQuery: string, dropPinOnFirst: boolean) {
     const trimmed = rawQuery.trim()
     if (!trimmed) {
       setResults([])
+      setActiveIndex(-1)
       setSearchError('Nhập địa chỉ (xã, huyện, tỉnh) hoặc dán tọa độ để tìm.')
       return
     }
@@ -81,14 +103,17 @@ export default function FarmLocationMap({ initial, initialAddress = '', close, s
       if (controller.signal.aborted) return
       if (items.length === 0) {
         setResults([])
+        setActiveIndex(-1)
         setSearchError('Không tìm thấy địa chỉ này. Thử nhập ngắn gọn hơn theo xã, huyện, tỉnh.')
         return
       }
       moveToSuggestion(items[0], dropPinOnFirst)
       setResults(items.length > 1 || !dropPinOnFirst ? items : [])
+      setActiveIndex(-1)
     } catch (error) {
       if (controller.signal.aborted) return
       setResults([])
+      setActiveIndex(-1)
       setSearchError(error instanceof Error ? error.message : 'Không thể tìm địa chỉ lúc này.')
     } finally {
       if (!controller.signal.aborted) setSearching(false)
@@ -104,32 +129,84 @@ export default function FarmLocationMap({ initial, initialAddress = '', close, s
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])
 
+  // Gợi ý địa chỉ tự động sau 300ms khi người dùng đang gõ (giống Google Maps).
+  useEffect(() => {
+    if (skipNextSuggestRef.current) {
+      skipNextSuggestRef.current = false
+      return
+    }
+    const trimmed = query.trim()
+    if (trimmed.length < 2) {
+      abortRef.current?.abort()
+      setResults([])
+      setActiveIndex(-1)
+      return
+    }
+    const timer = window.setTimeout(() => {
+      abortRef.current?.abort()
+      const controller = new AbortController()
+      abortRef.current = controller
+      void suggestFarmAddresses(trimmed, controller.signal)
+        .then(items => {
+          if (controller.signal.aborted) return
+          setResults(items)
+          setActiveIndex(-1)
+        })
+        .catch(() => { /* Bỏ qua lỗi mạng tạm thời khi đang gõ gợi ý; bấm Tìm sẽ báo rõ. */ })
+    }, 300)
+    return () => { window.clearTimeout(timer) }
+  }, [query])
+
   return <Modal open title="Chọn vị trí nông trại" width={760} okText="Dùng vị trí này" cancelText="Hủy" okButtonProps={{ disabled: !location }} onCancel={close} onOk={() => { if (location) select(location) }}>
-    <p>Tìm địa chỉ hoặc bấm vào bản đồ, kéo ghim đến nông trại. Lăn chuột hoặc dùng nút + / − để phóng to, thu nhỏ.</p>
+    <p>Gõ địa chỉ để chọn gợi ý hoặc bấm vào bản đồ, kéo ghim đến nông trại. Lăn chuột hoặc dùng nút + / − để phóng to, thu nhỏ.</p>
     <div className="farm-location-search">
       <Space.Compact style={{ width: '100%' }}>
         <Input
           value={query}
           allowClear
-          placeholder="Nhập xã, huyện, tỉnh hoặc dán tọa độ (vd: 10.928, 108.102)"
+          placeholder="Nhập tên địa điểm, xã, huyện, tỉnh hoặc dán tọa độ…"
           aria-label="Tìm địa chỉ hoặc tọa độ trên bản đồ"
           onChange={event => {
             setQuery(event.target.value)
             if (searchError) setSearchError('')
           }}
-          onPressEnter={event => {
-            event.preventDefault()
-            void runSearch(query, true)
+          onKeyDown={event => {
+            if (event.key === 'ArrowDown' && results.length > 0) {
+              event.preventDefault()
+              setActiveIndex(prev => (prev + 1) % results.length)
+            } else if (event.key === 'ArrowUp' && results.length > 0) {
+              event.preventDefault()
+              setActiveIndex(prev => (prev <= 0 ? results.length - 1 : prev - 1))
+            } else if (event.key === 'Escape' && results.length > 0) {
+              event.preventDefault()
+              event.stopPropagation()
+              setResults([])
+              setActiveIndex(-1)
+            } else if (event.key === 'Enter') {
+              event.preventDefault()
+              if (results.length > 0 && activeIndex >= 0 && results[activeIndex]) {
+                pickSuggestion(results[activeIndex])
+              } else {
+                void runSearch(query, true)
+              }
+            }
           }}
         />
         <Button htmlType="button" type="primary" icon={<SearchOutlined />} loading={searching} onClick={() => { void runSearch(query, true) }}>Tìm</Button>
       </Space.Compact>
       {searchError ? <p className="farm-location-search-status is-error" role="status">{searchError}</p> : null}
-      {results.length > 0 ? <ul className="farm-location-results" aria-label="Kết quả tìm địa chỉ">
-        {results.map(item => <li key={item.id}>
-          <button type="button" onClick={() => { moveToSuggestion(item, true); setResults([]) }}>
-            <span>{item.label}</span>
-            <small>{item.latitude.toFixed(5)}, {item.longitude.toFixed(5)}</small>
+      {results.length > 0 ? <ul className="farm-location-results" role="listbox" aria-label="Gợi ý địa chỉ">
+        {results.map((item, idx) => <li key={item.id} role="option" aria-selected={idx === activeIndex}>
+          <button
+            type="button"
+            className={idx === activeIndex ? 'is-active' : undefined}
+            onClick={() => { pickSuggestion(item) }}
+          >
+            <EnvironmentOutlined className="farm-location-result-icon" />
+            <span className="farm-location-result-text">
+              <strong>{item.label}</strong>
+              {item.subtitle ? <small>{item.subtitle}</small> : null}
+            </span>
           </button>
         </li>)}
       </ul> : null}
@@ -161,7 +238,7 @@ export default function FarmLocationMap({ initial, initialAddress = '', close, s
           </LayersControl.BaseLayer>
         </LayersControl>
         <MapFocusController target={focusTarget} />
-        <MapSelection location={location} select={setLocation} />
+        <MapSelection location={location} select={setLocation} onInteract={() => { if (results.length > 0) { setResults([]); setActiveIndex(-1) } }} />
       </MapContainer>
     </div>
     <div className="farm-location-map-summary" aria-live="polite">
