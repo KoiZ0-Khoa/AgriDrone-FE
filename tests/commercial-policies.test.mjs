@@ -106,16 +106,28 @@ test('quickBootstrapCommercialPolicies initializes empty DB idempotently and ope
       await server.ssrLoadModule('/src/features/surveys/commercialPolicyActions.ts')
 
     const preview = computeQuickBootstrapPreview(
-      { pricePerPole: 8500, minTripFeeMap: 2_260_000, depositRateOnFloor: 0.3 },
+      { pricePerPole: 8500, minTripFeeMap: 2_260_000, minTripFeeCombo: 4_520_000, depositRateOnFloor: 0.3 },
       { healthClaimWindowDays: 7, mapClaimWindowDays: 14, cancellationCutoffHours: 24 },
     )
     assert.deepEqual(preview, {
       mapPricePerPole: 8500,
       comboPricePerPole: 17000,
       depositAmount: 678000,
+      depositRatePercent: 30,
+      mapFloorDeposit: 678000,
+      comboFloorDeposit: 1356000,
       claimWindowDays: 14,
       cancellationCutoffHours: 24,
     })
+
+    const scaledPreview = computeQuickBootstrapPreview(
+      { pricePerPole: 85, minTripFeeMap: 22_600, minTripFeeCombo: 45_200, depositRateOnFloor: 0.3 },
+      { healthClaimWindowDays: 7, mapClaimWindowDays: 14, cancellationCutoffHours: 24 },
+    )
+    assert.equal(scaledPreview.depositRatePercent, 30)
+    assert.equal(scaledPreview.mapFloorDeposit, 6780)
+    assert.equal(scaledPreview.comboFloorDeposit, 13560)
+    assert.equal(scaledPreview.depositAmount, 6780)
 
     const root = '/api/v3/system-admin/commercial-policies/'
     const effective = { effectiveFrom: '2020-01-01T00:00:00Z', effectiveTo: null }

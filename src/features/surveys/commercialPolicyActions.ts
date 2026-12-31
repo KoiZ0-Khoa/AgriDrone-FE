@@ -305,19 +305,28 @@ export type QuickBootstrapPreview = {
   mapPricePerPole: number
   comboPricePerPole: number
   depositAmount: number
+  depositRatePercent: number
+  mapFloorDeposit: number
+  comboFloorDeposit: number
   claimWindowDays: number
   cancellationCutoffHours: number
 }
 
 export function computeQuickBootstrapPreview(
-  servicePricing: Pick<ServicePricingFields, 'pricePerPole' | 'minTripFeeMap' | 'depositRateOnFloor'>,
+  servicePricing: Pick<ServicePricingFields, 'pricePerPole' | 'minTripFeeMap' | 'minTripFeeCombo' | 'depositRateOnFloor'>,
   operationalWindows: Pick<OperationalWindowsFields, 'healthClaimWindowDays' | 'mapClaimWindowDays' | 'cancellationCutoffHours'>,
 ): QuickBootstrapPreview {
   const mapPricePerPole = Math.min(500_000_000, Math.max(1, Math.round(servicePricing.pricePerPole)))
+  const mapFloorDeposit = Math.round(servicePricing.minTripFeeMap * servicePricing.depositRateOnFloor)
+  const comboFloorDeposit = Math.round(servicePricing.minTripFeeCombo * servicePricing.depositRateOnFloor)
+  const depositRatePercent = Math.round(servicePricing.depositRateOnFloor * 10_000) / 100
   return {
     mapPricePerPole,
     comboPricePerPole: mapPricePerPole * 2,
-    depositAmount: Math.min(1_000_000_000, Math.max(1, Math.round(servicePricing.minTripFeeMap * servicePricing.depositRateOnFloor))),
+    depositAmount: Math.min(1_000_000_000, Math.max(1, mapFloorDeposit)),
+    depositRatePercent,
+    mapFloorDeposit,
+    comboFloorDeposit,
     claimWindowDays: Math.min(365, Math.max(1, Math.round(Math.max(operationalWindows.healthClaimWindowDays, operationalWindows.mapClaimWindowDays)))),
     cancellationCutoffHours: Math.min(168, Math.max(0, Math.round(operationalWindows.cancellationCutoffHours))),
   }

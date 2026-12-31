@@ -76,12 +76,4 @@
 .services-meta-row { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-top: 6px; color: var(--muted); font-size: 12px; }
 .services-meta-row .ant-tag { margin-inline-end: 0; }
 .services-description { color: var(--muted); font-size: 13px; line-height: 1.5; }
-.services-tech-collapse { background: #fff; border-radius: 16px; overflow: hidden; }
-.services-tech-header { font-size: 14px; }
-.services-tech-body { display: grid; gap: 20px; }
-.services-tech-note { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px; }
-.services-tech-note .form-hint { flex: 1 1 320px; }
-.services-tech-section { display: grid; gap: 10px; }
-.services-tech-section h3 { margin: 0; font-size: 14px; font-weight: 600; color: var(--ink); }
-.services-tech-bundle { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 16px; padding-top: 12px; border-top: 1px solid var(--mist); }
 @media (max-width: 900px) { .services-gates-grid { grid-template-columns: 1fr; } }

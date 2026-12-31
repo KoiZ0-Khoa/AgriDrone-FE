@@ -1,22 +1,21 @@
 import { ThunderboltOutlined } from '@ant-design/icons'
-import { useQuery, useQueryClient, type UseQueryResult } from '@tanstack/react-query'
-import { Alert, App, Button, Collapse, Drawer, Modal, Space, Table, Tag } from 'antd'
+import { useQueryClient, type UseQueryResult } from '@tanstack/react-query'
+import { Alert, App, Button, Modal, Table, Tag } from 'antd'
 import { useState } from 'react'
 import { ApiError } from '../../api/client'
 import { CommonState } from '../../components/CommonState'
 import { ActionModal } from '../../management/ActionModal'
 import type { Action } from '../../management/actions'
-import { getPriceHistory } from './api'
 import {
-  activationAction, bundleAction, computeQuickBootstrapPreview, createServiceAction, evaluateCommercialState,
-  isEffective, policyActions, priceAction, quickBootstrapCommercialPolicies, revisionAction, serviceNames,
+  activationAction, computeQuickBootstrapPreview, createServiceAction, evaluateCommercialState,
+  isEffective, quickBootstrapCommercialPolicies, revisionAction, serviceNames,
   syncServiceContentBundle,
 } from './commercialPolicyActions'
 import {
-  commercialPoliciesKey, serviceCodes, type CommercialPolicies, type Price, type ServiceCode,
+  commercialPoliciesKey, serviceCodes, type CommercialPolicies,
 } from './commercialPoliciesApi'
 import type { PricingSectionResponse } from './pricingApi'
-import { dateTime, priceLabel, serviceLabels, workflowError } from './workflow'
+import { serviceLabels, workflowError } from './workflow'
 
 type ServicesOperationsTabProps = {
   token: string
@@ -39,8 +38,6 @@ export function ServicesOperationsTab({
   const client = useQueryClient()
   const { message } = App.useApp()
   const [action, setAction] = useState<Action | null>(null)
-  const [history, setHistory] = useState<ServiceCode | null>(null)
-  const [techOpen, setTechOpen] = useState<boolean | null>(null)
   const [syncing, setSyncing] = useState(false)
   const [bootstrapOpen, setBootstrapOpen] = useState(false)
   const [bootstrapping, setBootstrapping] = useState(false)
@@ -48,17 +45,6 @@ export function ServicesOperationsTab({
   const [bootstrapError, setBootstrapError] = useState<string | null>(null)
 
   const data = query.data
-  const comboId = data?.services.find(service => service.code === 'COMBO')?.id
-  const needsComboHistory = Boolean(comboId && data?.prices.some(price => price.surveyServiceId === comboId
-    && (price.mappingPricePerPole == null || price.plantHealthPricePerPole == null)))
-  const comboHistory = useQuery({
-    queryKey: ['combo-price-history', comboId],
-    queryFn: ({ signal }) => getPriceHistory(token, comboId!, signal),
-    enabled: needsComboHistory,
-    retry: false,
-  })
-  const comboRates = new Map(comboHistory.data?.map(price => [price.priceVersionId, price]))
-
   const now = Date.now()
   const state = evaluateCommercialState(data, now)
   const { latestBundle, activeBundle, activeServiceCodes, usable, bookingOpen, unsyncedCodes, pendingSync, canSyncNow } = state
@@ -69,15 +55,7 @@ export function ServicesOperationsTab({
   const rows = serviceCodes.map(code => {
     const service = data?.services.find(item => item.code === code)
     const revisions = data?.revisions.filter(item => item.surveyServiceId === service?.id) ?? []
-    const prices = (data?.prices.filter(item => item.surveyServiceId === service?.id) ?? []).map(price => {
-      const rates = code === 'COMBO' ? comboRates.get(price.id) : undefined
-      return rates ? {
-        ...price,
-        mappingPricePerPole: price.mappingPricePerPole ?? rates.mappingPricePerPole,
-        plantHealthPricePerPole: price.plantHealthPricePerPole ?? rates.plantHealthPricePerPole,
-      } : price
-    })
-    return { code, service, revisions, prices }
+    return { code, service, revisions }
   })
 
   const bootstrapPreview = servicePricing && operationalWindows
@@ -113,7 +91,6 @@ export function ServicesOperationsTab({
       await quickBootstrapCommercialPolicies(token, bootstrapPreview, setBootstrapProgress)
       await client.refetchQueries({ queryKey: commercialPoliciesKey })
       setBootstrapOpen(false)
-      setTechOpen(false)
       void message.success('Đã khởi tạo dịch vụ MAP/COMBO và mở đăng ký khảo sát thành công!')
     } catch (err) {
       await client.refetchQueries({ queryKey: commercialPoliciesKey })
@@ -130,21 +107,6 @@ export function ServicesOperationsTab({
     return <CommonState type="error" description={error} retry={() => { void query.refetch() }} />
   }
 
-  const actions = data ? policyActions(token, data, operationalWindows?.cancellationCutoffHours) : null
-  const publishBundle = data ? bundleAction(token, data, now) : null
-  const collapseExpanded = techOpen ?? (data != null && !usable)
-  const techBadge = usable && !pendingSync
-    ? <Tag color="success">Đã sẵn sàng · Gói v{activeBundle!.versionNumber}</Tag>
-    : usable && pendingSync
-      ? <Tag color="warning">Cần ban hành gói v{(latestBundle?.versionNumber ?? 0) + 1}</Tag>
-      : <Tag color="warning">Cần thiết lập</Tag>
-
-  const policyRows = data && actions ? [
-    { name: 'Tiền cọc', version: data.deposits[0], action: actions.deposit },
-    { name: 'Khiếu nại', version: data.claims[0], action: actions.claim },
-    { name: 'Hủy đơn', version: data.cancellations[0], action: actions.cancellation },
-  ] : []
-
   const gates = [
     { key: 'intake', label: 'Tiếp nhận', hint: 'Cho phép khách gửi yêu cầu khảo sát', enabled: Boolean(active?.publicIntakeEnabled) },
     { key: 'capture', label: 'Thu thập', hint: 'Nhận dữ liệu bay & tải ảnh khảo sát', enabled: Boolean(active?.captureEnabled) },
@@ -157,7 +119,7 @@ export function ServicesOperationsTab({
       type="warning"
       showIcon
       title={active ? 'Gói đang áp dụng thiếu cấu hình còn hiệu lực' : 'Hệ thống chưa có gói chính sách kích hoạt'}
-      description="Khách hàng tạm thời chưa thể gửi yêu cầu khảo sát. Bạn có thể bấm Khởi tạo nhanh gói hệ thống để tự động thiết lập theo số liệu ở tab Bảng giá & phí di chuyển, hoặc thao tác thủ công ở phần Thiết lập gói hệ thống bên dưới."
+      description="Khách hàng tạm thời chưa thể gửi yêu cầu khảo sát. Bấm Khởi tạo nhanh gói hệ thống để tự động thiết lập theo số liệu ở tab Bảng giá & phí di chuyển."
       action={<Button
         type="primary"
         icon={<ThunderboltOutlined />}
@@ -197,7 +159,7 @@ export function ServicesOperationsTab({
           <span>
             {activeBundle
               ? `Gói đang áp dụng: v${activeBundle.versionNumber}${activeServiceCodes.length ? ` · ${activeServiceCodes.join(', ')}` : ''}${latestBundle ? ` · Phiên bản mới nhất: v${latestBundle.versionNumber}` : ''}`
-              : 'Chưa có gói chính sách nào được kích hoạt. Mở phần "Thiết lập gói hệ thống" bên dưới hoặc dùng Khởi tạo nhanh.'}
+              : 'Chưa có gói chính sách nào được kích hoạt. Dùng Khởi tạo nhanh gói hệ thống ở khung cảnh báo phía trên.'}
           </span>
         </div>
         <Button
@@ -286,138 +248,6 @@ export function ServicesOperationsTab({
       />
     </section>
 
-    {data ? <Collapse
-      className="services-tech-collapse"
-      activeKey={collapseExpanded ? ['tech'] : []}
-      onChange={keys => setTechOpen(Array.isArray(keys) ? keys.includes('tech') : keys === 'tech')}
-      items={[{
-        key: 'tech',
-        label: <span className="services-tech-header">
-          <strong>Thiết lập gói hệ thống</strong>
-          <span className="pricing-muted"> (kỹ thuật · chỉ cần mở khi khởi tạo DB mới)</span>
-        </span>,
-        extra: techBadge,
-        children: <div className="services-tech-body">
-          <div className="services-tech-note">
-            <p className="form-hint">
-              Các mục bên dưới chỉ dùng để khởi tạo gói chính sách (bundle) bắt buộc của BE. Số tiền và thời hạn thực tế luôn lấy từ tab <strong>Bảng giá & phí di chuyển</strong>.
-            </p>
-            {!usable ? <Button
-              type="primary"
-              icon={<ThunderboltOutlined />}
-              disabled={!bootstrapPreview}
-              loading={bootstrapping}
-              onClick={() => { setBootstrapError(null); setBootstrapOpen(true) }}
-            >
-              Khởi tạo nhanh gói hệ thống
-            </Button> : null}
-          </div>
-
-          <div className="services-tech-section">
-            <h3>1. Đơn giá khởi tạo dịch vụ (chỉ để ghép bundle)</h3>
-            <Table
-              rowKey="code"
-              size="small"
-              dataSource={rows}
-              pagination={false}
-              scroll={{ x: 640 }}
-              columns={[
-                { title: 'Dịch vụ', dataIndex: 'code', width: 120, render: (code: ServiceCode) => <strong>{code}</strong> },
-                {
-                  title: 'Trạng thái đơn giá khởi tạo',
-                  render: (_, { service, prices }) => {
-                    if (!service) return <span className="pricing-muted">Chưa tạo dịch vụ</span>
-                    const effectivePrice = prices.find(item => isEffective(item, now))
-                    return effectivePrice
-                      ? <>Đã khởi tạo (v{effectivePrice.versionNumber})</>
-                      : <span className="pricing-muted">Chưa thiết lập</span>
-                  },
-                },
-                {
-                  title: 'Thao tác',
-                  align: 'right',
-                  render: (_, { code, service, prices }) => <Space wrap>
-                    <Button size="small" disabled={!prices.length} onClick={() => setHistory(code)}>Lịch sử</Button>
-                    <Button
-                      size="small"
-                      disabled={!service || service.status !== 'ACTIVE'}
-                      loading={code === 'COMBO' && comboHistory.isFetching}
-                      onClick={() => { if (service) setAction(priceAction(token, service, prices[0])) }}
-                    >
-                      Đơn giá khởi tạo
-                    </Button>
-                  </Space>,
-                },
-              ]}
-            />
-          </div>
-
-          <div className="services-tech-section">
-            <h3>2. Chính sách dùng chung <Tag>Chỉ dùng khởi tạo gói chính sách</Tag></h3>
-            <Table
-              rowKey="name"
-              size="small"
-              dataSource={policyRows}
-              pagination={false}
-              scroll={{ x: 640 }}
-              columns={[
-                { title: 'Chính sách', dataIndex: 'name' },
-                {
-                  title: 'Phiên bản mới nhất',
-                  render: (_, row) => row.version ? <>v{row.version.versionNumber} · Đã thiết lập</> : 'Chưa thiết lập',
-                },
-                {
-                  title: 'Thao tác',
-                  align: 'right',
-                  render: (_, row) => <Button size="small" onClick={() => setAction(row.action)}>Ban hành phiên bản</Button>,
-                },
-              ]}
-            />
-          </div>
-
-          <div className="services-tech-section services-tech-bundle">
-            <div>
-              <h3>3. Ban hành & kích hoạt gói chính sách (Bundle)</h3>
-              <p className="pricing-audit">
-                {latestBundle ? `Phiên bản mới nhất: v${latestBundle.versionNumber}` : 'Chưa ban hành gói chính sách.'}
-                {activeBundle ? ` · Đang áp dụng: v${activeBundle.versionNumber}` : ' · Chưa kích hoạt gói.'}
-              </p>
-              <p className="pricing-audit">
-                {!publishBundle
-                  ? 'Cần ít nhất một dịch vụ đã có nội dung và đơn giá khởi tạo cùng đủ ba chính sách dùng chung để ban hành gói.'
-                  : 'Sau khi ban hành, kích hoạt gói mới để áp dụng.'}
-              </p>
-            </div>
-            <Space wrap>
-              <Button disabled={!publishBundle} onClick={() => { if (publishBundle) setAction(publishBundle) }}>
-                Ban hành gói chính sách
-              </Button>
-              {latestBundle && isEffective(latestBundle, now) ? (
-                <Button type="primary" onClick={() => setAction(activationAction(token, latestBundle, active))}>
-                  {latestBundle.id === activeBundle?.id ? 'Cập nhật trạng thái hoạt động' : `Kích hoạt gói v${latestBundle.versionNumber}`}
-                </Button>
-              ) : null}
-            </Space>
-          </div>
-        </div>,
-      }]}
-    /> : null}
-
-    {history ? <Drawer open size={680} title={`Lịch sử đơn giá khởi tạo · ${history}`} onClose={() => setHistory(null)}>
-      <p className="form-hint">
-        Đơn giá ở đây chỉ dùng để khởi tạo gói chính sách. Đơn giá đang áp dụng xem tại tab{' '}
-        <Button type="link" size="small" className="pricing-inline-link" onClick={() => { setHistory(null); onGoToPricing() }}>
-          Bảng giá & phí di chuyển
-        </Button>.
-      </p>
-      <Table<Price> rowKey="id" dataSource={rows.find(row => row.code === history)?.prices ?? []} columns={[
-        { title: 'Phiên bản', dataIndex: 'versionNumber' },
-        { title: 'Đơn giá', render: (_, price) => <PriceDisplay price={price} combo={history === 'COMBO'} /> },
-        { title: 'Hiệu lực từ', render: (_, price) => dateTime(price.effectiveFrom) },
-        { title: 'Kết thúc', render: (_, price) => price.effectiveTo ? dateTime(price.effectiveTo) : 'Chưa kết thúc' },
-      ]} />
-    </Drawer> : null}
-
     {action ? <ActionModal action={action} close={() => setAction(null)} /> : null}
 
     <Modal
@@ -447,8 +277,11 @@ export function ServicesOperationsTab({
           <dd><strong>{formatVnd(bootstrapPreview.comboPricePerPole)}/trụ</strong><small>({formatVnd(bootstrapPreview.mapPricePerPole)} + {formatVnd(bootstrapPreview.mapPricePerPole)})</small></dd>
         </div>
         <div>
-          <dt>Chính sách tiền cọc (bundle)</dt>
-          <dd><strong>{formatVnd(bootstrapPreview.depositAmount)}</strong></dd>
+          <dt>Tiền cọc áp dụng</dt>
+          <dd>
+            <strong>{bootstrapPreview.depositRatePercent.toLocaleString('vi-VN')}% phí sàn + phí di chuyển</strong>
+            <small>MAP từ {formatVnd(bootstrapPreview.mapFloorDeposit)} · COMBO từ {formatVnd(bootstrapPreview.comboFloorDeposit)}</small>
+          </dd>
         </div>
         <div>
           <dt>Chính sách khiếu nại (bundle)</dt>
@@ -463,15 +296,4 @@ export function ServicesOperationsTab({
       {bootstrapError ? <Alert className="workflow-notice" type="error" showIcon title="Khởi tạo chưa hoàn tất" description={`${bootstrapError} Bạn có thể bấm xác nhận lại để chạy tiếp các bước còn thiếu.`} /> : null}
     </Modal>
   </div>
-}
-
-function PriceDisplay({ price, combo }: { price: Price; combo: boolean }) {
-  const { pricePerPole, currency, mappingPricePerPole, plantHealthPricePerPole } = price
-  return <>
-    <strong>{combo ? 'Tổng ' : ''}{priceLabel(pricePerPole, currency)}</strong>
-    {combo && mappingPricePerPole != null && plantHealthPricePerPole != null ? <div className="form-hint">
-      <div>Bản đồ · {priceLabel(mappingPricePerPole, currency)}</div>
-      <div>Sàng lọc bệnh · {priceLabel(plantHealthPricePerPole, currency)}</div>
-    </div> : null}
-  </>
 }
