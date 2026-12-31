@@ -1139,24 +1139,23 @@ export function ManagerMissionDetailPage() {
           description="Cắt lại tiles theo ranh giới đã duyệt ở bước trên và chạy YOLO lại trước khi gửi GPS." /> : null}
         {followUpCapture && captureBoundaryBound ? <StatusNote tone="success" title="Đang dùng ranh giới đã duyệt của vườn"
           description={`Đơn khảo sát lần sau dùng ranh giới đã duyệt${followUpBoundary ? ` (phiên bản ${followUpBoundary.versionNumber})` : ''}, không cần xác nhận ranh giới mới. Gửi GPS để duyệt bản đồ.`} /> : null}
-        <Flex className="workflow-section" vertical gap="small">
-          <strong>{savedGrid ? 'Thông số đã lưu trên bản nháp' : 'Thông số gợi ý từ YOLO'}</strong>
-          <Space wrap size="large">
+        <div className="gps-grid-card">
+          <div className="gps-grid-card-head">
+            <strong>{savedGrid ? 'Thông số đã lưu trên bản nháp' : 'Thông số gợi ý từ YOLO'}</strong>
+            {canReadDraftGrid ? <Button size="small" icon={<ReloadOutlined />} loading={draftGridQuery.isFetching} disabled={publishPlantGpsMutation.isPending}
+              onClick={() => { void draftGridQuery.refetch() }}>Kiểm tra bản nháp</Button> : null}
+          </div>
+          <div className="gps-grid-metrics">
             <span>Khoảng cách hàng <strong>{gridValue(displayedGrid.rowSpacingM, ' m')}</strong></span>
             <span>Khoảng cách cây <strong>{gridValue(displayedGrid.plantSpacingM, ' m')}</strong></span>
             <span>Góc lưới <strong>{gridValue(displayedGrid.gridBearingDeg, '°')}</strong></span>
-          </Space>
-          {currentMapDraft?.sourceMissionId && !savedGrid ? <span className="form-hint">Bản nháp đang mở thuộc lần bay khác.</span> : null}
+          </div>
+          {currentMapDraft?.sourceMissionId && !savedGrid ? <p className="form-hint">Bản nháp đang mở thuộc lần bay khác.</p> : null}
           {savedGrid && publishResult && boundaryUpdateResult?.processingJobId !== savedGrid.jobId
-            ? <span className="form-hint">Các số trên thuộc lần gửi GPS đã tạo bản nháp đang mở.</span> : null}
-          {canReadDraftGrid ? <Space wrap>
-            <Button size="small" icon={<ReloadOutlined />} loading={draftGridQuery.isFetching} disabled={publishPlantGpsMutation.isPending}
-              onClick={() => { void draftGridQuery.refetch() }}>Kiểm tra bản nháp</Button>
-            {draftGridMissing ? <span className="form-hint">Chưa có bản nháp để đọc thông số đã lưu.</span> : null}
-          </Space> : null}
+            ? <p className="form-hint">Các số trên thuộc lần gửi GPS đã tạo bản nháp đang mở.</p> : null}
+          {canReadDraftGrid && draftGridMissing ? <p className="form-hint">Chưa có bản nháp để đọc thông số đã lưu.</p> : null}
           {canReadDraftGrid && draftGridError && !draftGridMissing ? <SurveyMutationError error={draftGridError} /> : null}
-          <details>
-            <summary>Chỉnh thông số dự phòng</summary>
+          <details><summary>Chỉnh thông số dự phòng</summary>
             <p className="form-hint">Máy chủ dùng mỗi giá trị dự phòng khi dữ liệu tọa độ chưa đủ để tính thông số tương ứng.</p>
             <Form layout="inline" className="workflow-toolbar">
               <Form.Item label="Khoảng cách hàng (m)" htmlFor="gps-row-spacing"><InputNumber id="gps-row-spacing" min={0.1} step={0.1} value={rowSpacingM} disabled={publishPlantGpsMutation.isPending} onChange={setRowSpacingOverride} /></Form.Item>
@@ -1164,19 +1163,29 @@ export function ManagerMissionDetailPage() {
               <Form.Item label="Góc lưới (độ)" htmlFor="gps-grid-bearing"><InputNumber id="gps-grid-bearing" min={0} max={359.9} step={1} value={gridBearingDeg} disabled={publishPlantGpsMutation.isPending} onChange={setBearingOverride} /></Form.Item>
             </Form>
           </details>
-        </Flex>
+        </div>
         {!v3Capture && !isBaselineMapping ? <Alert type="warning" showIcon message="Nhiệm vụ này không phải Khảo sát bản đồ nền — yêu cầu sẽ bị từ chối." /> : null}
         {!v3Capture && isBaselineMapping && farmBoundaryMissing ? <StatusNote title="Nông trại này chưa có ranh giới nào" description="Ranh giới đã vẽ ở bước trên sẽ được dùng để set luôn ranh giới chính thức của nông trại khi bấm nút bên dưới." /> : null}
         {publishPlantGpsMutation.error ? <Alert type="error" showIcon message={publishPlantGpsError(publishPlantGpsMutation.error)} /> : null}
         {publishResult ? <StatusNote tone="success" title={v3Capture ? 'Đã gửi GPS để duyệt bản đồ' : `Đã gửi yêu cầu (${publishResult.status})`}
           description={v3Capture ? <Link to={`/manager/farms/${encodeURIComponent(farmId)}/base-map-drafts?surveyOrderId=${encodeURIComponent(captureOrderId)}`}>Mở trang duyệt bản đồ →</Link> :
             `messageId: ${publishResult.messageId} — hệ thống xử lý không đồng bộ, kiểm tra lại sau ít phút.`} /> : null}
-        {v3Capture && savedGrid && !publishResult ? <Link className="workflow-detail-link" to={`/manager/farms/${encodeURIComponent(farmId)}/base-map-drafts?surveyOrderId=${encodeURIComponent(captureOrderId)}`}>Đã gửi GPS — mở trang duyệt bản đồ →</Link> : null}
         {boundaryUpdateResult?.boundaryId ? <StatusNote tone="success" title="Đã set ranh giới nông trại" description={`boundaryId: ${boundaryUpdateResult.boundaryId} · phiên bản ${boundaryUpdateResult.boundaryVersionNumber} · ${boundaryUpdateResult.boundaryPointCount} điểm.`} /> : null}
-        <Button type="primary" disabled={v3Capture && (!canPublishCaptureGps || markCaptureBoundaryMutation.isPending)}
-          loading={publishPlantGpsMutation.isPending} onClick={() => publishPlantGpsMutation.mutate()}>
-          {v3Capture ? 'Gửi GPS để duyệt' : 'Đưa vào hệ thống chính thức'}
-        </Button>
+        <div className="gps-publish-actions">
+          {v3Capture && savedGrid && !publishResult ? (
+            <Link className="primary-action-link" to={`/manager/farms/${encodeURIComponent(farmId)}/base-map-drafts?surveyOrderId=${encodeURIComponent(captureOrderId)}`}>
+              Mở trang duyệt bản đồ →
+            </Link>
+          ) : null}
+          <Button
+            type={v3Capture && (savedGrid || publishResult) ? 'default' : 'primary'}
+            disabled={v3Capture && (!canPublishCaptureGps || markCaptureBoundaryMutation.isPending)}
+            loading={publishPlantGpsMutation.isPending}
+            onClick={() => publishPlantGpsMutation.mutate()}
+          >
+            {v3Capture ? (savedGrid || publishResult ? 'Gửi lại GPS' : 'Gửi GPS để duyệt') : 'Đưa vào hệ thống chính thức'}
+          </Button>
+        </div>
       </> : null}
     </StepSection> : null}
     {diseaseReady ? <StepSection title="Nhận diện bệnh" status="active">
