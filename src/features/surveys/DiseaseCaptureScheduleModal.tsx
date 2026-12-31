@@ -1,7 +1,8 @@
 import { useMutation, useQuery } from '@tanstack/react-query'
-import { Button, Form, Input, Modal, Select } from 'antd'
+import { Button, Form, Modal, Select } from 'antd'
 import { useRef } from 'react'
 import { FormSubmit } from '../../components/FormSubmit'
+import { IsoDateInput } from '../../components/IsoDateInput'
 import { findMissionById } from '../missions/missionApi'
 import type { AssignedOrder } from './orderTypes'
 import { diseaseCaptureDateError, operationsDate } from './orderWorkflow'
@@ -91,7 +92,7 @@ export function DiseaseCaptureScheduleModal({ token, order, attempt, close, done
       <FormSubmit disabled={blocked} />
       <Form.Item name="scheduledDate" label="Ngày bay (giờ Việt Nam)" rules={[{ required: true, message: 'Chọn ngày bay.' }]}
         validateStatus={dateError ? 'error' : undefined} help={dateError} extra={dateError ? undefined : 'Hệ thống tự tính khung giờ bay trong ngày đã chọn.'}>
-        <Input type="date" min={today} />
+        <IsoDateInput min={today} />
       </Form.Item>
       <Form.Item name="droneId" label="Drone" rules={[{ required: true, message: 'Chọn drone.' }]}>
         <Select options={options} disabled={blocked} loading={drones.isFetching} placeholder={validDate ? 'Chọn drone' : 'Chọn ngày bay trước'}

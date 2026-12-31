@@ -1,7 +1,7 @@
 import { PlusOutlined, ReloadOutlined } from '@ant-design/icons'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { Alert, App, Button, Form, Input, InputNumber, Modal, Space, Switch, Table, Tag } from 'antd'
-import { useState } from 'react'
+import { Alert, App, Button, Form, Input, InputNumber, Modal, Select, Space, Switch, Table, Tag } from 'antd'
+import { useMemo, useState } from 'react'
 import { ApiError } from '../../api/client'
 import { CommonState } from '../../components/CommonState'
 import { StatusNote } from '../../components/StatusNote'
@@ -121,6 +121,49 @@ export function ManagerDeadlinePolicyPage() {
   </>
 }
 
+const FALLBACK_TIMEZONES = [
+  'Asia/Ho_Chi_Minh',
+  'Asia/Bangkok',
+  'Asia/Singapore',
+  'Asia/Shanghai',
+  'Asia/Tokyo',
+  'Asia/Seoul',
+  'UTC',
+]
+
+function formatUtcOffset(timeZone: string): string {
+  try {
+    const parts = new Intl.DateTimeFormat('en-US', { timeZone, timeZoneName: 'shortOffset' }).formatToParts(new Date())
+    const raw = parts.find(part => part.type === 'timeZoneName')?.value ?? ''
+    if (!raw || raw === 'GMT' || raw === 'UTC') return 'UTC+00:00'
+    const match = raw.match(/GMT([+-])(\d{1,2})(?::?(\d{2}))?/)
+    if (!match) return raw.replace('GMT', 'UTC')
+    return `UTC${match[1]}${match[2].padStart(2, '0')}:${(match[3] ?? '00').padStart(2, '0')}`
+  } catch {
+    return ''
+  }
+}
+
+function buildTimeZoneOptions(currentTimeZone?: string | null) {
+  const supported = typeof Intl !== 'undefined' && 'supportedValuesOf' in Intl
+    ? (Intl as typeof Intl & { supportedValuesOf: (key: string) => string[] }).supportedValuesOf('timeZone')
+    : FALLBACK_TIMEZONES
+  const ordered = new Set<string>(['Asia/Ho_Chi_Minh'])
+  if (currentTimeZone?.trim()) ordered.add(currentTimeZone.trim())
+  for (const tz of supported) ordered.add(tz)
+  ordered.add('UTC')
+  return Array.from(ordered).map(tz => {
+    const offset = formatUtcOffset(tz)
+    const suffix = tz === 'Asia/Ho_Chi_Minh'
+      ? `${offset || 'UTC+07:00'} · Việt Nam`
+      : offset
+    return {
+      value: tz,
+      label: suffix ? `${tz} (${suffix})` : tz,
+    }
+  })
+}
+
 function PublishPolicyModal({
   token, current, onSuccess, onClose,
 }: {
@@ -130,6 +173,7 @@ function PublishPolicyModal({
   onClose: () => void
 }) {
   const [form] = Form.useForm<PublishManagerFlightDeadlinePolicyBody>()
+  const timeZoneOptions = useMemo(() => buildTimeZoneOptions(current?.timeZoneId), [current?.timeZoneId])
   const mutation = useMutation({
     mutationFn: async (values: PublishManagerFlightDeadlinePolicyBody) => {
       const body: PublishManagerFlightDeadlinePolicyBody = {
@@ -169,8 +213,13 @@ function PublishPolicyModal({
         <Form.Item name="defaultDeadlineDays" label="Số ngày mặc định (1–90)" rules={[{ required: true }, { type: 'integer', min: 1, max: 90 }]}>
           <InputNumber min={1} max={90} precision={0} style={{ width: '100%' }} />
         </Form.Item>
-        <Form.Item name="timeZoneId" label="Múi giờ tính hạn" rules={[{ required: true, whitespace: true }, { max: 100 }]}>
-          <Input maxLength={100} />
+        <Form.Item name="timeZoneId" label="Múi giờ tính hạn" rules={[{ required: true, whitespace: true, message: 'Vui lòng chọn múi giờ tính hạn.' }, { max: 100 }]}>
+          <Select
+            showSearch
+            optionFilterProp="label"
+            placeholder="Chọn múi giờ (vd: Asia/Ho_Chi_Minh)"
+            options={timeZoneOptions}
+          />
         </Form.Item>
       </div>
       <div className="form-two-columns">
@@ -181,9 +230,15 @@ function PublishPolicyModal({
           <InputNumber min={1} max={180} precision={0} style={{ width: '100%' }} />
         </Form.Item>
       </div>
-      <Form.Item name="allowPerOrderOverride" label="Cho phép quản trị viên ghi đè số ngày trên từng đơn" valuePropName="checked">
-        <Switch checkedChildren="Cho phép" unCheckedChildren="Không" />
-      </Form.Item>
+      <div className="policy-switch-row">
+        <div className="policy-switch-copy">
+          <label htmlFor="allowPerOrderOverride">Ghi đè số ngày theo từng đơn</label>
+          <span>Cho phép quản trị viên điều chỉnh số ngày hạn bay khi duyệt hoặc phân công từng đơn.</span>
+        </div>
+        <Form.Item name="allowPerOrderOverride" valuePropName="checked" noStyle>
+          <Switch id="allowPerOrderOverride" />
+        </Form.Item>
+      </div>
       <Form.Item name="reasonCode" label="Mã lý do ban hành" rules={[{ required: true, whitespace: true }, { max: 100 }]}>
         <Input maxLength={100} placeholder="Ví dụ: INITIAL_DEADLINE_POLICY" />
       </Form.Item>

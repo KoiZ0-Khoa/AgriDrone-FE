@@ -1,6 +1,7 @@
 import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { Alert, Form, Input, InputNumber, Modal, Select } from 'antd'
 import { FormSubmit } from '../../components/FormSubmit'
+import { IsoDateInput } from '../../components/IsoDateInput'
 import * as api from './api'
 import type { Drone, DroneCapability, DroneInput } from './types'
 import { capabilityLabels, droneCapabilities, droneError } from './workflow'
@@ -61,8 +62,8 @@ export function DroneFormModal({ token, drone, close }: { token: string; drone: 
       <Form.Item name="manufacturer" label="Hãng sản xuất (không bắt buộc)" rules={[{ max: 100, message: 'Hãng sản xuất tối đa 100 ký tự.' }]}><Input maxLength={100} /></Form.Item>
       <Form.Item name="serialNumber" label="Số serial (không bắt buộc)" rules={[{ max: 100, message: 'Số serial tối đa 100 ký tự.' }]}><Input maxLength={100} /></Form.Item>
       <Form.Item name="registrationNumber" label="Số đăng ký (không bắt buộc)" rules={[{ max: 100, message: 'Số đăng ký tối đa 100 ký tự.' }]}><Input maxLength={100} /></Form.Item>
-      <Form.Item name="registrationDate" label="Ngày đăng ký (không bắt buộc)"><Input type="date" /></Form.Item>
-      <Form.Item name="registrationExpiryDate" label="Hạn đăng ký (không bắt buộc)"><Input type="date" /></Form.Item>
+      <Form.Item name="registrationDate" label="Ngày đăng ký (không bắt buộc)"><IsoDateInput /></Form.Item>
+      <Form.Item name="registrationExpiryDate" label="Hạn đăng ký (không bắt buộc)" extra="Cần điền đủ Số đăng ký, Ngày đăng ký và Hạn đăng ký còn hiệu lực để Manager chọn bay."><IsoDateInput /></Form.Item>
       <Form.Item name="weightKg" label="Khối lượng (kg, không bắt buộc)"><InputNumber min={0.01} step={0.1} style={{ width: '100%' }} /></Form.Item>
       <Form.Item name="notes" label="Ghi chú (không bắt buộc)"><Input.TextArea rows={3} /></Form.Item>
     </Form>

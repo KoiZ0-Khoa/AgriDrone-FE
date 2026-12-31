@@ -6,6 +6,7 @@ import { useCallback, useRef, useState } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
 import { BrandMark } from '../../components/BrandMark'
 import { CommonState } from '../../components/CommonState'
+import { IsoDateInput } from '../../components/IsoDateInput'
 import { useAuth } from '../auth/AuthContext'
 import { getFarms } from '../farms/farmsApi'
 import { ApiError } from '../../api/client'
@@ -133,7 +134,7 @@ export function SurveyIntakePage({ owner = false }: { owner?: boolean }) {
           </>}
           <h2 className="workflow-form-heading">Thời gian mong muốn</h2>
           <p className="form-hint">Có thể để trống. Lịch khảo sát chính thức sẽ được xác nhận sau.</p>
-          <Form.Item name="preferredDate" label="Ngày mong muốn (không bắt buộc)"><Input type="date" /></Form.Item>
+          <Form.Item name="preferredDate" label="Ngày mong muốn (không bắt buộc)"><IsoDateInput /></Form.Item>
           <Form.Item name="notes" label="Ghi chú" rules={[{ max: maxNotes }]}><Input.TextArea rows={3} maxLength={maxNotes} showCount /></Form.Item>
           {mutation.isError ? <Alert className="workflow-notice" showIcon type="error" title={outOfRange ? 'Vị trí nằm ngoài phạm vi phục vụ' : pricingError(mutation.error)}
             description={outOfRange ? `${pricingError(mutation.error)} Hãy kiểm tra lại vị trí nông trại hoặc liên hệ AgriDrone để được báo giá riêng.` : undefined}

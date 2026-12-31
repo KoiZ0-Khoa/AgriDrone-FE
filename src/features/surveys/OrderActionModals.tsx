@@ -1,4 +1,5 @@
 import { FormSubmit } from '../../components/FormSubmit'
+import { IsoDateInput } from '../../components/IsoDateInput'
 import { MinusCircleOutlined, PlusOutlined } from '@ant-design/icons'
 import { useMutation, useQuery } from '@tanstack/react-query'
 import { Alert, Button, Form, Input, Modal, Select } from 'antd'
@@ -31,7 +32,7 @@ export function AppointmentModal({ token, order, scope, close, done }: { token: 
     <p>Lịch chỉ chính thức khi Owner xác nhận. Sau khi xác nhận, Owner trả cọc (nếu chưa đủ) rồi đơn chuyển sang bước sẵn sàng bay.</p>
     <Form form={form} layout="vertical" disabled={mutation.isPending || locked} onFinish={values => { if (!mutation.isPending && !locked) mutation.mutate(values) }}>
       <FormSubmit disabled={mutation.isPending || locked} />
-      <Form.Item name="date" label="Ngày bay" rules={[{ required: true, message: 'Chọn ngày bay.' }]}><Input type="date" min={operationsDate()} /></Form.Item>
+      <Form.Item name="date" label="Ngày bay" rules={[{ required: true, message: 'Chọn ngày bay.' }]}><IsoDateInput min={operationsDate()} /></Form.Item>
     </Form>
     {mutation.error ? <Alert showIcon type="error" title={workflowError(mutation.error, locked
       ? 'Chưa thể đề xuất lịch bay. Hãy đóng biểu mẫu và tải lại đơn khảo sát.'
@@ -107,7 +108,7 @@ export function QualityReflightModal({ token, order, scope, attempts, close, don
     <p className="form-hint">{disease ? 'Manager xác nhận lịch bay bệnh mới. Hoàn tất checklist trên nhiệm vụ mới trước khi bay.' : 'Lịch bay mới ở trạng thái chờ Owner xác nhận. Sau khi Owner xác nhận, hoàn tất checklist trước bay trên nhiệm vụ mới rồi bắt đầu bay.'}</p>
     <Form form={form} layout="vertical" disabled={mutation.isPending || locked || !parent} onFinish={values => { if (!mutation.isPending && !locked) mutation.mutate(values) }}>
       <FormSubmit disabled={mutation.isPending || locked || !parent} />
-      <Form.Item name="scheduledDate" label="Ngày bay lại (giờ Việt Nam)" rules={[{ required: true, message: 'Chọn ngày bay lại.' }]}><Input type="date" min={operationsDate()} onChange={() => form.setFieldValue('droneId', undefined)} /></Form.Item>
+      <Form.Item name="scheduledDate" label="Ngày bay lại (giờ Việt Nam)" rules={[{ required: true, message: 'Chọn ngày bay lại.' }]}><IsoDateInput min={operationsDate()} onChange={() => form.setFieldValue('droneId', undefined)} /></Form.Item>
       <Form.Item name="droneId" label="Drone" extra={disease ? 'Chỉ hiện drone có khả năng bay bệnh.' : kind === 'COMBO' ? 'Chỉ hiện drone vừa bay bản đồ vừa sàng lọc bệnh được.' : 'Chỉ hiện drone bay bản đồ được.'} rules={[{ required: true, message: 'Chọn drone.' }]}>
         <Select placeholder={hasSchedulingWindow ? 'Chọn drone còn trống trong ngày' : 'Chọn ngày bay hợp lệ'} disabled={!hasSchedulingWindow} loading={drones.isFetching}
           notFoundContent={drones.isError ? workflowError(drones.error) : 'Không có drone phù hợp còn trống trong ngày này.'}

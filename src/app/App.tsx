@@ -113,6 +113,7 @@ export function App() {
           Alert: alertComponentTheme,
           Button: { controlHeight: 42, fontWeight: 500, borderRadius: 4 },
           Input: { controlHeight: 46, borderRadius: 4 },
+          DatePicker: { controlHeight: 46, borderRadius: 4 },
         },
       }}
     >

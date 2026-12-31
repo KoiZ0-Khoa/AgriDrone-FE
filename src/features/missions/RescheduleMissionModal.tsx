@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { useMutation, useQuery } from '@tanstack/react-query'
-import { Alert, Form, Input, Modal, Select } from 'antd'
+import { Alert, Form, Modal, Select } from 'antd'
+import { IsoDateInput } from '../../components/IsoDateInput'
 import * as api from './missionApi'
 import type { MissionDetail } from './missionTypes'
 import { missionError, scheduleWindowForDate } from './missionWorkflow'
@@ -28,7 +29,7 @@ export function RescheduleMissionModal({ token, farmId, missionId, currentVersio
     closable={!mutation.isPending} maskClosable={!mutation.isPending} keyboard={!mutation.isPending}
     onOk={() => { if (!mutation.isPending) mutation.mutate() }} onCancel={() => { if (!mutation.isPending) close() }}>
     <Form layout="vertical">
-      <Form.Item label="Ngày bay mới (giờ Việt Nam)"><Input type="date" value={date} disabled={mutation.isPending} onChange={event => { setDate(event.target.value); setDroneId(undefined) }} /></Form.Item>
+      <Form.Item label="Ngày bay mới (giờ Việt Nam)"><IsoDateInput value={date} allowClear={false} disabled={mutation.isPending} onChange={next => { if (next) { setDate(next); setDroneId(undefined) } }} /></Form.Item>
       <Form.Item label="Drone (để trống để giữ drone hiện tại)">
         <Select value={droneId} allowClear loading={drones.isPending} disabled={mutation.isPending} placeholder="Giữ nguyên drone hiện tại" onChange={setDroneId}
           options={(drones.data ?? []).map(drone => ({ value: drone.id, label: `${drone.name} · ${drone.code}${drone.id === currentDroneId ? ' (hiện tại)' : ''}` }))} />
