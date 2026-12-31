@@ -11,6 +11,7 @@ export function FarmLocationPicker({ disabled }: { disabled: boolean }) {
   const form = Form.useFormInstance()
   const longitude = Form.useWatch('longitude', form)
   const latitude = Form.useWatch('latitude', form)
+  const farmAddress = Form.useWatch('farmAddress', form)
   const [locating, setLocating] = useState(false)
   const [mapOpen, setMapOpen] = useState(false)
   const [error, setError] = useState('')
@@ -66,6 +67,6 @@ export function FarmLocationPicker({ disabled }: { disabled: boolean }) {
     </Space>
     <p className="form-hint">Đang ở nông trại? Dùng vị trí hiện tại. Nếu ở nơi khác, hãy chọn vị trí nông trại trên bản đồ.</p>
     <div aria-live="polite">{locating ? <p>Đang lấy vị trí. Cho phép truy cập vị trí khi trình duyệt hỏi.</p> : null}{error ? <Alert type="warning" showIcon title={error} /> : null}{accuracy ? <p className="form-hint">{accuracy}</p> : null}</div>
-    {mapOpen ? <Suspense fallback={<div role="status"><Spin size="small" /> Đang mở bản đồ…</div>}><FarmLocationMap initial={current} close={() => setMapOpen(false)} select={location => { if (!disabled) { apply(location); setLocated(null) }; setMapOpen(false) }} /></Suspense> : null}
+    {mapOpen ? <Suspense fallback={<div role="status"><Spin size="small" /> Đang mở bản đồ…</div>}><FarmLocationMap initial={current} initialAddress={typeof farmAddress === 'string' ? farmAddress.trim() : ''} close={() => setMapOpen(false)} select={location => { if (!disabled) { apply(location); setLocated(null) }; setMapOpen(false) }} /></Suspense> : null}
   </div>
 }
