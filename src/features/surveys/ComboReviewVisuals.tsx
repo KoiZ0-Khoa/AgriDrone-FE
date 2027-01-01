@@ -11,8 +11,8 @@ import { plantsByDistance } from './healthReviewWorkflow'
 import { polygonWithin, shrinkZoneToPoints, type ZoneVertex } from './zoneGeometry'
 import {
   blockerResolutionLabels, canSnapComboFinding, comboBlockerDecision, comboBlockerLabel, comboFindingHandling, comboFindingHandlingOptions, comboFindingLabel, comboFindingPosition,
-  comboReviewPlantLinks, comboZoneDecisionOptions, comboZoneMemberIssue, comboZoneMemberIssueLabels, comboZoneShape, findingDecisionLabels, isDerivedComboBlocker,
-  outsideComboFindingIds, outsideComboFindingLabel, comboMaxSnapDistanceM,
+  comboPlantDiseaseGroups, comboReviewPlantLinks, comboZoneDecisionOptions, comboZoneMemberIssue, comboZoneMemberIssueLabels, comboZoneShape, findingDecisionLabels, isDerivedComboBlocker,
+  normalizeComboClassCode, outsideComboFindingIds, outsideComboFindingLabel, comboMaxSnapDistanceM,
   type BlockerDraft, type BlockerItem, type ComboReviewDraft, type ComboReviewProblem, type FindingDraft, type ZoneDraft,
 } from './resultReviewWorkflow'
 import type { ComboPendingBatch, ResultReview } from './v3Types'
@@ -78,6 +78,11 @@ export function ComboReviewVisuals({ token, review, batch, draft, blockers, disa
   const boundary = selection.kind === 'boundary' ? batch.boundaryExceptions.find(item => item.sourceReferenceId === selection.id) : undefined
   const zone = selection.kind === 'zone' ? batch.diseaseZones.find(item => item.sourceProposalId === selection.id) : undefined
   const plant = selection.kind === 'finding' && selection.id ? links.plantByFinding.get(selection.id) : undefined
+  const plantFindings = plant ? links.findingsByPlant.get(plant.plantId) ?? [] : []
+  const plantDiseaseGroups = plant ? comboPlantDiseaseGroups(plantFindings, draft.findings, outsideIds) : []
+  const activeDiseaseCode = finding ? normalizeComboClassCode(finding.suspectedClassCode) : null
+  const plantAcceptedCount = plantFindings.filter(item => draft.findings[item.findingId]?.decision === 'Accept').length
+  const plantAcceptedDiseaseGroups = plantDiseaseGroups.filter(group => group.accepted > 0 && !group.code.startsWith('HEALTHY_'))
   const nearest = selection.kind === 'boundary' ? plantsByDistance(
     (shownMap?.plants ?? []).filter(item => ['ACTIVE', 'CANDIDATE', 'HISTORICAL'].includes(item.lifecycleStatus.toUpperCase()) && Number.isFinite(item.lat) && Number.isFinite(item.lon)),
     boundary?.latitude ?? finding?.latitude ?? null, boundary?.longitude ?? finding?.longitude ?? null,
@@ -140,8 +145,12 @@ export function ComboReviewVisuals({ token, review, batch, draft, blockers, disa
     onZoneChange(zone.sourceProposalId, { decision: 'Adjust', findingIds })
   }
   const options = selection.kind === 'finding'
-    ? (plant ? links.findingsByPlant.get(plant.plantId) ?? [] : batch.findings.filter(item => links.plantByFinding.has(item.findingId)))
-      .map(item => ({ value: item.findingId, label: findingLabel(item) }))
+    ? (plant ? plantFindings : batch.findings.filter(item => links.plantByFinding.has(item.findingId)))
+      .map((item, index) => {
+        const decision = draft.findings[item.findingId]?.decision
+        const suffix = decision === 'Exclude' ? ' · Đã loại' : decision === 'Accept' ? ' · Chấp nhận' : ''
+        return { value: item.findingId, label: `${index + 1}. ${findingLabel(item)}${suffix}` }
+      })
     : selection.kind === 'boundary'
       ? [...batch.boundaryExceptions.map(item => ({ value: item.sourceReferenceId, label: comboBlockerLabel(item.boundaryClassification) })),
         ...links.gpsFindings.map(item => ({ value: item.findingId, label: findingLabel(item) }))].map((item, index) => ({ ...item, label: `${index + 1}. ${item.label}` }))
@@ -169,18 +178,57 @@ export function ComboReviewVisuals({ token, review, batch, draft, blockers, disa
             action={mapVersionId ? <Button size="small" onClick={() => void mapQuery.refetch()}>Tải lại bản đồ</Button> : undefined} />}
         {shownMap && image.isError && !shownMap.previewUrl ? <Button size="small" onClick={() => void image.refetch()}>Tải lại ảnh nền</Button> : null}
         {shownMap && selection.kind === 'finding' ? <p className="form-hint">{links.plantByFinding.size
-          ? 'Màu đỏ đánh dấu trụ có phát hiện nghi bệnh. Bấm vào trụ để xem từng phát hiện.'
+          ? 'Màu đỏ đánh dấu trụ còn phát hiện nghi bệnh được chấp nhận; màu xám là trụ không ghi nhận bệnh. Bấm vào trụ để duyệt từng bệnh.'
           : 'Chưa có liên kết trụ đối chiếu được với phiên bản bản đồ này. Xem GPS và ngoại lệ trong Điểm cần đối chiếu.'}</p> : null}
         {shownMap && zone ? <p className="form-hint">Chấm đỏ đặc là cây thuộc vùng, chấm viền đứt là cây trong viền nhưng đã bỏ khỏi vùng.
           {zoneEditable ? ' Bấm vào chấm để bỏ hoặc thêm lại cây; vùng sẽ chuyển sang Chỉnh vùng và cần nhập lý do.' : ''}</p> : null}
       </div>
       <aside className="combo-review-inspector" aria-label="Chi tiết mục đang chọn">
-        <Select aria-label="Chọn mục trên bản đồ" placeholder="Chọn một mục" showSearch={{ optionFilterProp: 'label' }} value={selection.id ?? undefined}
-          options={options} onChange={id => onSelect({ kind: selection.kind, id })} notFoundContent="Không có mục trong nhóm này" />
+        {plant ? <div className="combo-plant-summary" aria-label="Tổng quan bệnh của trụ đang chọn">
+          <div className="combo-plant-summary-head">
+            <strong>Trụ hàng {plant.row}, cột {plant.col}</strong>
+            {plantAcceptedDiseaseGroups.length > 0
+              ? <Tag color="error">{plantAcceptedDiseaseGroups.length} loại bệnh ({plantAcceptedCount}/{plantFindings.length})</Tag>
+              : plantAcceptedCount > 0
+                ? <Tag color="success">Bình thường ({plantAcceptedCount}/{plantFindings.length})</Tag>
+                : <Tag>Không ghi nhận bệnh</Tag>}
+          </div>
+          <div className="combo-plant-disease-list">
+            {plantDiseaseGroups.map(group => {
+              const allExcluded = group.accepted === 0
+              const isActive = activeDiseaseCode === group.code
+              const nextDecision = allExcluded ? 'Accept' : 'Exclude'
+              const statusText = allExcluded
+                ? `Đã loại (${group.total})`
+                : group.excluded > 0
+                  ? `Giữ ${group.accepted}/${group.total}`
+                  : `Chấp nhận (${group.total})`
+              return <div key={group.code} className={`combo-plant-disease-row${isActive ? ' is-active' : ''}${allExcluded ? ' is-excluded' : ''}`}>
+                <button type="button" className="combo-plant-disease-pick" onClick={() => onSelect({ kind: 'finding', id: group.findings[0].findingId })}>
+                  <span className="combo-plant-disease-name">{group.label}</span>
+                  <span className="combo-plant-disease-meta">{statusText} · tối đa {Math.round(group.maxConfidence * 100)}%</span>
+                </button>
+                {!disabled && group.editableIds.length > 0 ? <Button
+                  size="small"
+                  danger={!allExcluded}
+                  type={allExcluded ? 'default' : 'text'}
+                  aria-label={`${allExcluded ? 'Chấp nhận' : 'Loại'} bệnh ${group.label} trên trụ hàng ${plant.row}, cột ${plant.col}`}
+                  onClick={() => { for (const id of group.editableIds) onFindingChange(id, { decision: nextDecision }) }}
+                >{allExcluded ? 'Chấp nhận' : 'Loại bệnh'}</Button> : null}
+              </div>
+            })}
+          </div>
+        </div> : null}
+        <div className="combo-review-fields">
+          {plant ? <span className="form-hint">Phát hiện đang xem trên trụ ({plantFindings.length})</span> : null}
+          <Select aria-label="Chọn mục trên bản đồ" placeholder="Chọn một mục" showSearch={{ optionFilterProp: 'label' }} value={selection.id ?? undefined}
+            options={options} onChange={id => onSelect({ kind: selection.kind, id })} notFoundContent="Không có mục trong nhóm này" />
+        </div>
         {finding || boundary || zone ? <>
           <Space wrap>
-            {plant ? <Tag>Trụ hàng {plant.row}, cột {plant.col}</Tag> : null}
-            {finding ? <Tag color="blue">{comboFindingLabel(finding.suspectedClassCode)} · {Math.round(finding.confidence * 100)}%</Tag> : null}
+            {finding ? <Tag color={findingDraft?.decision === 'Exclude' ? 'default' : 'blue'}>
+              {comboFindingLabel(finding.suspectedClassCode)} · {Math.round(finding.confidence * 100)}%{findingDraft?.decision === 'Exclude' ? ' · Đã loại' : ''}
+            </Tag> : null}
             {boundary ? <Tag color="orange">{comboBlockerLabel(boundary.boundaryClassification)} · {boundary.measuredBoundaryDistanceM.toFixed(2)} m tới mép</Tag> : null}
             {zone ? <Tag color="orange">{comboFindingLabel(zone.suspectedClassCode)} · {zoneDraft?.decision === 'Adjust' ? zoneMembers.length : zone.memberships.length} phát hiện</Tag> : null}
           </Space>
@@ -191,10 +239,11 @@ export function ComboReviewVisuals({ token, review, batch, draft, blockers, disa
           <ComboEvidenceImage key={`${selection.kind}:${selection.id}`} token={token} farmId={review.farmId} missionId={review.missionId} mediaIds={mediaIds}
             roles={evidenceMediaRoles(boundary?.evidenceMedia, finding?.evidenceMedia, zone?.evidenceMedia)} />
           {finding ? <div className="combo-review-fields">
-            <strong>Quyết định phát hiện</strong>
+            <strong>Quyết định phát hiện đang xem</strong>
             {outsideFinding ? <Tag color="error">{outsideComboFindingLabel}</Tag> : <Select aria-label="Quyết định phát hiện đang chọn" disabled={disabled || handling?.locked} value={findingDraft?.decision}
               options={Object.entries(findingDecisionLabels).map(([value, label]) => ({ value, label }))}
               onChange={decision => onFindingChange(finding.findingId, { decision })} />}
+            {plant && !outsideFinding ? <span className="form-hint">Chỉ áp dụng cho phát hiện này — không loại trụ khỏi danh sách khảo sát.</span> : null}
             {canSnap && !snapOptions.length ? <p className="form-hint">Không có trụ đã xác minh nào trong bán kính {maxSnapM} m để gắn điểm này.</p> : null}
             {snapOptions.length ? <>
               <strong>Gắn vào trụ (SNAP)</strong>

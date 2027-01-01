@@ -99,6 +99,53 @@ export function comboReviewPlantLinks(batch: ComboPendingBatch, plants: MapPlant
   return { plantByFinding, findingsByPlant, gpsFindings }
 }
 
+export type ComboPlantDiseaseGroup = {
+  code: string
+  label: string
+  findings: ComboPendingFinding[]
+  total: number
+  accepted: number
+  excluded: number
+  editableIds: string[]
+  maxConfidence: number
+}
+
+// Gom các phát hiện trên cùng một trụ theo từng loại bệnh để người duyệt thấy rõ trụ có những bệnh nào
+// và chấp nhận/loại riêng từng loại bệnh mà không làm nhầm sang việc loại cả trụ.
+export function comboPlantDiseaseGroups(
+  plantFindings: ComboPendingFinding[],
+  draftFindings: ComboReviewDraft['findings'],
+  outsideIds: ReadonlySet<string> = new Set(),
+): ComboPlantDiseaseGroup[] {
+  const byCode = new Map<string, ComboPlantDiseaseGroup>()
+  for (const item of plantFindings) {
+    const code = normalizeComboClassCode(item.suspectedClassCode)
+    const decision = draftFindings[item.findingId]?.decision ?? 'Accept'
+    const locked = outsideIds.has(item.findingId.toLowerCase())
+    const existing = byCode.get(code)
+    if (existing) {
+      existing.findings.push(item)
+      existing.total += 1
+      if (decision === 'Accept') existing.accepted += 1
+      else existing.excluded += 1
+      if (!locked) existing.editableIds.push(item.findingId)
+      if (item.confidence > existing.maxConfidence) existing.maxConfidence = item.confidence
+    } else {
+      byCode.set(code, {
+        code,
+        label: comboFindingLabel(item.suspectedClassCode),
+        findings: [item],
+        total: 1,
+        accepted: decision === 'Accept' ? 1 : 0,
+        excluded: decision === 'Accept' ? 0 : 1,
+        editableIds: locked ? [] : [item.findingId],
+        maxConfidence: item.confidence,
+      })
+    }
+  }
+  return [...byCode.values()].sort((a, b) => Number(b.accepted > 0) - Number(a.accepted > 0) || b.maxConfidence - a.maxConfidence)
+}
+
 // Bằng chứng gửi kèm: ảnh của chính mục đang quyết định; mục chặn tìm theo SourceId (phát hiện / ngoại lệ ranh giới / vùng),
 // không tìm được thì dùng toàn bộ ảnh của lô. BE chỉ nhận ảnh thuộc lô này.
 export const allBatchEvidence = (batch: ComboPendingBatch) => [...new Set([

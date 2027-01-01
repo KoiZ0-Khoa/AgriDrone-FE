@@ -168,6 +168,43 @@ test('V3 result review page renders MAP count and freeze, COMBO decisions, and t
     assert.match(renderInspector(nearReview), /aria-label="Gắn vào trụ \(SNAP\)"/)
     const beyondBoundary = { ...nearReview, comboPendingBatch: { ...nearReview.comboPendingBatch, findings: [{ ...batch.findings[0], longitude: 106.3 }] } }
     assert.doesNotMatch(renderInspector(beyondBoundary), /aria-label="Gắn vào trụ \(SNAP\)"/)
+
+    // Trụ có nhiều loại bệnh: hiện danh sách từng bệnh + nút Chấp nhận / Loại bệnh riêng cho từng bệnh trên trụ.
+    const poleClient = new QueryClient()
+    clients.push(poleClient)
+    poleClient.setQueryData(['combo-review-map-version', pendingReview.tenantId, pendingReview.farmId, pendingReview.farmBaseMapVersionId], {
+      farmBoundaryVersionId: pendingReview.farmBoundaryVersionId, boundaryGeoJson: JSON.stringify(boundary), previewUrl: null,
+      plants: [{ plantId: 'plant-1', mappingCandidateId: 'cand-1', row: 2, col: 2, lat: 10.4, lon: 106.1, lifecycleStatus: 'ACTIVE' }],
+    })
+    const poleBatch = {
+      ...batch, blockingCount: 0, blockingReasons: [], boundaryExceptions: [], diseaseZones: [],
+      findings: [
+        { ...batch.findings[0], findingId: 'pf1', mappingCandidateId: 'cand-1', suspectedClassCode: 'SOFT_ROT', confidence: 0.78 },
+        { ...batch.findings[0], findingId: 'pf2', mappingCandidateId: 'cand-1', suspectedClassCode: 'SUNBURN', confidence: 0.64 },
+      ],
+    }
+    const poleReview = { ...pendingReview, comboPendingBatch: poleBatch }
+    const poleDraft = initialComboReviewDraft(poleReview)
+    poleDraft.findings.pf2 = { ...poleDraft.findings.pf2, decision: 'Exclude' }
+    const poleInspector = renderToStaticMarkup(h(QueryClientProvider, { client: poleClient },
+      h(ComboReviewVisuals, {
+        token: 'test-token', review: poleReview, batch: poleBatch, draft: poleDraft,
+        blockers: [], disabled: false, selection: { kind: 'finding', id: 'pf1' },
+        onSelect() {}, onFindingChange() {}, onZoneChange() {}, onBlockerChange() {}, onFindingHandlingChange() {},
+      })))
+    assert.match(poleInspector, /Trụ hàng 2, cột 2/)
+    assert.match(poleInspector, /1 loại bệnh \(1\/2\)/)
+    assert.match(poleInspector, /Loại bệnh Thối mềm trên trụ hàng 2, cột 2/)
+    assert.match(poleInspector, /Chấp nhận bệnh Cháy nắng trên trụ hàng 2, cột 2/)
+    assert.match(poleInspector, /không loại trụ khỏi danh sách khảo sát/)
+    const allExcludedDraft = { ...poleDraft, findings: { pf1: { ...poleDraft.findings.pf1, decision: 'Exclude' }, pf2: { ...poleDraft.findings.pf2, decision: 'Exclude' } } }
+    const clearedInspector = renderToStaticMarkup(h(QueryClientProvider, { client: poleClient },
+      h(ComboReviewVisuals, {
+        token: 'test-token', review: poleReview, batch: poleBatch, draft: allExcludedDraft,
+        blockers: [], disabled: false, selection: { kind: 'finding', id: 'pf1' },
+        onSelect() {}, onFindingChange() {}, onZoneChange() {}, onBlockerChange() {}, onFindingHandlingChange() {},
+      })))
+    assert.match(clearedInspector, /Không ghi nhận bệnh/)
     const newer = render(pendingReview, undefined, undefined, undefined, completedJob(batch.sourceRevision + 1))
     assert.match(newer, /<button(?:(?!disabled)[^>])*><span>Gửi kết quả sơ bộ sang đơn khảo sát<\/span><\/button>/)
     const closed = render({ ...pendingReview, captureAttemptStatus: 'ACCEPTED' })

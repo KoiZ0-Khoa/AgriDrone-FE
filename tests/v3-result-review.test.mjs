@@ -423,3 +423,23 @@ test('one handling control per finding: shared value, Excluded switches the find
   ])
   assert.deepEqual(body.findingDecisions.map(item => item.decision), ['Accept', 'Exclude'])
 })
+
+test('comboPlantDiseaseGroups groups findings on one pole by normalized disease and tracks accepted/excluded/editable ids', () => {
+  const findings = [
+    finding('f1', { suspectedClassCode: 'DISEASE_SOFT_ROT', confidence: 0.78 }),
+    finding('f2', { suspectedClassCode: 'SOFT_ROT', confidence: 0.65 }),
+    finding('f3', { suspectedClassCode: 'SUNBURN', confidence: 0.85 }),
+    finding('f4', { suspectedClassCode: 'DISEASE_SUN_BURN', confidence: 0.52 }),
+  ]
+  const draftFindings = {
+    f1: { decision: 'Accept', reason: '' },
+    f2: { decision: 'Exclude', reason: '' },
+    f3: { decision: 'Exclude', reason: '' },
+    f4: { decision: 'Exclude', reason: '' },
+  }
+  const groups = flow.comboPlantDiseaseGroups(findings, draftFindings, new Set(['f4']))
+  assert.deepEqual(groups.map(g => ({ code: g.code, label: g.label, total: g.total, accepted: g.accepted, excluded: g.excluded, editableIds: g.editableIds })), [
+    { code: 'SOFT_ROT', label: 'Thối mềm', total: 2, accepted: 1, excluded: 1, editableIds: ['f1', 'f2'] },
+    { code: 'SUNBURN', label: 'Cháy nắng', total: 2, accepted: 0, excluded: 2, editableIds: ['f3'] },
+  ])
+})

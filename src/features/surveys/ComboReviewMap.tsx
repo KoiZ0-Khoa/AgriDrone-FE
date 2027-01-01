@@ -61,13 +61,17 @@ export default function ComboReviewMap({ map, batch, draft, links, selection, ne
       const findings = selection.kind === 'finding' ? links.findingsByPlant.get(plant.plantId) : undefined
       const accepted = findings?.filter(item => draft.findings[item.findingId]?.decision === 'Accept')
       const suspect = accepted?.find(item => !item.suspectedClassCode.toUpperCase().startsWith('HEALTHY_'))
+      const acceptedLabels = accepted?.length ? [...new Set(accepted.map(item => comboFindingLabel(item.suspectedClassCode)))] : []
       const chosen = findings?.find(item => item.findingId === selection.id) ?? suspect ?? findings?.[0]
       const selected = activePlant?.plantId === plant.plantId
       const color = suspect ? healthStatusColors.DISEASE : accepted?.length ? healthStatusColors.HEALTHY_FRUIT : '#6b7280'
+      const tooltipDetail = !findings?.length ? ''
+        : acceptedLabels.length ? ` · ${acceptedLabels.join(', ')} (${accepted!.length}/${findings.length})`
+          : ` · Không ghi nhận bệnh (đã loại ${findings.length})`
       return <CircleMarker key={plant.plantId} center={[plant.lat, plant.lon]} radius={selected ? 8 : 5} bubblingMouseEvents={false}
         pathOptions={{ color: selected ? '#145abb' : '#fff', fillColor: color, fillOpacity: 0.88, weight: selected ? 3 : 1 }}
         eventHandlers={chosen ? { click: () => onSelect({ kind: 'finding', id: chosen.findingId }) } : undefined}>
-        <Tooltip>Trụ hàng {plant.row}, cột {plant.col}{findings?.length ? ` · ${findings.length} phát hiện` : ''}</Tooltip>
+        <Tooltip>Trụ hàng {plant.row}, cột {plant.col}{tooltipDetail}</Tooltip>
       </CircleMarker>
     }}>
       {zones.map(({ zone, rings }) => <Polygon key={zone.sourceProposalId} positions={rings} bubblingMouseEvents={false}

@@ -9,6 +9,15 @@
 .combo-review-map-placeholder { display: grid; min-height: 360px; place-items: center; border: 1px solid var(--mist); border-radius: 8px; background: var(--mint-soft); color: var(--muted); }
 /* Cột lưới mặc định là auto (rộng theo nội dung dài nhất) nên ô chọn nhiều thành viên đẩy cả khung ra ngoài; ép cột co theo khung. */
 .combo-review-inspector { display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px; min-width: 0; padding: 16px; border: 1px solid var(--mist); border-radius: 8px; }
+.combo-plant-summary { display: grid; gap: 8px; padding: 10px 12px; border: 1px solid var(--mist); border-radius: 8px; background: #f8faf8; }
+.combo-plant-summary-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap; }
+.combo-plant-disease-list { display: grid; gap: 6px; }
+.combo-plant-disease-row { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 6px 8px; border: 1px solid var(--mist); border-radius: 6px; background: #fff; }
+.combo-plant-disease-row.is-active { border-color: var(--mint, #1e6b43); background: var(--mint-soft, #eef7f1); }
+.combo-plant-disease-row.is-excluded { opacity: 0.72; }
+.combo-plant-disease-pick { display: grid; gap: 2px; flex: 1; min-width: 0; padding: 0; border: 0; background: transparent; text-align: left; cursor: pointer; font: inherit; color: var(--ink); }
+.combo-plant-disease-name { font-weight: 600; font-size: 13px; line-height: 1.3; }
+.combo-plant-disease-meta { font-size: 12px; color: var(--muted); line-height: 1.3; }
 .combo-review-fields { display: grid; grid-template-columns: minmax(0, 1fr); gap: 8px; min-width: 0; }
 .combo-review-inspector .ant-select { width: 100%; min-width: 0; }
 .combo-review-inspector .ant-select-selection-overflow-item { max-width: 100%; }
