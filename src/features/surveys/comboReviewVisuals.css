@@ -18,6 +18,13 @@
 .combo-plant-disease-pick { display: grid; gap: 2px; flex: 1; min-width: 0; padding: 0; border: 0; background: transparent; text-align: left; cursor: pointer; font: inherit; color: var(--ink); }
 .combo-plant-disease-name { font-weight: 600; font-size: 13px; line-height: 1.3; }
 .combo-plant-disease-meta { font-size: 12px; color: var(--muted); line-height: 1.3; }
+.combo-plant-disease-actions { display: flex; align-items: center; gap: 2px; flex-shrink: 0; }
+.combo-review-label { font-size: 12px; font-weight: 500; color: var(--muted); line-height: 1.3; }
+.combo-review-subnote { font-size: 12px; color: var(--muted); line-height: 1.4; }
+.combo-review-stepper { display: flex; align-items: center; gap: 6px; min-width: 0; }
+.combo-review-stepper .ant-select { flex: 1; min-width: 0; }
+.combo-review-stepper > .ant-btn { flex-shrink: 0; }
+.combo-decision-toggle { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
 .combo-review-fields { display: grid; grid-template-columns: minmax(0, 1fr); gap: 8px; min-width: 0; }
 .combo-review-inspector .ant-select { width: 100%; min-width: 0; }
 .combo-review-inspector .ant-select-selection-overflow-item { max-width: 100%; }

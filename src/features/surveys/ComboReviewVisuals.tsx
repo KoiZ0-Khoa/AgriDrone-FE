@@ -1,3 +1,4 @@
+import { LeftOutlined, RightOutlined } from '@ant-design/icons'
 import { EvidenceGallery } from '../../components/EvidenceGallery'
 import { evidenceMediaLabels, evidenceMediaRoles } from './evidenceMedia'
 import { useQuery } from '@tanstack/react-query'
@@ -160,6 +161,12 @@ export function ComboReviewVisuals({ token, review, batch, draft, blockers, disa
   const handling = finding && findingBlockers.length ? comboFindingHandling(batch, draft, finding.findingId, findingBlockers) : undefined
   const matchingBlockers = outsideFinding ? [] : blockers.filter(item => item.sourceId === selection.id && !findingBlockers.includes(item))
   const mediaIds = [...new Set([...(boundary?.evidenceMediaIds ?? []), ...(finding?.evidenceMediaIds ?? []), ...(zone?.evidenceMediaIds ?? [])])]
+  const optionIndex = selection.id ? options.findIndex(item => item.value === selection.id) : -1
+  const stepOption = (delta: number) => {
+    if (options.length < 2) return
+    const nextIndex = optionIndex < 0 ? 0 : (optionIndex + delta + options.length) % options.length
+    onSelect({ kind: selection.kind, id: options[nextIndex].value })
+  }
 
   return <section className="combo-review-visuals" aria-label="Bản đồ và ảnh minh chứng">
     <div className="combo-review-visual-heading">
@@ -196,11 +203,11 @@ export function ComboReviewVisuals({ token, review, batch, draft, blockers, disa
           <div className="combo-plant-disease-list">
             {plantDiseaseGroups.map(group => {
               const allExcluded = group.accepted === 0
+              const partial = group.accepted > 0 && group.excluded > 0
               const isActive = activeDiseaseCode === group.code
-              const nextDecision = allExcluded ? 'Accept' : 'Exclude'
               const statusText = allExcluded
                 ? `Đã loại (${group.total})`
-                : group.excluded > 0
+                : partial
                   ? `Giữ ${group.accepted}/${group.total}`
                   : `Chấp nhận (${group.total})`
               return <div key={group.code} className={`combo-plant-disease-row${isActive ? ' is-active' : ''}${allExcluded ? ' is-excluded' : ''}`}>
@@ -208,30 +215,42 @@ export function ComboReviewVisuals({ token, review, batch, draft, blockers, disa
                   <span className="combo-plant-disease-name">{group.label}</span>
                   <span className="combo-plant-disease-meta">{statusText} · tối đa {Math.round(group.maxConfidence * 100)}%</span>
                 </button>
-                {!disabled && group.editableIds.length > 0 ? <Button
-                  size="small"
-                  danger={!allExcluded}
-                  type={allExcluded ? 'default' : 'text'}
-                  aria-label={`${allExcluded ? 'Chấp nhận' : 'Loại'} bệnh ${group.label} trên trụ hàng ${plant.row}, cột ${plant.col}`}
-                  onClick={() => { for (const id of group.editableIds) onFindingChange(id, { decision: nextDecision }) }}
-                >{allExcluded ? 'Chấp nhận' : 'Loại bệnh'}</Button> : null}
+                {!disabled && group.editableIds.length > 0 ? <div className="combo-plant-disease-actions">
+                  {partial ? <Button
+                    size="small"
+                    type="text"
+                    aria-label={`Giữ tất cả bệnh ${group.label} trên trụ hàng ${plant.row}, cột ${plant.col}`}
+                    onClick={() => { for (const id of group.editableIds) onFindingChange(id, { decision: 'Accept' }) }}
+                  >Giữ hết</Button> : null}
+                  <Button
+                    size="small"
+                    danger={!allExcluded}
+                    type={allExcluded ? 'default' : 'text'}
+                    aria-label={`${allExcluded ? 'Chấp nhận' : 'Loại'} bệnh ${group.label} trên trụ hàng ${plant.row}, cột ${plant.col}`}
+                    onClick={() => { for (const id of group.editableIds) onFindingChange(id, { decision: allExcluded ? 'Accept' : 'Exclude' }) }}
+                  >{allExcluded ? 'Chấp nhận' : partial ? 'Loại hết' : 'Loại bệnh'}</Button>
+                </div> : null}
               </div>
             })}
           </div>
         </div> : null}
         <div className="combo-review-fields">
-          {plant ? <span className="form-hint">Phát hiện đang xem trên trụ ({plantFindings.length})</span> : null}
-          <Select aria-label="Chọn mục trên bản đồ" placeholder="Chọn một mục" showSearch={{ optionFilterProp: 'label' }} value={selection.id ?? undefined}
-            options={options} onChange={id => onSelect({ kind: selection.kind, id })} notFoundContent="Không có mục trong nhóm này" />
+          {plant ? <span className="combo-review-label">Phát hiện trên trụ ({optionIndex >= 0 ? `${optionIndex + 1}/` : ''}{plantFindings.length})</span> : null}
+          <div className="combo-review-stepper">
+            {options.length > 1 ? <Button size="small" icon={<LeftOutlined />} aria-label="Mục trước" onClick={() => stepOption(-1)} /> : null}
+            <Select aria-label="Chọn mục trên bản đồ" placeholder="Chọn một mục" showSearch={{ optionFilterProp: 'label' }} value={selection.id ?? undefined}
+              options={options} onChange={id => onSelect({ kind: selection.kind, id })} notFoundContent="Không có mục trong nhóm này" />
+            {options.length > 1 ? <Button size="small" icon={<RightOutlined />} aria-label="Mục tiếp theo" onClick={() => stepOption(1)} /> : null}
+          </div>
         </div>
         {finding || boundary || zone ? <>
-          <Space wrap>
-            {finding ? <Tag color={findingDraft?.decision === 'Exclude' ? 'default' : 'blue'}>
+          {(!plant && finding) || boundary || zone ? <Space wrap>
+            {!plant && finding ? <Tag color={findingDraft?.decision === 'Exclude' ? 'default' : 'blue'}>
               {comboFindingLabel(finding.suspectedClassCode)} · {Math.round(finding.confidence * 100)}%{findingDraft?.decision === 'Exclude' ? ' · Đã loại' : ''}
             </Tag> : null}
             {boundary ? <Tag color="orange">{comboBlockerLabel(boundary.boundaryClassification)} · {boundary.measuredBoundaryDistanceM.toFixed(2)} m tới mép</Tag> : null}
             {zone ? <Tag color="orange">{comboFindingLabel(zone.suspectedClassCode)} · {zoneDraft?.decision === 'Adjust' ? zoneMembers.length : zone.memberships.length} phát hiện</Tag> : null}
-          </Space>
+          </Space> : null}
           {snappedTarget ? <p className="form-hint">{findingDraft?.autoSnapped ? 'Đã tự gắn trong bản nháp vào' : 'Trụ đã chọn ở'} hàng {snappedTarget.row ?? '—'}, cột {snappedTarget.column ?? '—'}.</p>
             : nearest?.distance != null ? <p className="form-hint">Trụ gần GPS nhất trên bản đồ là hàng {nearest.plant.row}, cột {nearest.plant.col}, cách {nearest.distance.toFixed(2)} m.</p> : null}
           {!disabled && selection.kind === 'boundary' && canSnap && review.comboSnapTargets == null
@@ -240,10 +259,22 @@ export function ComboReviewVisuals({ token, review, batch, draft, blockers, disa
             roles={evidenceMediaRoles(boundary?.evidenceMedia, finding?.evidenceMedia, zone?.evidenceMedia)} />
           {finding ? <div className="combo-review-fields">
             <strong>Quyết định phát hiện đang xem</strong>
-            {outsideFinding ? <Tag color="error">{outsideComboFindingLabel}</Tag> : <Select aria-label="Quyết định phát hiện đang chọn" disabled={disabled || handling?.locked} value={findingDraft?.decision}
-              options={Object.entries(findingDecisionLabels).map(([value, label]) => ({ value, label }))}
-              onChange={decision => onFindingChange(finding.findingId, { decision })} />}
-            {plant && !outsideFinding ? <span className="form-hint">Chỉ áp dụng cho phát hiện này — không loại trụ khỏi danh sách khảo sát.</span> : null}
+            {outsideFinding ? <Tag color="error">{outsideComboFindingLabel}</Tag> : <div className="combo-decision-toggle" role="group" aria-label="Quyết định phát hiện đang chọn">
+              <Button
+                type={findingDraft?.decision === 'Accept' ? 'primary' : 'default'}
+                disabled={disabled || handling?.locked}
+                aria-pressed={findingDraft?.decision === 'Accept'}
+                onClick={() => onFindingChange(finding.findingId, { decision: 'Accept' })}
+              >{findingDecisionLabels.Accept}</Button>
+              <Button
+                danger
+                type={findingDraft?.decision === 'Exclude' ? 'primary' : 'default'}
+                disabled={disabled || handling?.locked}
+                aria-pressed={findingDraft?.decision === 'Exclude'}
+                onClick={() => onFindingChange(finding.findingId, { decision: 'Exclude' })}
+              >{findingDecisionLabels.Exclude}</Button>
+            </div>}
+            {plant && !outsideFinding ? <span className="combo-review-subnote">Chỉ áp dụng cho phát hiện này — không loại trụ khỏi khảo sát.</span> : null}
             {canSnap && !snapOptions.length ? <p className="form-hint">Không có trụ đã xác minh nào trong bán kính {maxSnapM} m để gắn điểm này.</p> : null}
             {snapOptions.length ? <>
               <strong>Gắn vào trụ (SNAP)</strong>
@@ -328,10 +359,16 @@ export function ComboReviewVisuals({ token, review, batch, draft, blockers, disa
 }
 
 function ComboEvidenceImage({ token, farmId, missionId, mediaIds, roles }: { token: string; farmId: string; missionId: string; mediaIds: string[]; roles: Map<string, string> }) {
-  // Hiện sẵn ảnh đầu để người duyệt quyết định ngay; mũi tên chuyển ảnh, bấm ảnh để phóng to.
+  // Ưu tiên mở sẵn ảnh khoanh vùng (hoặc ảnh cắt vùng bệnh) để người duyệt thấy ngay vùng AI bắt bệnh.
+  const annotatedIndex = mediaIds.findIndex(id => roles.get(id.toLowerCase())?.toLowerCase() === 'annotated_image')
+  const cropIndex = mediaIds.findIndex(id => roles.get(id.toLowerCase())?.toLowerCase() === 'crop_image')
+  const initialIndex = annotatedIndex >= 0 ? annotatedIndex : cropIndex >= 0 ? cropIndex : 0
+  const labels = evidenceMediaLabels(mediaIds, roles).map(label => label
+    .replace(/^Ảnh khoanh vùng/, 'Khoanh vùng')
+    .replace(/^Ảnh cắt vùng bệnh/, 'Vùng cắt'))
   return <div className="combo-review-fields">
     <EvidenceGallery cacheKey={['combo-review-evidence-image', farmId, missionId]} mediaIds={missionId ? mediaIds : []}
-      labels={evidenceMediaLabels(mediaIds, roles)} alt="Ảnh minh chứng của mục đang chọn"
+      labels={labels} initialIndex={initialIndex} maxHeight={240} hideHint alt="Ảnh minh chứng của mục đang chọn"
       load={async (mediaId, signal) => ({ url: previewUrl((await getMissionMediaDownloadUrl(token, farmId, missionId, mediaId, signal)).downloadUrl) })} />
   </div>
 }

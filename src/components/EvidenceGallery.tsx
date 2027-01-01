@@ -18,11 +18,12 @@ type Props = {
   buttonText?: string
   maxHeight?: number
   initialIndex?: number
+  hideHint?: boolean
 }
 
 const blank = 'data:image/gif;base64,R0lGODlhAQABAAAAACH5BAEKAAEALAAAAAABAAEAAAICTAEAOw=='
 
-export function EvidenceGallery({ cacheKey, mediaIds, labels, load, alt, mode = 'inline', buttonText, maxHeight = 320, initialIndex = 0 }: Props) {
+export function EvidenceGallery({ cacheKey, mediaIds, labels, load, alt, mode = 'inline', buttonText, maxHeight = 320, initialIndex = 0, hideHint = false }: Props) {
   const [index, setIndex] = useState(initialIndex)
   const [open, setOpen] = useState(false)
   const [failed, setFailed] = useState<Record<string, boolean>>({})
@@ -96,7 +97,7 @@ export function EvidenceGallery({ cacheKey, mediaIds, labels, load, alt, mode = 
       {mediaIds.map((id, i) => <button key={id} type="button" role="tab" aria-selected={i === current}
         className={i === current ? 'is-active' : undefined} onClick={() => setIndex(i)}>{labelOf(i)}</button>)}
     </div> : null}
-    <p className="form-hint">Bấm vào ảnh để phóng to; dùng mũi tên hoặc phím ← → để chuyển ảnh.</p>
+    {hideHint ? null : <p className="form-hint">Bấm vào ảnh để phóng to; dùng mũi tên hoặc phím ← → để chuyển ảnh.</p>}
     {preview}
   </div>
 }

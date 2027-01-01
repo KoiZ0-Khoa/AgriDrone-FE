@@ -179,12 +179,16 @@ test('V3 result review page renders MAP count and freeze, COMBO decisions, and t
     const poleBatch = {
       ...batch, blockingCount: 0, blockingReasons: [], boundaryExceptions: [], diseaseZones: [],
       findings: [
-        { ...batch.findings[0], findingId: 'pf1', mappingCandidateId: 'cand-1', suspectedClassCode: 'SOFT_ROT', confidence: 0.78 },
+        { ...batch.findings[0], findingId: 'pf1', mappingCandidateId: 'cand-1', suspectedClassCode: 'SOFT_ROT', confidence: 0.78,
+          evidenceMediaIds: ['m-src', 'm-ann', 'm-crop'],
+          evidenceMedia: [{ mediaAssetId: 'm-src', role: 'source_image' }, { mediaAssetId: 'm-ann', role: 'annotated_image' }, { mediaAssetId: 'm-crop', role: 'crop_image' }] },
+        { ...batch.findings[0], findingId: 'pf1b', mappingCandidateId: 'cand-1', suspectedClassCode: 'SOFT_ROT', confidence: 0.55 },
         { ...batch.findings[0], findingId: 'pf2', mappingCandidateId: 'cand-1', suspectedClassCode: 'SUNBURN', confidence: 0.64 },
       ],
     }
     const poleReview = { ...pendingReview, comboPendingBatch: poleBatch }
     const poleDraft = initialComboReviewDraft(poleReview)
+    poleDraft.findings.pf1b = { ...poleDraft.findings.pf1b, decision: 'Exclude' }
     poleDraft.findings.pf2 = { ...poleDraft.findings.pf2, decision: 'Exclude' }
     const poleInspector = renderToStaticMarkup(h(QueryClientProvider, { client: poleClient },
       h(ComboReviewVisuals, {
@@ -193,11 +197,20 @@ test('V3 result review page renders MAP count and freeze, COMBO decisions, and t
         onSelect() {}, onFindingChange() {}, onZoneChange() {}, onBlockerChange() {}, onFindingHandlingChange() {},
       })))
     assert.match(poleInspector, /Trụ hàng 2, cột 2/)
-    assert.match(poleInspector, /1 loại bệnh \(1\/2\)/)
+    assert.match(poleInspector, /1 loại bệnh \(1\/3\)/)
+    assert.match(poleInspector, /Giữ tất cả bệnh Thối mềm trên trụ hàng 2, cột 2/)
     assert.match(poleInspector, /Loại bệnh Thối mềm trên trụ hàng 2, cột 2/)
     assert.match(poleInspector, /Chấp nhận bệnh Cháy nắng trên trụ hàng 2, cột 2/)
-    assert.match(poleInspector, /không loại trụ khỏi danh sách khảo sát/)
-    const allExcludedDraft = { ...poleDraft, findings: { pf1: { ...poleDraft.findings.pf1, decision: 'Exclude' }, pf2: { ...poleDraft.findings.pf2, decision: 'Exclude' } } }
+    assert.match(poleInspector, /aria-label="Mục trước"/)
+    assert.match(poleInspector, /aria-label="Mục tiếp theo"/)
+    assert.match(poleInspector, /Khoanh vùng · 2\/3/)
+    assert.match(poleInspector, /role="group" aria-label="Quyết định phát hiện đang chọn"/)
+    assert.match(poleInspector, /không loại trụ khỏi khảo sát/)
+    const allExcludedDraft = { ...poleDraft, findings: {
+      pf1: { ...poleDraft.findings.pf1, decision: 'Exclude' },
+      pf1b: { ...poleDraft.findings.pf1b, decision: 'Exclude' },
+      pf2: { ...poleDraft.findings.pf2, decision: 'Exclude' },
+    } }
     const clearedInspector = renderToStaticMarkup(h(QueryClientProvider, { client: poleClient },
       h(ComboReviewVisuals, {
         token: 'test-token', review: poleReview, batch: poleBatch, draft: allExcludedDraft,
